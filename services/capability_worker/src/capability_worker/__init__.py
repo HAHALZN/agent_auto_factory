@@ -1,0 +1,1 @@
+"""Capability worker service."""

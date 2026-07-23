@@ -1,0 +1,326 @@
+{
+  "$defs": {
+    "CapabilityKind": {
+      "enum": [
+        "task",
+        "tool",
+        "agent",
+        "evaluator"
+      ],
+      "title": "CapabilityKind",
+      "type": "string"
+    },
+    "CapabilityStatus": {
+      "enum": [
+        "DRAFT",
+        "VERIFIED",
+        "STABLE",
+        "DEPRECATED",
+        "RETIRED"
+      ],
+      "title": "CapabilityStatus",
+      "type": "string"
+    },
+    "QualityGate": {
+      "additionalProperties": false,
+      "properties": {
+        "blocking": {
+          "default": true,
+          "title": "Blocking",
+          "type": "boolean"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "gte",
+            "lte"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        }
+      },
+      "required": [
+        "metric",
+        "operator",
+        "threshold"
+      ],
+      "title": "QualityGate",
+      "type": "object"
+    },
+    "RetryPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "initial_backoff_seconds": {
+          "default": 1.0,
+          "maximum": 300,
+          "minimum": 0,
+          "title": "Initial Backoff Seconds",
+          "type": "number"
+        },
+        "max_attempts": {
+          "default": 1,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_backoff_seconds": {
+          "default": 30.0,
+          "maximum": 600,
+          "minimum": 0,
+          "title": "Max Backoff Seconds",
+          "type": "number"
+        },
+        "strategy": {
+          "default": "exponential",
+          "enum": [
+            "fixed",
+            "exponential"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "title": "RetryPolicy",
+      "type": "object"
+    },
+    "SideEffectSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "compensation_capability": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compensation Capability"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "mode": {
+          "default": "none",
+          "enum": [
+            "none",
+            "read",
+            "write",
+            "external"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "requires_approval": {
+          "default": false,
+          "title": "Requires Approval",
+          "type": "boolean"
+        }
+      },
+      "title": "SideEffectSpec",
+      "type": "object"
+    },
+    "Visibility": {
+      "enum": [
+        "private",
+        "workspace",
+        "organization",
+        "platform"
+      ],
+      "title": "Visibility",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "content_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Content Sha256"
+    },
+    "dependencies": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "executor_ref": {
+      "minLength": 1,
+      "title": "Executor Ref",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "idempotency": {
+      "default": "none",
+      "enum": [
+        "none",
+        "keyed",
+        "inherent"
+      ],
+      "title": "Idempotency",
+      "type": "string"
+    },
+    "image_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Digest"
+    },
+    "input_schema": {
+      "additionalProperties": true,
+      "title": "Input Schema",
+      "type": "object"
+    },
+    "kind": {
+      "$ref": "#/$defs/CapabilityKind"
+    },
+    "organization_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Organization Id"
+    },
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "Output Schema",
+      "type": "object"
+    },
+    "owner": {
+      "minLength": 1,
+      "title": "Owner",
+      "type": "string"
+    },
+    "permissions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Permissions",
+      "type": "array"
+    },
+    "provides": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Provides",
+      "type": "array"
+    },
+    "quality_gates": {
+      "items": {
+        "$ref": "#/$defs/QualityGate"
+      },
+      "title": "Quality Gates",
+      "type": "array"
+    },
+    "requires": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Requires",
+      "type": "array"
+    },
+    "retry": {
+      "$ref": "#/$defs/RetryPolicy"
+    },
+    "runtime_compatibility": {
+      "default": ">=1.0.0,<2.0.0",
+      "title": "Runtime Compatibility",
+      "type": "string"
+    },
+    "secret_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Secret Refs",
+      "type": "array"
+    },
+    "side_effects": {
+      "$ref": "#/$defs/SideEffectSpec"
+    },
+    "status": {
+      "$ref": "#/$defs/CapabilityStatus",
+      "default": "DRAFT"
+    },
+    "timeout_seconds": {
+      "default": 120,
+      "exclusiveMinimum": 0,
+      "maximum": 3600,
+      "title": "Timeout Seconds",
+      "type": "integer"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "title": "Version",
+      "type": "string"
+    },
+    "visibility": {
+      "$ref": "#/$defs/Visibility",
+      "default": "platform"
+    },
+    "workspace_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workspace Id"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "owner",
+    "kind",
+    "input_schema",
+    "output_schema",
+    "executor_ref"
+  ],
+  "title": "CapabilityManifest",
+  "type": "object"
+}

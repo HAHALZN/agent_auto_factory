@@ -1,0 +1,87 @@
+stages:
+  - validate
+  - test
+  - build
+
+variables:
+  UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+default:
+  interruptible: true
+
+python-validate:
+  stage: validate
+  image: ghcr.io/astral-sh/uv:python3.11-bookworm-slim
+  cache:
+    key: uv-${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/uv
+  script:
+    - uv sync --all-packages --all-extras
+    - uv run ruff check .
+    - uv run mypy packages services builtin_capabilities scripts
+    - uv run python -m scripts.export_contracts --check
+
+python-test:
+  stage: test
+  image: ghcr.io/astral-sh/uv:python3.11-bookworm-slim
+  cache:
+    key: uv-${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/uv
+  script:
+    - uv sync --all-packages --all-extras
+    - uv run pytest -m "not integration and not e2e" --cov --cov-report=term-missing
+
+migration-check:
+  stage: test
+  image: ghcr.io/astral-sh/uv:python3.11-bookworm-slim
+  services:
+    - name: postgres:16-bookworm
+      alias: postgres
+  variables:
+    POSTGRES_DB: agent_factory
+    POSTGRES_USER: agent_factory_migrator
+    POSTGRES_PASSWORD: change-me-migrator
+    BUILDER_DB_PASSWORD: change-me-builder
+    RUNTIME_DB_PASSWORD: change-me-runtime
+    WORKER_DB_PASSWORD: change-me-worker
+    DATABASE_URL: postgresql+asyncpg://agent_factory_migrator:change-me-migrator@postgres:5432/agent_factory
+    RUNTIME_DATABASE_URL: postgresql+asyncpg://runtime_service:change-me-runtime@postgres:5432/agent_factory
+  cache:
+    key: uv-${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/uv
+  script:
+    - uv sync --all-packages --all-extras
+    - uv run python -m scripts.prepare_ci_database
+    - uv run alembic upgrade head
+    - uv run python -m runtime_api.checkpoint_setup
+    - uv run alembic check
+
+web-test:
+  stage: test
+  image: node:22-bookworm-slim
+  cache:
+    key: npm-${CI_COMMIT_REF_SLUG}
+    paths:
+      - .npm
+  script:
+    - cd web
+    - npm ci --cache ../.npm --prefer-offline
+    - npm run typecheck
+    - npm run generate:api
+    - git diff --exit-code -- src/generated
+    - npm run test
+    - npm run build
+
+container-build:
+  stage: build
+  image: docker:29-cli
+  services:
+    - docker:29-dind
+  script:
+    - docker build --target runtime -t "$CI_REGISTRY_IMAGE:${CI_COMMIT_SHA}" .
+  rules:
+    - if: $CI_COMMIT_BRANCH

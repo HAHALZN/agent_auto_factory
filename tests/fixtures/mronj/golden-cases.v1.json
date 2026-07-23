@@ -1,0 +1,29 @@
+{
+  "schema_version": "mronj.golden-cases.v1",
+  "reference_commit": "b765f9d9d425f7c0528d5e57b3a254bc378a1371",
+  "cases": [
+    {
+      "id": "very-high-drug-and-extraction",
+      "profile": {
+        "age": 62,
+        "cancer_type": "乳腺癌",
+        "medications": [
+          {"name": "唑来膦酸", "duration_months": 18, "is_active": true},
+          {"name": "贝伐珠单抗", "duration_months": 8, "is_active": true}
+        ],
+        "dental_history": {"recent_extraction": true, "periodontal_disease": true},
+        "oral_symptoms": ["拔牙后创口不愈", "颌骨暴露"]
+      },
+      "expected_levels": ["high", "very_high"],
+      "must_have_medications": ["唑来膦酸", "贝伐珠单抗"],
+      "must_have_flags": true
+    },
+    {
+      "id": "unknown-empty-profile",
+      "profile": {},
+      "expected_levels": ["unknown"],
+      "must_have_medications": [],
+      "must_have_flags": false
+    }
+  ]
+}

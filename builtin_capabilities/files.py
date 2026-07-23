@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import base64
+import io
+import json
+from pathlib import PurePath
+from typing import Any
+
+from agent_contracts.base import JsonObject
+from docx import Document
+from pypdf import PdfReader
+
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".json"}
+
+
+async def inspect_file(state: JsonObject) -> JsonObject:
+    payload = _payload(state)
+    filename = str(payload["filename"])
+    extension = PurePath(filename).suffix.lower()
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"unsupported document extension: {extension or '(none)'}")
+    content = _decode(payload)
+    detected = _detect_content_type(content, extension)
+    claimed = str(payload.get("content_type") or "application/octet-stream")
+    return {
+        **state,
+        "file_profile": {
+            "filename": filename,
+            "extension": extension,
+            "claimed_content_type": claimed,
+            "detected_content_type": detected,
+            "size_bytes": len(content),
+            "supported": True,
+        },
+    }
+
+
+async def extract_document_text(state: JsonObject) -> JsonObject:
+    payload = _payload(state)
+    filename = str(payload["filename"])
+    extension = PurePath(filename).suffix.lower()
+    content = _decode(payload)
+    warnings: list[str] = []
+    tables: list[dict[str, Any]] = []
+    if extension in {".txt", ".md"}:
+        text = content.decode("utf-8-sig")
+        method = "utf8_text"
+    elif extension == ".json":
+        parsed = json.loads(content.decode("utf-8-sig"))
+        text = json.dumps(parsed, ensure_ascii=False, indent=2)
+        method = "json"
+    elif extension == ".docx":
+        document = Document(io.BytesIO(content))
+        text = "\n".join(paragraph.text for paragraph in document.paragraphs if paragraph.text)
+        for index, table in enumerate(document.tables, start=1):
+            tables.append(
+                {
+                    "title": f"Table {index}",
+                    "rows": [[cell.text for cell in row.cells] for row in table.rows],
+                }
+            )
+        method = "python-docx"
+    elif extension == ".pdf":
+        reader = PdfReader(io.BytesIO(content))
+        text = "\n".join((page.extract_text() or "") for page in reader.pages).strip()
+        method = "pypdf"
+        if not text:
+            warnings.append("PDF 未提取到文本，可能为扫描文档；v1 不提供 OCR。")
+    else:
+        raise ValueError(f"unsupported document extension: {extension}")
+    artifact_ref = state.get("artifact_ref")
+    record_source = None
+    if isinstance(artifact_ref, dict):
+        record_source = {
+            "artifact_id": str(artifact_ref.get("artifact_id") or ""),
+            "filename": filename,
+            "content_type": str(payload.get("content_type") or "application/octet-stream"),
+            "sha256": str(artifact_ref.get("sha256") or ""),
+            "extraction_method": method,
+        }
+    return {
+        **state,
+        "extracted_content": {
+            "filename": filename,
+            "content_type": str(payload.get("content_type") or "application/octet-stream"),
+            "text": text[:24_000],
+            "tables": tables[:8],
+            "warnings": warnings,
+            "extraction_method": method,
+            "degraded": bool(warnings),
+        },
+        "record_source": record_source,
+    }
+
+
+def _payload(state: JsonObject) -> JsonObject:
+    payload = state.get("artifact_payload")
+    if not isinstance(payload, dict):
+        raise ValueError("artifact_payload must be an object")
+    if not payload.get("filename") or not payload.get("content_base64"):
+        raise ValueError("artifact_payload requires filename and content_base64")
+    return payload
+
+
+def _decode(payload: JsonObject) -> bytes:
+    try:
+        return base64.b64decode(str(payload["content_base64"]), validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("artifact content is not valid base64") from exc
+
+
+def _detect_content_type(content: bytes, extension: str) -> str:
+    if content.startswith(b"%PDF-"):
+        return "application/pdf"
+    if content.startswith(b"PK\x03\x04") and extension == ".docx":
+        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    if extension == ".json":
+        return "application/json"
+    return "text/markdown" if extension == ".md" else "text/plain"

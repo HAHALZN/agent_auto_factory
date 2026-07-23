@@ -1,0 +1,46 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "archived": {
+      "title": "Archived",
+      "type": "boolean"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "title": "Created By",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "workspace_id": {
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "workspace_id",
+    "title",
+    "archived",
+    "created_by",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "ThreadView",
+  "type": "object"
+}

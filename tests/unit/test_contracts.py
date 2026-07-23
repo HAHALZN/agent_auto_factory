@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import pytest
+from agent_contracts import (
+    BuildStatus,
+    CapabilityKind,
+    CapabilityManifest,
+    CapabilityRef,
+    CapabilityStatus,
+    RequirementSpec,
+    SolutionManifest,
+    content_sha256,
+)
+from agent_contracts.enums import DataSensitivity
+from agent_contracts.runtime import CreateRunRequest
+from agent_contracts.solutions import ManifestEdge, ManifestEntrypoint, ManifestNode
+from agent_contracts.state_machine import BUILD_STATE_MACHINE, InvalidTransition
+from pydantic import ValidationError
+
+
+def capability_ref(name: str) -> CapabilityRef:
+    return CapabilityRef(id=name, version="1.0.0")
+
+
+def manifest(*, edges: list[ManifestEdge] | None = None) -> SolutionManifest:
+    return SolutionManifest(
+        id="mronj.consultation",
+        version="1.0.0",
+        name="MRONJ Consultation",
+        entrypoints=[
+            ManifestEntrypoint(
+                name="consult_text",
+                input_schema_ref="schemas/mronj-text-input.v1.json",
+                output_schema_ref="schemas/mronj-result.v1.json",
+                start_nodes=["extract"],
+            )
+        ],
+        nodes=[
+            ManifestNode(id="extract", capability=capability_ref("mronj.profile-extract")),
+            ManifestNode(id="score", capability=capability_ref("mronj.risk-score")),
+        ],
+        edges=edges or [ManifestEdge(source="extract", target="score")],
+    )
+
+
+def test_contracts_reject_unknown_fields() -> None:
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        RequirementSpec.model_validate(
+            {
+                "business_goal": "Assess MRONJ risk",
+                "audience_roles": ["oral_clinician"],
+                "input_schema": {"type": "object"},
+                "output_schema": {"type": "object"},
+                "unknown": "must not be silently accepted",
+            }
+        )
+
+
+def test_run_request_cannot_forge_workspace_from_body() -> None:
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        CreateRunRequest.model_validate(
+            {
+                "workspace_id": "forged-workspace",
+                "thread_id": "thread-id",
+                "solution_id": "mronj.consultation",
+                "solution_version": "1.0.0",
+                "entrypoint": "consult_text",
+                "input": {"message": "redacted"},
+            }
+        )
+
+
+def test_requirement_cannot_confirm_with_blockers() -> None:
+    requirement = RequirementSpec(
+        business_goal="Assess MRONJ risk",
+        audience_roles=["oral_clinician"],
+        input_schema={"type": "object"},
+        output_schema={"type": "object"},
+        data_sensitivity=DataSensitivity.RESTRICTED,
+        blocking_questions=["Which ruleset is approved?"],
+    )
+    assert requirement.can_confirm is False
+
+
+def test_capability_rejects_uncontrolled_side_effects() -> None:
+    with pytest.raises(ValidationError, match="require idempotency"):
+        CapabilityManifest(
+            id="external.write",
+            version="1.0.0",
+            owner="platform",
+            kind=CapabilityKind.TOOL,
+            status=CapabilityStatus.VERIFIED,
+            input_schema={"type": "object"},
+            output_schema={"type": "object"},
+            executor_ref="external.write",
+            side_effects={"mode": "external", "requires_approval": True},
+        )
+
+
+def test_manifest_hash_is_canonical() -> None:
+    first = manifest()
+    second = SolutionManifest.model_validate(first.model_dump(mode="json"))
+    assert content_sha256(first) == content_sha256(second)
+
+
+def test_manifest_rejects_unknown_nodes() -> None:
+    with pytest.raises(ValidationError, match="unknown node"):
+        manifest(edges=[ManifestEdge(source="extract", target="missing")])
+
+
+def test_manifest_rejects_cycles() -> None:
+    with pytest.raises(ValidationError, match="cycle"):
+        manifest(
+            edges=[
+                ManifestEdge(source="extract", target="score"),
+                ManifestEdge(source="score", target="extract"),
+            ]
+        )
+
+
+def test_build_state_machine_rejects_publish_before_approval() -> None:
+    with pytest.raises(InvalidTransition):
+        BUILD_STATE_MACHINE.require_transition(BuildStatus.GENERATED, BuildStatus.PUBLISHED)
+    BUILD_STATE_MACHINE.require_transition(BuildStatus.APPROVED, BuildStatus.PUBLISHED)

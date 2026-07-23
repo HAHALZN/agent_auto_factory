@@ -1,0 +1,220 @@
+name: agent-auto-factory
+
+x-app: &app
+  build:
+    context: .
+    target: runtime
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
+    BUILDER_DATABASE_URL: postgresql+asyncpg://builder_service:${BUILDER_DB_PASSWORD:-change-me-builder}@postgres:5432/${POSTGRES_DB:-agent_factory}
+    RUNTIME_DATABASE_URL: postgresql+asyncpg://runtime_service:${RUNTIME_DB_PASSWORD:-change-me-runtime}@postgres:5432/${POSTGRES_DB:-agent_factory}
+    WORKER_DATABASE_URL: postgresql+asyncpg://worker_service:${WORKER_DB_PASSWORD:-change-me-worker}@postgres:5432/${POSTGRES_DB:-agent_factory}
+    REDIS_URL: redis://redis:6379/0
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://127.0.0.1:19000}
+    MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-agent-factory}
+    MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change-me-minio}
+    MINIO_BUCKET: ${MINIO_BUCKET:-agent-factory}
+    PREFECT_API_URL: http://prefect-server:4200/api
+    PREFECT_HOME: /tmp/prefect
+    PREFECT_ORCHESTRATION_ENABLED: "true"
+    CAPABILITY_WORKER_BASE_URL: http://capability-worker:8000
+    JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-development-signing-key-at-least-32-bytes}
+    OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://127.0.0.1:15173/runtime/api/v1/auth/oidc/callback}
+    CONSOLE_URL: ${CONSOLE_URL:-http://127.0.0.1:15173}
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    minio:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agent_factory}
+      POSTGRES_USER: ${POSTGRES_USER:-agent_factory_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-migrator}
+      PREFECT_DB: ${PREFECT_DB:-agent_factory_prefect}
+      BUILDER_DB_PASSWORD: ${BUILDER_DB_PASSWORD:-change-me-builder}
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:-change-me-runtime}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:-change-me-worker}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agent_factory_migrator} -d ${POSTGRES_DB:-agent_factory}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-bookworm
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-agent-factory}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-change-me-minio}
+    ports:
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  prefect-server:
+    image: prefecthq/prefect:3-python3.11
+    command: prefect server start --host 0.0.0.0
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${PREFECT_DB:-agent_factory_prefect}
+      PREFECT_SERVER_API_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:14200:4200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prefect-init:
+    <<: *app
+    command: >-
+      sh -c 'until python -c "import urllib.request; urllib.request.urlopen(\"http://prefect-server:4200/api/health\", timeout=2).read()"; do sleep 2; done;
+      prefect work-pool create --type process agent-factory
+      || prefect work-pool inspect agent-factory;
+      python -m scripts.deploy_prefect'
+    restart: "no"
+    depends_on:
+      prefect-server:
+        condition: service_started
+
+  prefect-worker:
+    <<: *app
+    command: prefect worker start --pool agent-factory --type process
+    depends_on:
+      prefect-init:
+        condition: service_completed_successfully
+
+  migrate:
+    <<: *app
+    command: sh -c "alembic upgrade head && python -m runtime_api.checkpoint_setup"
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  seed:
+    <<: *app
+    command: python -m scripts.seed_development
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  builder-api:
+    <<: *app
+    command: uvicorn builder_api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:18101:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      prefect-init:
+        condition: service_completed_successfully
+
+  runtime-api:
+    <<: *app
+    command: uvicorn runtime_api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:18002:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  runtime-runner:
+    <<: *app
+    command: python -m runtime_api.runner
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      capability-worker:
+        condition: service_healthy
+
+  capability-worker:
+    <<: *app
+    command: uvicorn capability_worker.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:18003:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/ready', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: node:22-bookworm-slim
+    working_dir: /web
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    volumes:
+      - ./web:/web
+      - web-node-modules:/web/node_modules
+    ports:
+      - "127.0.0.1:15173:5173"
+    depends_on:
+      - builder-api
+      - runtime-api
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  web-node-modules:

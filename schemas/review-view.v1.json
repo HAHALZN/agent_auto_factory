@@ -1,0 +1,75 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "build_id": {
+      "title": "Build Id",
+      "type": "string"
+    },
+    "clinical_signoff": {
+      "title": "Clinical Signoff",
+      "type": "boolean"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "decided_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decided At"
+    },
+    "decided_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decided By"
+    },
+    "decision_comment": {
+      "title": "Decision Comment",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "manifest_revision": {
+      "title": "Manifest Revision",
+      "type": "integer"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "submitted_by": {
+      "title": "Submitted By",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "build_id",
+    "manifest_revision",
+    "status",
+    "submitted_by",
+    "decision_comment",
+    "clinical_signoff",
+    "created_at"
+  ],
+  "title": "ReviewView",
+  "type": "object"
+}
