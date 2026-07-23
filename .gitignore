@@ -12,8 +12,8 @@ build/
 *.egg-info/
 .runtime/
 .data/
-web/node_modules/
-web/dist/
+frontend/console/node_modules/
+frontend/console/dist/
 playwright-report/
 test-results/
 uv.lock.tmp

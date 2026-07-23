@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from agent_sdk.settings import Settings
+from builtin_capabilities.executors import ExecutorRegistry, create_executor_registry
+from builtin_capabilities.mronj.resources import DEFAULT_MODEL_PROFILE
+from model_gateway import ModelGateway
+from pydantic import SecretStr
+
+
+@dataclass(frozen=True)
+class DeploymentSecretResolver:
+    reference: str
+    value: SecretStr
+
+    async def resolve(self, reference: str) -> str:
+        if reference != self.reference:
+            raise PermissionError("model profile requested an undeclared deployment secret")
+        return self.value.get_secret_value()
+
+
+def create_deployment_executor_registry(settings: Settings) -> ExecutorRegistry:
+    base_url = settings.llm_base_url.strip()
+    model = settings.llm_model.strip()
+    api_key = settings.llm_api_key
+    if not base_url or not model or not api_key.get_secret_value():
+        return create_executor_registry()
+
+    profile = DEFAULT_MODEL_PROFILE.model_copy(
+        update={
+            "base_url": base_url,
+            "model": model,
+            "timeout_seconds": float(settings.llm_timeout_seconds),
+        }
+    )
+    gateway = ModelGateway(
+        DeploymentSecretResolver(
+            reference=profile.api_key_secret_ref,
+            value=api_key,
+        )
+    )
+    return create_executor_registry(model_gateway=gateway, model_profile=profile)

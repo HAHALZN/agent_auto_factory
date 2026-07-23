@@ -1,0 +1,1 @@
+"""Asynchronous algorithm task worker."""

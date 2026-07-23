@@ -6,11 +6,17 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
   "agent-sdk",
+  "algorithm-api",
+  "algorithm-core",
+  "algorithm-runtime-engine",
+  "algorithm-task-worker",
+  "builtin-capabilities",
   "capability-registry",
   "evaluation-engine",
   "model-gateway",
   "builder-api",
   "runtime-api",
+  "task-api",
   "capability-worker",
 ]
 
@@ -28,31 +34,59 @@ dev = [
 ]
 
 [tool.uv.workspace]
-members = ["packages/*", "services/*"]
+members = [
+  "contracts/python/agent_contracts",
+  "backend/packages/*",
+  "backend/services/*",
+  "algorithm/capabilities",
+  "algorithm/core",
+  "algorithm/evaluation_engine",
+  "algorithm/model_gateway",
+  "algorithm/runtime_engine",
+  "algorithm/services/*",
+  "algorithm/workers/*",
+]
 
 [tool.uv.sources]
 agent-contracts = { workspace = true }
 agent-sdk = { workspace = true }
+algorithm-api = { workspace = true }
+algorithm-core = { workspace = true }
+algorithm-runtime-engine = { workspace = true }
+algorithm-task-worker = { workspace = true }
+builtin-capabilities = { workspace = true }
 capability-registry = { workspace = true }
 evaluation-engine = { workspace = true }
 model-gateway = { workspace = true }
 builder-api = { workspace = true }
 runtime-api = { workspace = true }
+task-api = { workspace = true }
 capability-worker = { workspace = true }
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
-testpaths = ["tests"]
+testpaths = [
+  "contracts/tests",
+  "algorithm/tests",
+  "backend/tests/unit",
+  "backend/tests/integration",
+]
 pythonpath = [
   ".",
-  "packages/agent_contracts/src",
-  "packages/agent_sdk/src",
-  "packages/capability_registry/src",
-  "packages/evaluation_engine/src",
-  "packages/model_gateway/src",
-  "services/builder_api/src",
-  "services/runtime_api/src",
-  "services/capability_worker/src",
+  "contracts/python/agent_contracts/src",
+  "algorithm/capabilities/src",
+  "algorithm/core/src",
+  "algorithm/evaluation_engine/src",
+  "algorithm/model_gateway/src",
+  "algorithm/runtime_engine/src",
+  "algorithm/services/algorithm_api/src",
+  "algorithm/workers/task_worker/src",
+  "backend/packages/agent_sdk/src",
+  "backend/packages/capability_registry/src",
+  "backend/services/builder_api/src",
+  "backend/services/runtime_api/src",
+  "backend/services/capability_worker/src",
+  "backend/services/task_api/src",
 ]
 markers = [
   "integration: requires infrastructure services",
@@ -62,15 +96,16 @@ markers = [
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-extend-exclude = ["migrations/versions"]
+extend-exclude = ["backend/migrations/versions", "algorithm/migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
 ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"packages/agent_sdk/src/agent_sdk/db/models.py" = ["RUF012"]
-"migrations/versions/*.py" = ["RUF012"]
+"backend/packages/agent_sdk/src/agent_sdk/db/models.py" = ["RUF012"]
+"backend/migrations/versions/*.py" = ["RUF012"]
+"algorithm/migrations/versions/*.py" = ["RUF012"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -79,10 +114,16 @@ plugins = ["pydantic.mypy"]
 packages = [
   "agent_contracts",
   "agent_sdk",
+  "algorithm_api",
+  "algorithm_core",
+  "algorithm_runtime_engine",
+  "algorithm_task_worker",
+  "builtin_capabilities",
   "capability_registry",
   "evaluation_engine",
   "model_gateway",
   "builder_api",
   "runtime_api",
   "capability_worker",
+  "task_api",
 ]

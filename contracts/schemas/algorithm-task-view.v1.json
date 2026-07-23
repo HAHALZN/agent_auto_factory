@@ -1,0 +1,208 @@
+{
+  "$defs": {
+    "AlgorithmArtifactRef": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "content_type": {
+          "title": "Content Type",
+          "type": "string"
+        },
+        "filename": {
+          "title": "Filename",
+          "type": "string"
+        },
+        "internal_object_key": {
+          "title": "Internal Object Key",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "filename",
+        "content_type",
+        "size_bytes",
+        "sha256",
+        "internal_object_key"
+      ],
+      "title": "AlgorithmArtifactRef",
+      "type": "object"
+    },
+    "AlgorithmTaskError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "AlgorithmTaskError",
+      "type": "object"
+    },
+    "AlgorithmTaskStatus": {
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "RETRYING",
+        "SUCCEEDED",
+        "FAILED",
+        "TIMEOUT",
+        "CANCELLED"
+      ],
+      "title": "AlgorithmTaskStatus",
+      "type": "string"
+    },
+    "BusinessTaskType": {
+      "enum": [
+        "PLAN_SOLUTION",
+        "REVISE_SOLUTION",
+        "EVALUATE_SOLUTION",
+        "RUN_SOLUTION"
+      ],
+      "title": "BusinessTaskType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "algorithm_task_id": {
+      "title": "Algorithm Task Id",
+      "type": "string"
+    },
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/AlgorithmArtifactRef"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    },
+    "attempt_count": {
+      "minimum": 0,
+      "title": "Attempt Count",
+      "type": "integer"
+    },
+    "business_task_id": {
+      "title": "Business Task Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "deadline_at": {
+      "format": "date-time",
+      "title": "Deadline At",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AlgorithmTaskError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result"
+    },
+    "status": {
+      "$ref": "#/$defs/AlgorithmTaskStatus"
+    },
+    "task_type": {
+      "$ref": "#/$defs/BusinessTaskType"
+    },
+    "trace_id": {
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "wait_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Wait Reason"
+    },
+    "workspace_id": {
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "algorithm_task_id",
+    "workspace_id",
+    "business_task_id",
+    "request_id",
+    "task_type",
+    "status",
+    "attempt_count",
+    "trace_id",
+    "deadline_at",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AlgorithmTaskView",
+  "type": "object"
+}

@@ -7,12 +7,18 @@ members = [
     "agent-auto-factory-dev",
     "agent-contracts",
     "agent-sdk",
+    "algorithm-api",
+    "algorithm-core",
+    "algorithm-runtime-engine",
+    "algorithm-task-worker",
     "builder-api",
+    "builtin-capabilities",
     "capability-registry",
     "capability-worker",
     "evaluation-engine",
     "model-gateway",
     "runtime-api",
+    "task-api",
 ]
 
 [[package]]
@@ -22,12 +28,18 @@ source = { virtual = "." }
 dependencies = [
     { name = "agent-contracts" },
     { name = "agent-sdk" },
+    { name = "algorithm-api" },
+    { name = "algorithm-core" },
+    { name = "algorithm-runtime-engine" },
+    { name = "algorithm-task-worker" },
     { name = "builder-api" },
+    { name = "builtin-capabilities" },
     { name = "capability-registry" },
     { name = "capability-worker" },
     { name = "evaluation-engine" },
     { name = "model-gateway" },
     { name = "runtime-api" },
+    { name = "task-api" },
 ]
 
 [package.optional-dependencies]
@@ -45,20 +57,26 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
-    { name = "agent-sdk", editable = "packages/agent_sdk" },
-    { name = "builder-api", editable = "services/builder_api" },
-    { name = "capability-registry", editable = "packages/capability_registry" },
-    { name = "capability-worker", editable = "services/capability_worker" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
+    { name = "algorithm-api", editable = "algorithm/services/algorithm_api" },
+    { name = "algorithm-core", editable = "algorithm/core" },
+    { name = "algorithm-runtime-engine", editable = "algorithm/runtime_engine" },
+    { name = "algorithm-task-worker", editable = "algorithm/workers/task_worker" },
+    { name = "builder-api", editable = "backend/services/builder_api" },
+    { name = "builtin-capabilities", editable = "algorithm/capabilities" },
+    { name = "capability-registry", editable = "backend/packages/capability_registry" },
+    { name = "capability-worker", editable = "backend/services/capability_worker" },
     { name = "coverage", extras = ["toml"], marker = "extra == 'dev'", specifier = ">=7.6,<8" },
-    { name = "evaluation-engine", editable = "packages/evaluation_engine" },
-    { name = "model-gateway", editable = "packages/model_gateway" },
+    { name = "evaluation-engine", editable = "algorithm/evaluation_engine" },
+    { name = "model-gateway", editable = "algorithm/model_gateway" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13,<2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3,<9" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24,<1" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=6,<7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8,<1" },
-    { name = "runtime-api", editable = "services/runtime_api" },
+    { name = "runtime-api", editable = "backend/services/runtime_api" },
+    { name = "task-api", editable = "backend/services/task_api" },
     { name = "testcontainers", extras = ["postgres", "redis", "minio"], marker = "extra == 'dev'", specifier = ">=4.9,<5" },
     { name = "types-jsonschema", marker = "extra == 'dev'", specifier = ">=4.23,<5" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0,<7" },
@@ -68,7 +86,7 @@ provides-extras = ["dev"]
 [[package]]
 name = "agent-contracts"
 version = "0.1.0"
-source = { editable = "packages/agent_contracts" }
+source = { editable = "contracts/python/agent_contracts" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -79,7 +97,7 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.10,<3" }]
 [[package]]
 name = "agent-sdk"
 version = "0.1.0"
-source = { editable = "packages/agent_sdk" }
+source = { editable = "backend/packages/agent_sdk" }
 dependencies = [
     { name = "agent-contracts" },
     { name = "boto3" },
@@ -93,7 +111,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
     { name = "boto3", specifier = ">=1.35,<2" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pydantic-settings", specifier = ">=2.7,<3" },
@@ -124,6 +142,92 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/1a/cc/ac0bed8e562e7407fe55c3ba85a4dce86e6dbd8730887bd1e406a6c5c18a/alembic-1.18.5.tar.gz", hash = "sha256:1554982221dd17e9a749b53902407578eb305e453f71999e8c7f0a48389fff8e", size = 2060480, upload-time = "2026-06-25T15:20:54.888Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/96/78/5fe6dc3a3a5b2f5a2a4faef8bfe336d5fa049a38884ab3172e0098160c01/alembic-1.18.5-py3-none-any.whl", hash = "sha256:06d8ba9d04558022f5395e9317de03d270f3dced49cee01f89fe7a13c26f14bc", size = 264664, upload-time = "2026-06-25T15:20:56.673Z" },
+]
+
+[[package]]
+name = "algorithm-api"
+version = "0.1.0"
+source = { editable = "algorithm/services/algorithm_api" }
+dependencies = [
+    { name = "agent-contracts" },
+    { name = "algorithm-core" },
+    { name = "asyncpg" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pydantic-settings" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "redis" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "algorithm-core", editable = "algorithm/core" },
+    { name = "asyncpg", specifier = ">=0.29,<1" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "pydantic-settings", specifier = ">=2.7,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
+    { name = "redis", specifier = ">=5,<7" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<3" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
+]
+
+[[package]]
+name = "algorithm-core"
+version = "0.1.0"
+source = { editable = "algorithm/core" }
+dependencies = [
+    { name = "agent-contracts" },
+    { name = "algorithm-runtime-engine" },
+    { name = "builtin-capabilities" },
+    { name = "evaluation-engine" },
+    { name = "jsonpatch" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "algorithm-runtime-engine", editable = "algorithm/runtime_engine" },
+    { name = "builtin-capabilities", editable = "algorithm/capabilities" },
+    { name = "evaluation-engine", editable = "algorithm/evaluation_engine" },
+    { name = "jsonpatch", specifier = ">=1.33,<2" },
+]
+
+[[package]]
+name = "algorithm-runtime-engine"
+version = "0.1.0"
+source = { editable = "algorithm/runtime_engine" }
+dependencies = [
+    { name = "agent-contracts" },
+    { name = "langgraph" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "langgraph", specifier = ">=1,<2" },
+]
+
+[[package]]
+name = "algorithm-task-worker"
+version = "0.1.0"
+source = { editable = "algorithm/workers/task_worker" }
+dependencies = [
+    { name = "agent-contracts" },
+    { name = "algorithm-api" },
+    { name = "algorithm-core" },
+    { name = "redis" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "algorithm-api", editable = "algorithm/services/algorithm_api" },
+    { name = "algorithm-core", editable = "algorithm/core" },
+    { name = "redis", specifier = ">=5,<7" },
 ]
 
 [[package]]
@@ -311,12 +415,13 @@ wheels = [
 [[package]]
 name = "builder-api"
 version = "0.1.0"
-source = { editable = "services/builder_api" }
+source = { editable = "backend/services/builder_api" }
 dependencies = [
     { name = "agent-contracts" },
     { name = "agent-sdk" },
     { name = "alembic" },
     { name = "asyncpg" },
+    { name = "builtin-capabilities" },
     { name = "capability-registry" },
     { name = "evaluation-engine" },
     { name = "fastapi" },
@@ -325,24 +430,50 @@ dependencies = [
     { name = "prefect" },
     { name = "python-multipart" },
     { name = "pyyaml" },
+    { name = "task-api" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
-    { name = "agent-sdk", editable = "packages/agent_sdk" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
     { name = "alembic", specifier = ">=1.14,<2" },
     { name = "asyncpg", specifier = ">=0.29,<1" },
-    { name = "capability-registry", editable = "packages/capability_registry" },
-    { name = "evaluation-engine", editable = "packages/evaluation_engine" },
+    { name = "builtin-capabilities", editable = "algorithm/capabilities" },
+    { name = "capability-registry", editable = "backend/packages/capability_registry" },
+    { name = "evaluation-engine", editable = "algorithm/evaluation_engine" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "jsonpatch", specifier = ">=1.33,<2" },
-    { name = "model-gateway", editable = "packages/model_gateway" },
+    { name = "model-gateway", editable = "algorithm/model_gateway" },
     { name = "prefect", specifier = ">=3,<4" },
     { name = "python-multipart", specifier = ">=0.0.20,<1" },
     { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "task-api", editable = "backend/services/task_api" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
+]
+
+[[package]]
+name = "builtin-capabilities"
+version = "0.1.0"
+source = { editable = "algorithm/capabilities" }
+dependencies = [
+    { name = "agent-contracts" },
+    { name = "jsonschema" },
+    { name = "model-gateway" },
+    { name = "pydantic" },
+    { name = "pypdf" },
+    { name = "python-docx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "jsonschema", specifier = ">=4.23,<5" },
+    { name = "model-gateway", editable = "algorithm/model_gateway" },
+    { name = "pydantic", specifier = ">=2.10,<3" },
+    { name = "pypdf", specifier = ">=5,<7" },
+    { name = "python-docx", specifier = ">=1.1,<2" },
 ]
 
 [[package]]
@@ -373,7 +504,7 @@ wheels = [
 [[package]]
 name = "capability-registry"
 version = "0.1.0"
-source = { editable = "packages/capability_registry" }
+source = { editable = "backend/packages/capability_registry" }
 dependencies = [
     { name = "agent-contracts" },
     { name = "jsonschema" },
@@ -382,7 +513,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "packaging", specifier = ">=24,<27" },
 ]
@@ -390,29 +521,27 @@ requires-dist = [
 [[package]]
 name = "capability-worker"
 version = "0.1.0"
-source = { editable = "services/capability_worker" }
+source = { editable = "backend/services/capability_worker" }
 dependencies = [
     { name = "agent-contracts" },
     { name = "agent-sdk" },
     { name = "asyncpg" },
+    { name = "builtin-capabilities" },
     { name = "capability-registry" },
     { name = "fastapi" },
     { name = "model-gateway" },
-    { name = "pypdf" },
-    { name = "python-docx" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
-    { name = "agent-sdk", editable = "packages/agent_sdk" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
     { name = "asyncpg", specifier = ">=0.29,<1" },
-    { name = "capability-registry", editable = "packages/capability_registry" },
+    { name = "builtin-capabilities", editable = "algorithm/capabilities" },
+    { name = "capability-registry", editable = "backend/packages/capability_registry" },
     { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "model-gateway", editable = "packages/model_gateway" },
-    { name = "pypdf", specifier = ">=5,<7" },
-    { name = "python-docx", specifier = ">=1.1,<2" },
+    { name = "model-gateway", editable = "algorithm/model_gateway" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
 ]
 
@@ -695,7 +824,7 @@ wheels = [
 [[package]]
 name = "evaluation-engine"
 version = "0.1.0"
-source = { editable = "packages/evaluation_engine" }
+source = { editable = "algorithm/evaluation_engine" }
 dependencies = [
     { name = "agent-contracts" },
     { name = "jsonschema" },
@@ -703,7 +832,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
 ]
 
@@ -1324,7 +1453,7 @@ wheels = [
 [[package]]
 name = "model-gateway"
 version = "0.1.0"
-source = { editable = "packages/model_gateway" }
+source = { editable = "algorithm/model_gateway" }
 dependencies = [
     { name = "agent-contracts" },
     { name = "httpx" },
@@ -1334,7 +1463,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "pydantic-settings", specifier = ">=2.7,<3" },
@@ -2292,7 +2421,7 @@ wheels = [
 [[package]]
 name = "runtime-api"
 version = "0.1.0"
-source = { editable = "services/runtime_api" }
+source = { editable = "backend/services/runtime_api" }
 dependencies = [
     { name = "agent-contracts" },
     { name = "agent-sdk" },
@@ -2303,20 +2432,22 @@ dependencies = [
     { name = "langgraph-checkpoint-postgres" },
     { name = "psycopg", extra = ["binary"] },
     { name = "python-multipart" },
+    { name = "task-api" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-contracts", editable = "packages/agent_contracts" },
-    { name = "agent-sdk", editable = "packages/agent_sdk" },
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
     { name = "asyncpg", specifier = ">=0.29,<1" },
-    { name = "capability-registry", editable = "packages/capability_registry" },
+    { name = "capability-registry", editable = "backend/packages/capability_registry" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "langgraph", specifier = ">=1,<2" },
     { name = "langgraph-checkpoint-postgres", specifier = ">=2,<4" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "python-multipart", specifier = ">=0.0.20,<1" },
+    { name = "task-api", editable = "backend/services/task_api" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
 ]
 
@@ -2411,6 +2542,29 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/eb/e3/7c1dc7381d9f8ab7d854328ebfa884e62cb3f3d8549ddfd37c7814f42afa/starlette-1.3.1.tar.gz", hash = "sha256:05d0213193f2fbaae60e2ecb593b4add4262ad4e46536b54abe36f11a71724e0", size = 2703240, upload-time = "2026-06-12T09:23:11.602Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ec/bb/2799cc2ede3ed41131f8975621e7213dfc7ef4acbbaadfa440f32500c370/starlette-1.3.1-py3-none-any.whl", hash = "sha256:c7372aae11c3c3f26a42df7bd626cec2f47d03483d261d369516a615a53714c6", size = 73632, upload-time = "2026-06-12T09:23:10.017Z" },
+]
+
+[[package]]
+name = "task-api"
+version = "0.1.0"
+source = { editable = "backend/services/task_api" }
+dependencies = [
+    { name = "agent-contracts" },
+    { name = "agent-sdk" },
+    { name = "asyncpg" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
+    { name = "asyncpg", specifier = ">=0.29,<1" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
 ]
 
 [[package]]

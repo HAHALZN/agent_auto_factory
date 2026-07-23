@@ -2,12 +2,12 @@
 
 bootstrap:
 	uv sync --all-packages --all-extras
-	cd web && npm ci
+	cd frontend/console && npm ci
 
 check:
-	uv run ruff check packages services builtin_capabilities scripts tests migrations
-	uv run mypy packages services builtin_capabilities scripts
-	uv run python -m scripts.export_contracts --check
+	uv run ruff check contracts backend algorithm tests
+	uv run mypy
+	uv run python -m backend.scripts.export_contracts --check
 	uv run pytest -m "not integration and not e2e"
 	$(MAKE) web-check
 
@@ -18,8 +18,8 @@ integration:
 	uv run pytest -m integration
 
 contracts:
-	uv run python -m scripts.export_contracts
-	cd web && npm run generate:api
+	uv run python -m backend.scripts.export_contracts
+	cd frontend/console && npm run generate:api
 
 seed:
 	docker compose run --rm seed
@@ -31,4 +31,4 @@ compose-down:
 	docker compose down
 
 web-check:
-	cd web && npm run typecheck && npm run test && npm run build
+	cd frontend/console && npm run typecheck && npm run test && npm run build

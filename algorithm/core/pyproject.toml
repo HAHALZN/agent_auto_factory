@@ -1,0 +1,25 @@
+[project]
+name = "algorithm-core"
+version = "0.1.0"
+description = "Pure algorithm task handlers"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "agent-contracts",
+  "algorithm-runtime-engine",
+  "builtin-capabilities",
+  "evaluation-engine",
+  "jsonpatch>=1.33,<2",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/algorithm_core"]
+
+[tool.uv.sources]
+agent-contracts = { workspace = true }
+algorithm-runtime-engine = { workspace = true }
+builtin-capabilities = { workspace = true }
+evaluation-engine = { workspace = true }

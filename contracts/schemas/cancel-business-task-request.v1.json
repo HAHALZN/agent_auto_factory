@@ -1,0 +1,13 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "reason": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "title": "CancelBusinessTaskRequest",
+  "type": "object"
+}

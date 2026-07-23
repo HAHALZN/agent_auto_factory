@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from typing import Annotated
+from uuid import UUID
+
+from agent_contracts import (
+    AlgorithmTaskSignal,
+    AlgorithmTaskView,
+    CancelAlgorithmTaskRequest,
+    SubmitAlgorithmTaskRequest,
+    SubmitAlgorithmTaskResponse,
+)
+from fastapi import FastAPI, Header, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+from sqlalchemy import text
+
+from algorithm_api.auth import (
+    ServiceAuthenticationError,
+    ServiceClaims,
+    decode_business_token,
+)
+from algorithm_api.database import AlgorithmDatabase
+from algorithm_api.errors import AlgorithmTaskConflict, AlgorithmTaskNotFound
+from algorithm_api.outbox import AlgorithmOutboxDispatcher
+from algorithm_api.repository import (
+    AlgorithmTaskRepository,
+    algorithm_task_view,
+    submission_response,
+)
+from algorithm_api.settings import get_algorithm_settings
+
+settings = get_algorithm_settings()
+database = AlgorithmDatabase(settings.algorithm_database_url)
+redis = Redis.from_url(settings.algorithm_redis_url, decode_responses=True)
+outbox_dispatcher = AlgorithmOutboxDispatcher(
+    database=database,
+    redis=redis,
+    settings=settings,
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    stop = asyncio.Event()
+    dispatcher_task = asyncio.create_task(
+        outbox_dispatcher.run(stop),
+        name="algorithm-outbox-dispatcher",
+    )
+    yield
+    stop.set()
+    dispatcher_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await dispatcher_task
+    await redis.aclose()
+    await database.dispose()
+
+
+app = FastAPI(
+    title="Agent Auto Factory Algorithm API",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+
+@app.exception_handler(AlgorithmTaskNotFound)
+async def handle_not_found(_: Request, exc: AlgorithmTaskNotFound) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(AlgorithmTaskConflict)
+async def handle_conflict(_: Request, exc: AlgorithmTaskConflict) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+def authenticate(
+    authorization: str | None,
+) -> ServiceClaims:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="missing service bearer token")
+    try:
+        return decode_business_token(
+            authorization.removeprefix("Bearer "),
+            settings,
+        )
+    except ServiceAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+def require_scope(
+    claims: ServiceClaims,
+    *,
+    workspace_id: str,
+    business_task_id: str,
+    request_id: str,
+) -> None:
+    if (
+        claims.workspace_id != workspace_id
+        or claims.business_task_id != business_task_id
+        or claims.request_id != request_id
+    ):
+        raise HTTPException(status_code=403, detail="service token scope mismatch")
+
+
+@app.get("/internal/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "service": "algorithm-api"}
+
+
+@app.get("/internal/ready")
+async def ready() -> dict[str, str]:
+    try:
+        async with database.engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+        if not await redis.ping():
+            raise RuntimeError("algorithm Redis ping failed")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="algorithm dependencies are not ready") from exc
+    return {"status": "ready", "service": "algorithm-api"}
+
+
+@app.post(
+    "/internal/v1/algorithm-tasks",
+    response_model=SubmitAlgorithmTaskResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def submit_algorithm_task(
+    request: SubmitAlgorithmTaskRequest,
+    authorization: Annotated[str | None, Header()] = None,
+) -> SubmitAlgorithmTaskResponse:
+    claims = authenticate(authorization)
+    require_scope(
+        claims,
+        workspace_id=request.workspace_id,
+        business_task_id=request.business_task_id,
+        request_id=request.request_id,
+    )
+    async with database.session() as session:
+        task, _ = await AlgorithmTaskRepository(session).submit(request)
+        await session.flush()
+        return submission_response(task)
+
+
+@app.get(
+    "/internal/v1/algorithm-tasks/{algorithm_task_id}",
+    response_model=AlgorithmTaskView,
+)
+async def get_algorithm_task(
+    algorithm_task_id: UUID,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AlgorithmTaskView:
+    claims = authenticate(authorization)
+    async with database.session() as session:
+        task = await AlgorithmTaskRepository(session).require(algorithm_task_id)
+        require_scope(
+            claims,
+            workspace_id=task.workspace_id,
+            business_task_id=task.business_task_id,
+            request_id=task.request_id,
+        )
+        return algorithm_task_view(task)
+
+
+@app.post(
+    "/internal/v1/algorithm-tasks/{algorithm_task_id}/cancel",
+    response_model=AlgorithmTaskView,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def cancel_algorithm_task(
+    algorithm_task_id: UUID,
+    request: CancelAlgorithmTaskRequest,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AlgorithmTaskView:
+    claims = authenticate(authorization)
+    async with database.session() as session:
+        repository = AlgorithmTaskRepository(session)
+        task = await repository.require(algorithm_task_id, for_update=True)
+        require_scope(
+            claims,
+            workspace_id=task.workspace_id,
+            business_task_id=task.business_task_id,
+            request_id=request.request_id,
+        )
+        await repository.cancel(task, request)
+        await session.flush()
+        return algorithm_task_view(task)
+
+
+@app.post(
+    "/internal/v1/algorithm-tasks/{algorithm_task_id}/signals",
+    response_model=AlgorithmTaskView,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def signal_algorithm_task(
+    algorithm_task_id: UUID,
+    request: AlgorithmTaskSignal,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AlgorithmTaskView:
+    claims = authenticate(authorization)
+    async with database.session() as session:
+        repository = AlgorithmTaskRepository(session)
+        task = await repository.require(algorithm_task_id, for_update=True)
+        require_scope(
+            claims,
+            workspace_id=task.workspace_id,
+            business_task_id=task.business_task_id,
+            request_id=request.request_id,
+        )
+        await repository.signal(task, request)
+        await session.flush()
+        return algorithm_task_view(task)

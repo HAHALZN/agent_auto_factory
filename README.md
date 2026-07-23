@@ -21,23 +21,27 @@ Natural-language edits and DAG edits both create validated manifest patches.
 Only an explicitly applied revision can be evaluated, approved, published, and
 compiled into LangGraph.
 
-Build planning and evaluation are asynchronous Prefect Deployments. Published
-Solution Locks pin Capability executors and all release resources by version
-and SHA-256. Runtime uses an OpenAI-compatible versioned Model Profile when the
-deployment supplies model settings and otherwise completes through the reviewed
-deterministic fallback.
+New planning, revision, evaluation, and runtime work is represented by a
+BusinessTask. The business control plane reliably submits it to an isolated
+Algorithm API, which schedules horizontally scalable workers through its own
+Redis Streams queue. Prefect and the legacy runtime runner remain available only
+as feature-flagged migration facades while in-flight legacy work drains.
 
 ## Repository layout
 
 ```text
-services/                 Builder, Runtime, Runner, and Capability Worker apps
-packages/                 Shared contracts and platform libraries
-solutions/mronj/          Versioned MRONJ prompts, knowledge, and solution data
-builtin_capabilities/     Reviewed in-image capability implementations
-web/                      Vue 3 console
+frontend/console/         Vue 3 console and browser-facing tests
+backend/services/         Builder, Runtime, and Business Task control-plane APIs
+backend/packages/         Platform SDK and capability registry
+algorithm/capabilities/   Reviewed capability manifests and executors
+algorithm/solutions/      Versioned prompts, knowledge, and solution resources
+algorithm/services/       Internal Algorithm API
+algorithm/workers/        Redis Streams algorithm workers
+algorithm/*               Planning, runtime, model, and evaluation packages
+contracts/                Python contracts, JSON Schemas, and OpenAPI documents
 infra/                    Compose and database bootstrap assets
-migrations/               Alembic migrations
-tests/                    Unit, contract, integration, and end-to-end tests
+backend/migrations/       Alembic migrations
+*/tests/                  Responsibility-owned unit and integration tests
 docs/                     Architecture decisions and operational documentation
 ```
 
@@ -60,9 +64,10 @@ Expected endpoints after startup:
 Builder API       http://127.0.0.1:18101/health
 Runtime API       http://127.0.0.1:18002/health
 Capability Worker http://127.0.0.1:18003/internal/health
+Business Task API http://127.0.0.1:18005/health
 Prefect            http://127.0.0.1:14200
 MinIO Console      http://127.0.0.1:19001
-Web Console        http://127.0.0.1:15173
+Web Console        http://127.0.0.1:17700
 ```
 
 ## Development commands
@@ -71,9 +76,9 @@ Web Console        http://127.0.0.1:15173
 uv sync --all-packages --all-extras
 uv run pytest
 uv run ruff check .
-uv run mypy packages services builtin_capabilities scripts
+uv run mypy
 
-cd web
+cd frontend/console
 npm ci
 npm run typecheck
 npm run test
@@ -85,6 +90,7 @@ The reference behavior baseline is the read-only PamiAgent tree at commit
 package at runtime.
 
 Operational recovery, security boundaries, and repeatable acceptance evidence
-are documented in [operations](docs/operations.md),
+are documented in [control/execution plane separation](docs/control-execution-plane.md),
+[operations](docs/operations.md),
 [security model](docs/security-model.md), and
 [v1 acceptance evidence](docs/acceptance-evidence.md).

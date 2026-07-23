@@ -6,8 +6,8 @@
 .ruff_cache
 **/__pycache__
 **/*.py[cod]
-web/node_modules
-web/dist
+frontend/console/node_modules
+frontend/console/dist
 test-results
 playwright-report
 .coverage

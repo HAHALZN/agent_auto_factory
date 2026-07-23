@@ -5,15 +5,15 @@ to differ by host. Evidence must be gathered from a clean run and not inferred
 from source code alone.
 
 ```bash
-uv run ruff check packages services builtin_capabilities scripts tests migrations
-uv run mypy packages services builtin_capabilities scripts
+uv run ruff check contracts backend algorithm tests
+uv run mypy
 uv run pytest -m "not integration and not e2e"
 uv run pytest -m integration
-npm --prefix web run generate:api
-npm --prefix web run typecheck
-npm --prefix web run test
-npm --prefix web run build
-CI=1 CONSOLE_BASE_URL=http://127.0.0.1:15173 npm --prefix web run test:e2e
+npm --prefix frontend/console run generate:api
+npm --prefix frontend/console run typecheck
+npm --prefix frontend/console run test
+npm --prefix frontend/console run build
+CI=1 CONSOLE_BASE_URL=http://127.0.0.1:17700 npm --prefix frontend/console run test:e2e
 ```
 
 The browser test covers Requirement creation and confirmation, Manifest
