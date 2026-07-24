@@ -47,16 +47,30 @@ REQUIREMENT_STATE_MACHINE = StateMachine(
 
 BUILD_STATE_MACHINE = StateMachine(
     {
-        BuildStatus.DRAFT: {BuildStatus.PLANNING, BuildStatus.CANCELLED},
+        BuildStatus.DRAFT: {
+            BuildStatus.PLANNING,
+            BuildStatus.NEEDS_INPUT,
+            BuildStatus.GENERATED,
+            BuildStatus.CANCELLED,
+        },
         BuildStatus.PLANNING: {
             BuildStatus.NEEDS_INPUT,
             BuildStatus.NEEDS_CAPABILITY,
             BuildStatus.GENERATED,
             BuildStatus.CANCELLED,
         },
-        BuildStatus.NEEDS_INPUT: {BuildStatus.PLANNING, BuildStatus.CANCELLED},
+        BuildStatus.NEEDS_INPUT: {
+            BuildStatus.PLANNING,
+            BuildStatus.GENERATED,
+            BuildStatus.CANCELLED,
+        },
         BuildStatus.NEEDS_CAPABILITY: {BuildStatus.PLANNING, BuildStatus.CANCELLED},
-        BuildStatus.GENERATED: {BuildStatus.EVALUATING, BuildStatus.CANCELLED},
+        BuildStatus.GENERATED: {
+            BuildStatus.PLANNING,
+            BuildStatus.NEEDS_INPUT,
+            BuildStatus.EVALUATING,
+            BuildStatus.CANCELLED,
+        },
         BuildStatus.EVALUATING: {
             BuildStatus.EVALUATION_FAILED,
             BuildStatus.READY_FOR_REVIEW,

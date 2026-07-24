@@ -223,9 +223,7 @@ class RunnerRepository:
                 payload={
                     "approval_id": str(approval.id),
                     "required_role": approval.required_role,
-                    "expires_at": approval.expires_at.isoformat()
-                    if approval.expires_at
-                    else None,
+                    "expires_at": approval.expires_at.isoformat() if approval.expires_at else None,
                 },
             )
             raise RunAwaitingApproval(approval.id)

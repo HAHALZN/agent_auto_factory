@@ -79,12 +79,9 @@ class RuntimeService:
                 "manifest_sha256": solution_lock.manifest_sha256,
                 "solution_version": manifest.version,
                 "ruleset_version": "1.0.0",
-                "prompt_versions": [
-                    f"{item.id}@{item.version}" for item in manifest.prompt_refs
-                ],
+                "prompt_versions": [f"{item.id}@{item.version}" for item in manifest.prompt_refs],
                 "model_profile": (
-                    f"{manifest.model_profile_refs[0].id}@"
-                    f"{manifest.model_profile_refs[0].version}"
+                    f"{manifest.model_profile_refs[0].id}@{manifest.model_profile_refs[0].version}"
                     if manifest.model_profile_refs
                     else None
                 ),

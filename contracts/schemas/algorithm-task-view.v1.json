@@ -89,6 +89,7 @@
     },
     "BusinessTaskType": {
       "enum": [
+        "DESIGN_SOLUTION",
         "PLAN_SOLUTION",
         "REVISE_SOLUTION",
         "EVALUATE_SOLUTION",

@@ -6,6 +6,7 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
   "algorithm-core",
+  "builtin-capabilities",
   "asyncpg>=0.29,<1",
   "fastapi>=0.115,<1",
   "httpx>=0.28,<1",
@@ -26,3 +27,4 @@ packages = ["src/algorithm_api"]
 [tool.uv.sources]
 agent-contracts = { workspace = true }
 algorithm-core = { workspace = true }
+builtin-capabilities = { workspace = true }

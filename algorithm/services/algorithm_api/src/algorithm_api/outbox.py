@@ -75,9 +75,7 @@ class AlgorithmOutboxDispatcher:
         try:
             async with self.database.session() as session:
                 item = await session.scalar(
-                    select(AlgorithmOutbox)
-                    .where(AlgorithmOutbox.id == outbox_id)
-                    .with_for_update()
+                    select(AlgorithmOutbox).where(AlgorithmOutbox.id == outbox_id).with_for_update()
                 )
                 if item is None or item.processed_at is not None:
                     return
@@ -107,9 +105,7 @@ class AlgorithmOutboxDispatcher:
             LOGGER.warning("algorithm outbox %s delivery failed: %s", outbox_id, exc)
             async with self.database.session() as session:
                 item = await session.scalar(
-                    select(AlgorithmOutbox)
-                    .where(AlgorithmOutbox.id == outbox_id)
-                    .with_for_update()
+                    select(AlgorithmOutbox).where(AlgorithmOutbox.id == outbox_id).with_for_update()
                 )
                 if item is None or item.processed_at is not None:
                     return

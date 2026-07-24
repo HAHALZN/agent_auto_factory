@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "acceptance_criteria": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Acceptance Criteria",
+      "type": "array"
+    },
+    "base_revision": {
+      "minimum": 1,
+      "title": "Base Revision",
+      "type": "integer"
+    },
+    "business_terms": {
+      "additionalProperties": true,
+      "title": "Business Terms",
+      "type": "object"
+    },
+    "classifications": {
+      "additionalProperties": true,
+      "title": "Classifications",
+      "type": "object"
+    },
+    "instruction": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Instruction",
+      "type": "string"
+    },
+    "scope_expansion_confirmed": {
+      "default": false,
+      "title": "Scope Expansion Confirmed",
+      "type": "boolean"
+    },
+    "selected_block_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Selected Block Ids",
+      "type": "array"
+    },
+    "selected_node_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Selected Node Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "base_revision",
+    "instruction"
+  ],
+  "title": "CustomerCustomizationRequest",
+  "type": "object"
+}

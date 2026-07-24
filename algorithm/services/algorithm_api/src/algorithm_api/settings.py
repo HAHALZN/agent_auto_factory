@@ -18,9 +18,7 @@ class AlgorithmSettings(BaseSettings):
         "@localhost:5432/agent_factory_algorithm"
     )
     algorithm_redis_url: str = "redis://localhost:6380/0"
-    business_callback_url: str = (
-        "http://localhost:18005/internal/v1/callbacks/algorithm-tasks"
-    )
+    business_callback_url: str = "http://localhost:18005/internal/v1/callbacks/algorithm-tasks"
     jwt_issuer: str = "agent-auto-factory-local"
     algorithm_service_audience: str = "algorithm-api"
     business_callback_audience: str = "business-task-callback"
@@ -35,6 +33,15 @@ class AlgorithmSettings(BaseSettings):
     worker_lease_seconds: int = Field(default=30, ge=10, le=300)
     worker_heartbeat_seconds: int = Field(default=10, ge=1, le=60)
     worker_block_milliseconds: int = Field(default=5000, ge=100, le=60000)
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_api_key: SecretStr = SecretStr("")
+    llm_timeout_seconds: int = Field(default=120, gt=0, le=600)
+    artifact_s3_endpoint: str = "http://localhost:9000"
+    artifact_s3_bucket: str = "agent-factory"
+    artifact_s3_access_key: str = "minio"
+    artifact_s3_secret_key: SecretStr = SecretStr("minio123")
+    artifact_store_backend: Literal["memory", "s3"] = "memory"
 
     @property
     def is_production(self) -> bool:

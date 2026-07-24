@@ -44,7 +44,9 @@ class Settings(BaseSettings):
     task_dispatch_interval_seconds: float = Field(default=1.0, gt=0, le=60)
     task_reconcile_interval_seconds: float = Field(default=30.0, gt=0, le=3600)
     default_business_task_timeout_seconds: int = Field(default=600, gt=0, le=86400)
+    algorithm_task_design_enabled: bool = False
     algorithm_task_plan_enabled: bool = False
+    algorithm_task_edit_enabled: bool = False
     algorithm_task_evaluation_enabled: bool = False
     algorithm_task_runtime_enabled: bool = False
     redis_url: str = "redis://localhost:6379/0"

@@ -1,0 +1,45 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "draft_gaps": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Draft Gaps",
+      "type": "array"
+    },
+    "ready_for_draft": {
+      "title": "Ready For Draft",
+      "type": "boolean"
+    },
+    "ready_for_release": {
+      "title": "Ready For Release",
+      "type": "boolean"
+    },
+    "ready_for_test": {
+      "title": "Ready For Test",
+      "type": "boolean"
+    },
+    "release_gaps": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Release Gaps",
+      "type": "array"
+    },
+    "test_gaps": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Test Gaps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "ready_for_draft",
+    "ready_for_test",
+    "ready_for_release"
+  ],
+  "title": "RequirementReadinessReport",
+  "type": "object"
+}

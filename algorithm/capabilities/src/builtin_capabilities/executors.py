@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import inspect
 from collections.abc import Awaitable, Callable
+from typing import Any, cast
 
 from agent_contracts.base import JsonObject
 from agent_contracts.mronj import (
@@ -18,8 +20,30 @@ from builtin_capabilities.files import extract_document_text, inspect_file
 from builtin_capabilities.mronj.pipeline import _fallback_advice
 from builtin_capabilities.mronj.resources import release_resource_files
 from builtin_capabilities.mronj.rules import build_patient_profile, score_risk, validate_profile
+from builtin_capabilities.paper import (
+    paper_chunk_understand,
+    paper_export,
+    paper_extraction_build,
+    paper_graph_build,
+    paper_ingest,
+    paper_knowledge_build,
+    paper_relation_analyze,
+    paper_section_analyze,
+    paper_structure_parse,
+    paper_synthesize,
+)
+from builtin_capabilities.runtime import (
+    CapabilityExecutionContext,
+    CapabilityExecutionResult,
+    MemoryWorkspaceArtifactStore,
+)
 
-Executor = Callable[[JsonObject], Awaitable[JsonObject]]
+Executor = Callable[..., Awaitable[Any]]
+LegacyExecutor = Callable[[JsonObject], Awaitable[JsonObject]]
+ContextExecutor = Callable[
+    [CapabilityExecutionContext, JsonObject],
+    Awaitable[JsonObject | CapabilityExecutionResult],
+]
 CONSULTATION_PROMPT = release_resource_files()["prompts/consultation.v1.md"].decode("utf-8")
 
 
@@ -27,10 +51,51 @@ class ExecutorRegistry:
     def __init__(self) -> None:
         self._executors: dict[str, Executor] = {}
 
-    def register(self, name: str, executor: Executor) -> None:
+    def register(self, name: str, executor: LegacyExecutor | ContextExecutor) -> None:
         if name in self._executors:
             raise KeyError(f"executor is already registered: {name}")
-        self._executors[name] = executor
+        signature = inspect.signature(executor)
+        positional = [
+            parameter
+            for parameter in signature.parameters.values()
+            if parameter.kind
+            in {inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD}
+        ]
+
+        async def normalized(*args: Any) -> Any:
+            if len(args) == 1:
+                legacy_call = True
+                state = args[0]
+                context = CapabilityExecutionContext(
+                    workspace_id="legacy",
+                    run_id="legacy",
+                    invocation_id="legacy",
+                    artifact_workspace=MemoryWorkspaceArtifactStore("legacy", "legacy"),
+                )
+            elif len(args) == 2:
+                legacy_call = False
+                context, state = args
+            else:
+                raise TypeError(f"executor {name} expects state or capability context and state")
+            if not isinstance(context, CapabilityExecutionContext) or not isinstance(state, dict):
+                raise TypeError(f"executor {name} received invalid execution arguments")
+            raw: Any
+            callable_executor = cast(Any, executor)
+            if len(positional) == 1:
+                raw = await callable_executor(state)
+            elif len(positional) == 2:
+                raw = await callable_executor(context, state)
+            else:
+                raise TypeError(f"executor {name} must accept state or context and state")
+            if isinstance(raw, CapabilityExecutionResult):
+                result = raw
+            elif isinstance(raw, dict):
+                result = CapabilityExecutionResult(output=raw)
+            else:
+                raise TypeError(f"executor {name} must return an object")
+            return result.output if legacy_call else result
+
+        self._executors[name] = normalized
 
     def require(self, name: str) -> Executor:
         try:
@@ -53,9 +118,7 @@ def _extract_profile(state: JsonObject, *, allow_record_override: bool) -> JsonO
         raw_profile = state.get("patient_profile_override")
     extracted = state.get("extracted_content")
     record_text = str(extracted.get("text") or "") if isinstance(extracted, dict) else ""
-    message = "\n".join(
-        value for value in (record_text, str(state.get("message") or "")) if value
-    )
+    message = "\n".join(value for value in (record_text, str(state.get("message") or "")) if value)
     profile = build_patient_profile(
         message=message,
         raw_profile=raw_profile if isinstance(raw_profile, (dict, MRONJPatientProfile)) else None,
@@ -136,9 +199,7 @@ def _fallback_consultation(state: JsonObject, *, reason: str) -> JsonObject:
         "consultation": advice.model_dump(mode="json"),
         "degraded": True,
         "generation_mode": "rules_fallback",
-        "warnings": [
-            "模型服务不可用或未配置，已使用确定性规则与固定建议模板。"
-        ],
+        "warnings": ["模型服务不可用或未配置，已使用确定性规则与固定建议模板。"],
         "model_fallback_reason": reason,
     }
 
@@ -222,8 +283,7 @@ async def evaluate_schema_validity(state: JsonObject) -> JsonObject:
     if not isinstance(schema, dict):
         raise ValueError("schema must be an object")
     errors = [
-        error.message
-        for error in Draft202012Validator(schema).iter_errors(state.get("candidate"))
+        error.message for error in Draft202012Validator(schema).iter_errors(state.get("candidate"))
     ]
     return {
         **state,
@@ -303,4 +363,77 @@ def create_executor_registry(
     registry.register("response.compose", compose_response)
     registry.register("evaluation.schema-validity", evaluate_schema_validity)
     registry.register("evaluation.rule-assertion", evaluate_rule_assertions)
+    registry.register("paper.ingest", paper_ingest)
+    registry.register("paper.structure-parse", paper_structure_parse)
+    registry.register("paper.extraction-build", paper_extraction_build)
+    registry.register("paper.graph-build", paper_graph_build)
+    registry.register("paper.export", paper_export)
+    if model_gateway is not None and model_profile is not None:
+
+        async def configured_chunk_understand(
+            context: CapabilityExecutionContext,
+            state: JsonObject,
+        ) -> CapabilityExecutionResult:
+            return await paper_chunk_understand(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
+            )
+
+        async def configured_section_analyze(
+            context: CapabilityExecutionContext,
+            state: JsonObject,
+        ) -> CapabilityExecutionResult:
+            return await paper_section_analyze(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
+            )
+
+        async def configured_relation_analyze(
+            context: CapabilityExecutionContext,
+            state: JsonObject,
+        ) -> CapabilityExecutionResult:
+            return await paper_relation_analyze(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
+            )
+
+        async def configured_knowledge_build(
+            context: CapabilityExecutionContext,
+            state: JsonObject,
+        ) -> CapabilityExecutionResult:
+            return await paper_knowledge_build(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
+            )
+
+        async def configured_synthesize(
+            context: CapabilityExecutionContext,
+            state: JsonObject,
+        ) -> CapabilityExecutionResult:
+            return await paper_synthesize(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
+            )
+
+        registry.register("paper.chunk-understand", configured_chunk_understand)
+        registry.register("paper.section-analyze", configured_section_analyze)
+        registry.register("paper.relation-analyze", configured_relation_analyze)
+        registry.register("paper.knowledge-build", configured_knowledge_build)
+        registry.register("paper.synthesize", configured_synthesize)
+    else:
+        registry.register("paper.chunk-understand", paper_chunk_understand)
+        registry.register("paper.section-analyze", paper_section_analyze)
+        registry.register("paper.relation-analyze", paper_relation_analyze)
+        registry.register("paper.knowledge-build", paper_knowledge_build)
+        registry.register("paper.synthesize", paper_synthesize)
     return registry

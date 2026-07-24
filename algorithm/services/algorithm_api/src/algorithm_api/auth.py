@@ -82,9 +82,7 @@ def issue_callback_token(
             "iss": settings.jwt_issuer,
             "aud": settings.business_callback_audience,
             "iat": int(now.timestamp()),
-            "exp": int(
-                (now + timedelta(seconds=settings.service_jwt_ttl_seconds)).timestamp()
-            ),
+            "exp": int((now + timedelta(seconds=settings.service_jwt_ttl_seconds)).timestamp()),
             "token_use": "service",
             "request_id": callback.request_id,
             "business_task_id": callback.business_task_id,

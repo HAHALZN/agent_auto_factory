@@ -30,7 +30,7 @@ manager = InvocationManager(
         redis=redis,
         object_store=object_store,
         secret_provider=create_secret_provider(settings),
-    )
+    ),
 )
 
 

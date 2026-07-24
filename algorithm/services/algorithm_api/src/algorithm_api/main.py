@@ -13,6 +13,8 @@ from agent_contracts import (
     SubmitAlgorithmTaskRequest,
     SubmitAlgorithmTaskResponse,
 )
+from algorithm_core import CapabilityCatalog
+from builtin_capabilities.catalog import builtin_manifests
 from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
@@ -41,6 +43,7 @@ outbox_dispatcher = AlgorithmOutboxDispatcher(
     redis=redis,
     settings=settings,
 )
+capability_catalog = CapabilityCatalog(builtin_manifests())
 
 
 @asynccontextmanager
@@ -120,6 +123,22 @@ async def ready() -> dict[str, str]:
     except Exception as exc:
         raise HTTPException(status_code=503, detail="algorithm dependencies are not ready") from exc
     return {"status": "ready", "service": "algorithm-api"}
+
+
+@app.get("/internal/v1/capabilities")
+async def list_capabilities(
+    workspace_id: str,
+    query: str = "",
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, object]:
+    claims = authenticate(authorization)
+    if claims.workspace_id != workspace_id:
+        raise HTTPException(status_code=403, detail="service token workspace mismatch")
+    capabilities = capability_catalog.retrieve(
+        query=query,
+        workspace_id=workspace_id,
+    )
+    return {"capabilities": [item.model_dump(mode="json") for item in capabilities]}
 
 
 @app.post(

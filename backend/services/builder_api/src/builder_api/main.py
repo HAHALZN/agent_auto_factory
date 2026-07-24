@@ -10,35 +10,63 @@ from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    ApproveResourceDraftRequest,
     BuildStatus,
     BuildView,
     BusinessTaskType,
-    CapabilityManifest,
     CreateBuildRequest,
     CreateBusinessTaskRequest,
+    CreateDesignSessionRequest,
+    CreateDesignTurnRequest,
     CreateEditProposalRequest,
     CreateRequirementRequest,
     CreateRequirementVersionRequest,
-    EditProposalView,
+    CustomerCustomizationRequest,
+    CustomizationDecision,
+    CustomizationRequestView,
+    DesignMessageContext,
+    DesignMessageView,
+    DesignSessionView,
+    DesignSolutionPayload,
+    DesignTurnAccepted,
     EvaluateSolutionPayload,
+    ExecutionPlan,
+    GraphEditProposal,
+    GraphLayout,
     PlanSolutionPayload,
+    RequirementReadinessReport,
     RequirementSpec,
     RequirementStatus,
     RequirementView,
+    ResourceDraft,
+    ResourceDraftView,
     ReviewDecisionRequest,
     ReviewView,
+    ReviseSolutionPayload,
     Role,
+    RunSolutionPayload,
+    SandboxRunRequest,
     SolutionManifest,
+    content_sha256,
 )
 from agent_contracts.state_machine import BUILD_STATE_MACHINE, InvalidTransition
 from agent_sdk.artifacts import ArtifactObjectStore
-from agent_sdk.auth import AuthorizationError, Principal
-from agent_sdk.db.models import CapabilityRecord, PublishedSolution
+from agent_sdk.auth import AuthorizationError, Principal, issue_service_token
+from agent_sdk.db.models import (
+    BusinessTask,
+    CapabilityRecord,
+    CustomizationRequestRecord,
+    DesignMessage,
+    PublishedSolution,
+    ResourceDraftRecord,
+    ResourceVersionRecord,
+)
 from agent_sdk.idempotency import RedisIdempotencyMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
-from task_api.repository import BusinessTaskRepository
+from sqlalchemy.ext.asyncio import AsyncSession
+from task_api.repository import BusinessTaskRepository, business_task_view
 
 from builder_api.dependencies import (
     authenticated_principal,
@@ -79,6 +107,40 @@ app.add_middleware(
     excluded_paths={"/api/v1/capabilities/search"},
 )
 artifact_store = ArtifactObjectStore(settings)
+
+
+async def _algorithm_capabilities(
+    *,
+    principal: Principal,
+    query: str,
+) -> list[dict[str, object]]:
+    request_id = str(uuid4())
+    token = issue_service_token(
+        subject=settings.business_service_name,
+        audience=settings.algorithm_service_audience,
+        request_id=request_id,
+        business_task_id="capability-catalog",
+        workspace_id=str(principal.workspace_id),
+        settings=settings,
+    )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
+            response = await client.get(
+                f"{settings.algorithm_service_base_url.rstrip('/')}/internal/v1/capabilities",
+                params={"workspace_id": str(principal.workspace_id), "query": query},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="algorithm capability catalog is unavailable",
+        ) from exc
+    payload = response.json()
+    capabilities = payload.get("capabilities", [])
+    if not isinstance(capabilities, list):
+        raise HTTPException(status_code=502, detail="invalid algorithm capability response")
+    return [item for item in capabilities if isinstance(item, dict)]
 
 
 async def _record_prefect_run(
@@ -259,6 +321,243 @@ async def confirm_requirement(
         return requirement_view(requirement, spec)
 
 
+@app.post(
+    "/api/v1/workspaces/{workspace_id}/design-sessions",
+    response_model=DesignTurnAccepted,
+    status_code=202,
+)
+async def create_design_session(
+    workspace_id: UUID,
+    request: CreateDesignSessionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> DesignTurnAccepted:
+    _require_workspace(principal, workspace_id)
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if not settings.algorithm_task_design_enabled:
+        raise HTTPException(status_code=503, detail="conversational design is disabled")
+    initial_spec = RequirementSpec(
+        business_goal=request.message,
+        audience_roles=["业务设计人员"],
+        input_schema={
+            "type": "object",
+            "properties": {"message": {"type": "string"}},
+            "required": ["message"],
+            "additionalProperties": True,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {"result": {}},
+            "required": ["result"],
+            "additionalProperties": True,
+        },
+    )
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        requirement = await repository.create_requirement(initial_spec)
+        build = await repository.create_build(
+            requirement=requirement,
+            requirement_version=1,
+        )
+        message = await repository.add_design_message(
+            build=build,
+            role="user",
+            content=request.message,
+            requirement_version=1,
+            manifest_revision=0,
+        )
+        build_id = build.id
+        requirement_id = requirement.id
+        message_id = message.id
+    payload = DesignSolutionPayload(
+        requirement=initial_spec,
+        requirement_version=1,
+        manifest_revision=0,
+        user_message=request.message,
+        recent_messages=[DesignMessageContext(role="user", content=request.message)],
+        solution_version=request.solution_version,
+    )
+    try:
+        task = await _submit_design_task(
+            principal=principal,
+            build_id=build_id,
+            payload=payload,
+        )
+    except Exception as exc:
+        await _mark_design_task_creation_failure(
+            principal=principal,
+            build_id=build_id,
+            exc=exc,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="business task control plane is unavailable",
+        ) from exc
+    await _bind_design_message_task(
+        principal=principal,
+        message_id=message_id,
+        task_id=task.id,
+    )
+    return DesignTurnAccepted(
+        build_id=str(build_id),
+        requirement_id=str(requirement_id),
+        business_task_id=str(task.id),
+        requirement_version=1,
+        manifest_revision=0,
+        status=task.status,
+    )
+
+
+@app.get(
+    "/api/v1/design-sessions/{build_id}",
+    response_model=DesignSessionView,
+)
+async def get_design_session(
+    build_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> DesignSessionView:
+    latest_readiness = None
+    latest_execution_plan = None
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id)
+        requirement = await repository.require_requirement(build.requirement_id)
+        version = await repository.current_requirement_version(requirement)
+        spec = RequirementSpec.model_validate(version.spec)
+        manifest = (
+            SolutionManifest.model_validate((await repository.current_manifest(build)).manifest)
+            if build.current_manifest_revision is not None
+            else None
+        )
+        current_task_id = build.current_business_task_id
+        session_data = {
+            "build_id": str(build.id),
+            "requirement_id": str(requirement.id),
+            "requirement_version": requirement.current_version,
+            "manifest_revision": build.current_manifest_revision or 0,
+            "build_status": build.status,
+            "requirement_status": requirement.status,
+            "business_task_id": str(current_task_id) if current_task_id else None,
+            "requirement": spec,
+            "manifest": manifest,
+        }
+    if current_task_id is not None:
+        async with task_database.session(workspace_id=principal.workspace_id) as session:
+            task = await session.scalar(
+                select(BusinessTask).where(BusinessTask.id == current_task_id)
+            )
+            result = task.result if task is not None else None
+            if isinstance(result, dict):
+                readiness_data = result.get("readiness")
+                plan_data = result.get("execution_plan")
+                if isinstance(readiness_data, dict):
+                    latest_readiness = RequirementReadinessReport.model_validate(readiness_data)
+                if isinstance(plan_data, dict):
+                    latest_execution_plan = ExecutionPlan.model_validate(plan_data)
+    return DesignSessionView(
+        **session_data,
+        latest_readiness=latest_readiness,
+        latest_execution_plan=latest_execution_plan,
+    )
+
+
+@app.get(
+    "/api/v1/design-sessions/{build_id}/messages",
+    response_model=list[DesignMessageView],
+)
+async def get_design_messages(
+    build_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> list[DesignMessageView]:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        messages = await repository.design_messages(build_id)
+        return [_design_message_view(message) for message in messages]
+
+
+@app.post(
+    "/api/v1/design-sessions/{build_id}/turns",
+    response_model=DesignTurnAccepted,
+    status_code=202,
+)
+async def create_design_turn(
+    build_id: UUID,
+    request: CreateDesignTurnRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> DesignTurnAccepted:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if not settings.algorithm_task_design_enabled:
+        raise HTTPException(status_code=503, detail="conversational design is disabled")
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        requirement = await repository.require_requirement(build.requirement_id)
+        if requirement.current_version != request.requirement_base_version:
+            raise Conflict("requirement_base_version is stale")
+        current_revision = build.current_manifest_revision or 0
+        if current_revision != request.manifest_base_revision:
+            raise Conflict("manifest_base_revision is stale")
+        version = await repository.current_requirement_version(requirement)
+        spec = RequirementSpec.model_validate(version.spec)
+        manifest = (
+            SolutionManifest.model_validate((await repository.current_manifest(build)).manifest)
+            if build.current_manifest_revision is not None
+            else None
+        )
+        prior_messages = await repository.design_messages(build_id)
+        message = await repository.add_design_message(
+            build=build,
+            role="user",
+            content=request.message,
+            requirement_version=requirement.current_version,
+            manifest_revision=current_revision,
+        )
+        message_id = message.id
+        requirement_id = requirement.id
+        recent_messages = [
+            DesignMessageContext(role=item.role, content=item.content)
+            for item in [*prior_messages, message][-20:]
+        ]
+    payload = DesignSolutionPayload(
+        requirement=spec,
+        requirement_version=request.requirement_base_version,
+        manifest=manifest,
+        manifest_revision=request.manifest_base_revision,
+        user_message=request.message,
+        selected_node_ids=request.selected_node_ids,
+        recent_messages=recent_messages,
+        solution_version=manifest.version if manifest else "1.0.0",
+    )
+    try:
+        task = await _submit_design_task(
+            principal=principal,
+            build_id=build_id,
+            payload=payload,
+        )
+    except Exception as exc:
+        await _mark_design_task_creation_failure(
+            principal=principal,
+            build_id=build_id,
+            exc=exc,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="business task control plane is unavailable",
+        ) from exc
+    await _bind_design_message_task(
+        principal=principal,
+        message_id=message_id,
+        task_id=task.id,
+    )
+    return DesignTurnAccepted(
+        build_id=str(build_id),
+        requirement_id=str(requirement_id),
+        business_task_id=str(task.id),
+        requirement_version=request.requirement_base_version,
+        manifest_revision=request.manifest_base_revision,
+        status=task.status,
+    )
+
+
 @app.post("/api/v1/builds", response_model=BuildView, status_code=201)
 async def create_build(
     request: CreateBuildRequest,
@@ -285,17 +584,13 @@ async def create_build(
             requirement=requirement,
             requirement_version=request.requirement_version,
             solution_version=request.solution_version,
-            defer_execution=(
-                use_algorithm_service or settings.prefect_orchestration_enabled
-            ),
+            defer_execution=(use_algorithm_service or settings.prefect_orchestration_enabled),
         )
         response = await build_view(repository, build)
         build_id = build.id
     if use_algorithm_service:
         try:
-            async with task_database.session(
-                workspace_id=principal.workspace_id
-            ) as session:
+            async with task_database.session(workspace_id=principal.workspace_id) as session:
                 await BusinessTaskRepository(
                     session,
                     workspace_id=principal.workspace_id,
@@ -311,9 +606,7 @@ async def create_build(
                         ),
                     ),
                     client_idempotency_key=f"build:{build_id}:plan",
-                    default_timeout_seconds=(
-                        settings.default_business_task_timeout_seconds
-                    ),
+                    default_timeout_seconds=(settings.default_business_task_timeout_seconds),
                 )
                 await session.flush()
         except Exception as exc:
@@ -415,15 +708,56 @@ async def manifest_revisions(
 
 @app.post(
     "/api/v1/builds/{build_id}/edit-proposals",
-    response_model=EditProposalView,
     status_code=201,
 )
 async def create_edit_proposal(
     build_id: UUID,
     request: CreateEditProposalRequest,
     principal: Annotated[Principal, Depends(authenticated_principal)],
-) -> EditProposalView:
+) -> object:
     _require_role(principal, Role.BUSINESS_DESIGNER)
+    use_algorithm = request.kind == "graph_commands" or (
+        request.kind == "natural_language" and settings.algorithm_task_edit_enabled
+    )
+    if use_algorithm:
+        async with database.session(workspace_id=principal.workspace_id) as session:
+            repository = BuilderRepository(session, principal)
+            build = await repository.require_build(build_id)
+            if build.current_manifest_revision != request.base_revision:
+                raise Conflict("base_revision is stale")
+            manifest = SolutionManifest.model_validate(
+                (await repository.current_manifest(build)).manifest
+            )
+        payload = ReviseSolutionPayload(
+            base_revision=request.base_revision,
+            manifest=manifest,
+            instruction=request.instruction,
+            selected_node_ids=request.selected_node_ids,
+            commands=request.commands,
+        )
+        async with task_database.session(workspace_id=principal.workspace_id) as session:
+            task = await BusinessTaskRepository(
+                session,
+                workspace_id=principal.workspace_id,
+                actor_user_id=principal.user_id,
+            ).create(
+                CreateBusinessTaskRequest(
+                    task_type=BusinessTaskType.REVISE_SOLUTION,
+                    domain_type="build",
+                    domain_id=str(build_id),
+                    payload=payload,
+                ),
+                client_idempotency_key=(
+                    f"build:{build_id}:revise:{request.base_revision}:"
+                    f"{content_sha256(payload.model_dump(mode='json'))}"
+                ),
+                default_timeout_seconds=settings.default_business_task_timeout_seconds,
+            )
+            await session.flush()
+            return JSONResponse(
+                status_code=202,
+                content=business_task_view(task).model_dump(mode="json"),
+            )
     async with database.session(workspace_id=principal.workspace_id) as session:
         repository = BuilderRepository(session, principal)
         build = await repository.require_build(build_id)
@@ -435,6 +769,265 @@ async def create_edit_proposal(
             requested_patch=request.patch,
         )
         return proposal_view(proposal)
+
+
+@app.post(
+    "/api/v1/builds/{build_id}/customization-requests",
+    response_model=CustomizationRequestView,
+    status_code=202,
+)
+async def create_customization_request(
+    build_id: UUID,
+    request: CustomerCustomizationRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> CustomizationRequestView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        if build.current_manifest_revision != request.base_revision:
+            raise Conflict("customization base_revision is stale")
+        manifest_record = await repository.current_manifest(build)
+        manifest = SolutionManifest.model_validate(manifest_record.manifest)
+        requirement_record = await repository.requirement_version(
+            build.requirement_id,
+            build.requirement_version,
+        )
+        requirement = RequirementSpec.model_validate(requirement_record.spec)
+        record = await repository.create_customization_request(
+            build=build,
+            request=request,
+        )
+        request_id = record.id
+    payload = DesignSolutionPayload(
+        requirement=requirement,
+        requirement_version=build.requirement_version,
+        manifest=manifest,
+        manifest_revision=request.base_revision,
+        user_message=request.instruction,
+        selected_node_ids=request.selected_node_ids,
+        solution_version=manifest.version,
+        customization_request_id=str(request_id),
+        customization_request=request,
+    )
+    try:
+        task = await _submit_customization_task(
+            principal=principal,
+            build_id=build_id,
+            request_id=request_id,
+            retry_count=0,
+            payload=payload,
+        )
+    except Exception as exc:
+        async with database.session(workspace_id=principal.workspace_id) as session:
+            repository = BuilderRepository(session, principal)
+            record = await repository.require_customization_request(
+                build_id,
+                request_id,
+                for_update=True,
+            )
+            record.status = "REJECTED"
+            record.error = {
+                "code": "TASK_CREATION_FAILED",
+                "message": str(exc)[:1000],
+            }
+        raise HTTPException(
+            status_code=503,
+            detail="customization task control plane is unavailable",
+        ) from exc
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        record = await repository.require_customization_request(
+            build_id,
+            request_id,
+            for_update=True,
+        )
+        await repository.bind_customization_task(record, task.id)
+        return await _customization_view(repository, record)
+
+
+@app.get(
+    "/api/v1/builds/{build_id}/customization-requests/{request_id}",
+    response_model=CustomizationRequestView,
+)
+async def get_customization_request(
+    build_id: UUID,
+    request_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> CustomizationRequestView:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        record = await repository.require_customization_request(build_id, request_id)
+        return await _customization_view(repository, record)
+
+
+@app.post(
+    "/api/v1/builds/{build_id}/customization-requests/{request_id}/retry",
+    response_model=CustomizationRequestView,
+    status_code=202,
+)
+async def retry_customization_request(
+    build_id: UUID,
+    request_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> CustomizationRequestView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        record = await repository.require_customization_request(
+            build_id,
+            request_id,
+            for_update=True,
+        )
+        request = CustomerCustomizationRequest.model_validate(record.request)
+        if build.current_manifest_revision != request.base_revision:
+            raise Conflict("customization base_revision is stale")
+        if record.status not in {
+            "REJECTED",
+            "NEEDS_CAPABILITY",
+            "NEEDS_RESOURCE",
+        }:
+            raise Conflict("customization request is not retryable in its current state")
+        manifest = SolutionManifest.model_validate(
+            (await repository.current_manifest(build)).manifest
+        )
+        requirement_record = await repository.requirement_version(
+            build.requirement_id,
+            build.requirement_version,
+        )
+        requirement = RequirementSpec.model_validate(requirement_record.spec)
+        record.retry_count += 1
+        retry_count = record.retry_count
+    payload = DesignSolutionPayload(
+        requirement=requirement,
+        requirement_version=build.requirement_version,
+        manifest=manifest,
+        manifest_revision=request.base_revision,
+        user_message=request.instruction,
+        selected_node_ids=request.selected_node_ids,
+        solution_version=manifest.version,
+        customization_request_id=str(request_id),
+        customization_request=request,
+    )
+    task = await _submit_customization_task(
+        principal=principal,
+        build_id=build_id,
+        request_id=request_id,
+        retry_count=retry_count,
+        payload=payload,
+    )
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        record = await repository.require_customization_request(
+            build_id,
+            request_id,
+            for_update=True,
+        )
+        record.decision = None
+        record.proposal_id = None
+        await repository.bind_customization_task(record, task.id)
+        return await _customization_view(repository, record)
+
+
+@app.post(
+    "/api/v1/builds/{build_id}/resource-drafts/{draft_id}/approve",
+    response_model=ResourceDraftView,
+)
+async def approve_resource_draft(
+    build_id: UUID,
+    draft_id: UUID,
+    request: ApproveResourceDraftRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> ResourceDraftView:
+    _require_role(principal, Role.CAPABILITY_MAINTAINER, Role.PLATFORM_ADMIN)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        draft = await repository.require_resource_draft(
+            build_id,
+            draft_id,
+            for_update=True,
+        )
+        await repository.approve_resource_draft(
+            draft,
+            approve=request.action == "approve",
+            comment=request.comment,
+        )
+        customization = await repository.require_customization_request(
+            build_id,
+            draft.customization_request_id,
+            for_update=True,
+        )
+        drafts = await repository.resource_drafts(customization.id)
+        if request.action == "reject":
+            customization.status = "REJECTED"
+        elif all(item.status == "APPROVED" for item in drafts):
+            customization.status = "PROPOSAL_READY"
+        return _resource_draft_view(draft)
+
+
+@app.put("/api/v1/builds/{build_id}/layout", response_model=BuildView)
+async def update_build_layout(
+    build_id: UUID,
+    layout: GraphLayout,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> BuildView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        if build.current_manifest_revision is None:
+            raise Conflict("build has no manifest layout")
+        manifest = SolutionManifest.model_validate(
+            (await repository.current_manifest(build)).manifest
+        )
+        unknown = {item.node_id for item in layout.nodes} - {node.id for node in manifest.nodes}
+        if unknown:
+            raise InvalidRequest(f"layout references unknown nodes: {sorted(unknown)}")
+        await repository.update_current_layout(build, layout.model_dump(mode="json"))
+        return await build_view(repository, build)
+
+
+@app.post("/api/v1/builds/{build_id}/sandbox-runs", status_code=202)
+async def sandbox_run(
+    build_id: UUID,
+    request: SandboxRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> object:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id)
+        manifest = SolutionManifest.model_validate(
+            (await repository.current_manifest(build)).manifest
+        )
+        if request.entrypoint not in {item.name for item in manifest.entrypoints}:
+            raise InvalidRequest(f"unknown entrypoint: {request.entrypoint}")
+        resolved_resources = await _resolved_workspace_resources(session, manifest)
+    payload = RunSolutionPayload(
+        manifest=manifest,
+        entrypoint=request.entrypoint,
+        input=request.input,
+        artifact_refs=request.artifact_refs,
+        resolved_resources=resolved_resources,
+    )
+    async with task_database.session(workspace_id=principal.workspace_id) as session:
+        task = await BusinessTaskRepository(
+            session,
+            workspace_id=principal.workspace_id,
+            actor_user_id=principal.user_id,
+        ).create(
+            CreateBusinessTaskRequest(
+                task_type=BusinessTaskType.RUN_SOLUTION,
+                domain_type="build_sandbox",
+                domain_id=str(build_id),
+                payload=payload,
+            ),
+            client_idempotency_key=f"sandbox:{build_id}:{uuid4()}",
+            default_timeout_seconds=settings.default_business_task_timeout_seconds,
+        )
+        await session.flush()
+        return business_task_view(task)
 
 
 @app.post(
@@ -470,9 +1063,7 @@ async def evaluate_build(
                 (await repository.current_manifest(build)).manifest
             )
         try:
-            async with task_database.session(
-                workspace_id=principal.workspace_id
-            ) as session:
+            async with task_database.session(workspace_id=principal.workspace_id) as session:
                 task = await BusinessTaskRepository(
                     session,
                     workspace_id=principal.workspace_id,
@@ -487,9 +1078,7 @@ async def evaluate_build(
                     client_idempotency_key=(
                         f"build:{build_id}:evaluate:{build.current_manifest_revision}"
                     ),
-                    default_timeout_seconds=(
-                        settings.default_business_task_timeout_seconds
-                    ),
+                    default_timeout_seconds=(settings.default_business_task_timeout_seconds),
                 )
                 await session.flush()
                 return {
@@ -641,8 +1230,7 @@ async def publish_build(
     if settings.is_production and not release_package.clinical_approved:
         raise Conflict("clinical signoff is required for a production MRONJ release")
     if settings.is_production and any(
-        capability.image_digest is None
-        for capability in release_package.solution_lock.capabilities
+        capability.image_digest is None for capability in release_package.solution_lock.capabilities
     ):
         raise Conflict("production release requires immutable capability image digests")
     artifact_id = uuid4()
@@ -698,8 +1286,8 @@ async def publish_build(
     return result
 
 
-@app.get("/api/v1/capabilities")
-async def list_capabilities(
+@app.get("/api/v1/legacy/capabilities")
+async def list_legacy_capabilities(
     principal: Annotated[Principal, Depends(authenticated_principal)],
 ) -> dict[str, object]:
     async with database.session(workspace_id=principal.workspace_id) as session:
@@ -712,8 +1300,8 @@ async def list_capabilities(
         return {"capabilities": [record.manifest for record in records]}
 
 
-@app.get("/api/v1/capabilities/{capability_id}/versions")
-async def capability_versions(
+@app.get("/api/v1/legacy/capabilities/{capability_id}/versions")
+async def legacy_capability_versions(
     capability_id: str,
     principal: Annotated[Principal, Depends(authenticated_principal)],
 ) -> dict[str, object]:
@@ -731,16 +1319,25 @@ async def search_capabilities(
     query: dict[str, object],
     principal: Annotated[Principal, Depends(authenticated_principal)],
 ) -> dict[str, object]:
-    phrase = str(query.get("query") or "").lower()
-    async with database.session(workspace_id=principal.workspace_id) as session:
-        records = await session.scalars(select(CapabilityRecord))
-        manifests = [CapabilityManifest.model_validate(record.manifest) for record in records]
-        matches = [
-            manifest
-            for manifest in manifests
-            if phrase in manifest.id.lower() or phrase in manifest.description.lower()
-        ]
-        return {"capabilities": [item.model_dump(mode="json") for item in matches]}
+    return {
+        "capabilities": await _algorithm_capabilities(
+            principal=principal,
+            query=str(query.get("query") or ""),
+        )
+    }
+
+
+@app.get("/api/v1/capabilities")
+async def list_algorithm_capabilities(
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+    query: str = "",
+) -> dict[str, object]:
+    return {
+        "capabilities": await _algorithm_capabilities(
+            principal=principal,
+            query=query,
+        )
+    }
 
 
 @app.get("/api/v1/solutions")
@@ -790,6 +1387,234 @@ async def solution_versions(
                 for release in releases
             ]
         }
+
+
+async def _submit_design_task(
+    *,
+    principal: Principal,
+    build_id: UUID,
+    payload: DesignSolutionPayload,
+) -> BusinessTask:
+    async with task_database.session(workspace_id=principal.workspace_id) as session:
+        task = await BusinessTaskRepository(
+            session,
+            workspace_id=principal.workspace_id,
+            actor_user_id=principal.user_id,
+        ).create(
+            CreateBusinessTaskRequest(
+                task_type=BusinessTaskType.DESIGN_SOLUTION,
+                domain_type="build",
+                domain_id=str(build_id),
+                payload=payload,
+            ),
+            client_idempotency_key=(
+                f"design:{build_id}:{payload.requirement_version}:"
+                f"{payload.manifest_revision}:{content_sha256(payload)}"
+            ),
+            default_timeout_seconds=settings.default_business_task_timeout_seconds,
+        )
+        await session.flush()
+        return task
+
+
+async def _submit_customization_task(
+    *,
+    principal: Principal,
+    build_id: UUID,
+    request_id: UUID,
+    retry_count: int,
+    payload: DesignSolutionPayload,
+) -> BusinessTask:
+    async with task_database.session(workspace_id=principal.workspace_id) as session:
+        task = await BusinessTaskRepository(
+            session,
+            workspace_id=principal.workspace_id,
+            actor_user_id=principal.user_id,
+        ).create(
+            CreateBusinessTaskRequest(
+                task_type=BusinessTaskType.DESIGN_SOLUTION,
+                domain_type="build",
+                domain_id=str(build_id),
+                payload=payload,
+            ),
+            client_idempotency_key=(f"customization:{request_id}:attempt:{retry_count}"),
+            default_timeout_seconds=settings.default_business_task_timeout_seconds,
+        )
+        await session.flush()
+        return task
+
+
+async def _bind_design_message_task(
+    *,
+    principal: Principal,
+    message_id: UUID,
+    task_id: UUID,
+) -> None:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        message = await repository.require_design_message(message_id)
+        if message.business_task_id not in {None, task_id}:
+            raise Conflict("design message is already bound to another task")
+        message.business_task_id = task_id
+
+
+async def _mark_design_task_creation_failure(
+    *,
+    principal: Principal,
+    build_id: UUID,
+    exc: Exception,
+) -> None:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        build.status = BuildStatus.NEEDS_INPUT
+        await repository.audit(
+            action="design.business_task_creation_failed",
+            resource_type="build",
+            resource_id=str(build.id),
+            detail={"error_type": type(exc).__name__, "message": str(exc)[:1000]},
+        )
+
+
+def _design_message_view(message: DesignMessage) -> DesignMessageView:
+    return DesignMessageView(
+        id=str(message.id),
+        workspace_id=str(message.workspace_id),
+        build_id=str(message.build_id),
+        sequence=message.sequence,
+        role=message.role,
+        content=message.content,
+        business_task_id=(str(message.business_task_id) if message.business_task_id else None),
+        requirement_version=message.requirement_version,
+        manifest_revision=message.manifest_revision,
+        created_by=str(message.created_by),
+        created_at=message.created_at,
+    )
+
+
+async def _customization_view(
+    repository: BuilderRepository,
+    record: CustomizationRequestRecord,
+) -> CustomizationRequestView:
+    draft_records = await repository.resource_drafts(record.id)
+    current_drafts = [
+        ResourceDraft.model_validate(_resource_draft_payload(draft))
+        for draft in draft_records
+    ]
+    decision = (
+        CustomizationDecision.model_validate(record.decision)
+        if isinstance(record.decision, dict)
+        else None
+    )
+    if decision is not None and current_drafts:
+        decision = decision.model_copy(update={"resource_drafts": current_drafts})
+    proposal = None
+    if record.proposal_id is not None:
+        proposal_record = await repository.require_edit_proposal(
+            record.build_id,
+            record.proposal_id,
+        )
+        validation = proposal_record.validation
+        candidate = validation.get("candidate_manifest")
+        if isinstance(candidate, dict):
+            proposal = GraphEditProposal.model_validate(
+                {
+                    "request_id": str(record.id),
+                    "mode": validation.get("customization_mode"),
+                    "base_revision": proposal_record.base_revision,
+                    "commands": validation.get("commands", []),
+                    "patch": proposal_record.patch,
+                    "manifest": candidate,
+                    "affected_nodes": validation.get("affected_nodes", []),
+                    "affected_block_ids": validation.get("affected_block_ids", []),
+                    "change_summary": validation.get("impact_summary", []),
+                    "validation": {
+                        "valid": bool(validation.get("valid")),
+                        "errors": validation.get("validation_errors", []),
+                        "warnings": validation.get("validation_warnings", []),
+                    },
+                    "scope_expansion": validation.get("scope_expansion"),
+                    "resource_drafts": (
+                        [draft.model_dump(mode="json") for draft in current_drafts]
+                        or validation.get("resource_drafts", [])
+                    ),
+                    "capability_gap": validation.get("capability_gap"),
+                }
+            )
+    return CustomizationRequestView(
+        id=str(record.id),
+        build_id=str(record.build_id),
+        workspace_id=str(record.workspace_id),
+        status=record.status,
+        request=CustomerCustomizationRequest.model_validate(record.request),
+        decision=decision,
+        proposal=proposal,
+        proposal_id=str(record.proposal_id) if record.proposal_id else None,
+        business_task_id=(str(record.business_task_id) if record.business_task_id else None),
+        retry_count=record.retry_count,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+def _resource_draft_view(draft: ResourceDraftRecord) -> ResourceDraftView:
+    return ResourceDraftView(
+        **_resource_draft_payload(draft),
+        build_id=str(draft.build_id),
+        approved_by=str(draft.approved_by) if draft.approved_by else None,
+        approval_comment=draft.approval_comment,
+        created_at=draft.created_at,
+        updated_at=draft.updated_at,
+    )
+
+
+def _resource_draft_payload(draft: ResourceDraftRecord) -> dict[str, object]:
+    return {
+        "id": str(draft.id),
+        "workspace_id": str(draft.workspace_id),
+        "resource_id": draft.resource_id,
+        "resource_type": draft.resource_type,
+        "proposed_version": draft.proposed_version,
+        "content": draft.content,
+        "content_sha256": draft.content_sha256,
+        "status": draft.status,
+        "target_node_id": draft.target_node_id,
+        "target_slot": draft.target_slot,
+    }
+
+
+async def _resolved_workspace_resources(
+    session: AsyncSession,
+    manifest: SolutionManifest,
+) -> dict[str, dict[str, object]]:
+    resolved: dict[str, dict[str, object]] = {}
+    references = {
+        (resource.id, resource.version, resource.content_sha256)
+        for node in manifest.nodes
+        for resource in node.resource_bindings.values()
+        if resource.id.startswith("workspace.")
+    }
+    for resource_id, version, expected_sha256 in references:
+        record = await session.scalar(
+            select(ResourceVersionRecord).where(
+                ResourceVersionRecord.resource_id == resource_id,
+                ResourceVersionRecord.version == version,
+            )
+        )
+        if record is None:
+            raise InvalidRequest(
+                f"bound workspace resource is not published: {resource_id}@{version}"
+            )
+        if record.status not in {"VERIFIED", "STABLE"}:
+            raise InvalidRequest(
+                f"bound workspace resource is not executable: {resource_id}@{version}"
+            )
+        if record.content_sha256 != expected_sha256:
+            raise InvalidRequest(
+                f"bound workspace resource hash mismatch: {resource_id}@{version}"
+            )
+        resolved[f"{resource_id}@{version}"] = dict(record.content)
+    return resolved
 
 
 def _require_workspace(principal: Principal, workspace_id: UUID) -> None:

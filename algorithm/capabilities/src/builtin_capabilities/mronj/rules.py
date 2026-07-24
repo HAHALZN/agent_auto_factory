@@ -160,8 +160,7 @@ def score_risk(profile: MRONJPatientProfile) -> RiskAssessment:
         missing_information=_missing_information(profile, classified),
         clinical_flags=_clinical_flags(profile, classified, overall),
         disclaimer=(
-            "本评估为辅助决策工具，不能替代临床诊断；"
-            "肿瘤用药方案、剂量与疗程需由肿瘤专科确认。"
+            "本评估为辅助决策工具，不能替代临床诊断；肿瘤用药方案、剂量与疗程需由肿瘤专科确认。"
         ),
         ruleset_version=str(catalog["ruleset_version"]),
     )

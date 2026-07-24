@@ -62,9 +62,7 @@ class BusinessTaskDispatcher:
         try:
             async with self.database.session(workspace_id=workspace_id) as session:
                 outbox = await session.scalar(
-                    select(BusinessOutbox)
-                    .where(BusinessOutbox.id == outbox_id)
-                    .with_for_update()
+                    select(BusinessOutbox).where(BusinessOutbox.id == outbox_id).with_for_update()
                 )
                 if outbox is None or outbox.processed_at is not None:
                     return
@@ -103,9 +101,7 @@ class BusinessTaskDispatcher:
                     await repository.reconcile(task, view)
                 elif outbox.event_type == "SIGNAL_ALGORITHM_TASK":
                     algorithm_task_id = UUID(str(outbox.payload["algorithm_task_id"]))
-                    signal_request = AlgorithmTaskSignal.model_validate(
-                        outbox.payload["request"]
-                    )
+                    signal_request = AlgorithmTaskSignal.model_validate(outbox.payload["request"])
                     view = await self.client.signal(
                         algorithm_task_id,
                         signal_request,
@@ -132,9 +128,7 @@ class BusinessTaskDispatcher:
     ) -> None:
         async with self.database.session(workspace_id=workspace_id) as session:
             outbox = await session.scalar(
-                select(BusinessOutbox)
-                .where(BusinessOutbox.id == outbox_id)
-                .with_for_update()
+                select(BusinessOutbox).where(BusinessOutbox.id == outbox_id).with_for_update()
             )
             if outbox is None or outbox.processed_at is not None:
                 return

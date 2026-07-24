@@ -220,10 +220,7 @@ async def _recover_database_runs(
     async with database.engine.connect() as connection:
         rows = (
             await connection.execute(
-                text(
-                    "SELECT workspace_id, run_id "
-                    "FROM runtime.recoverable_runs(:include_running)"
-                ),
+                text("SELECT workspace_id, run_id FROM runtime.recoverable_runs(:include_running)"),
                 {"include_running": include_running},
             )
         ).all()

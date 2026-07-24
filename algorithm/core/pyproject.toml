@@ -9,6 +9,9 @@ dependencies = [
   "builtin-capabilities",
   "evaluation-engine",
   "jsonpatch>=1.33,<2",
+  "langgraph>=1,<2",
+  "model-gateway",
+  "packaging>=24,<26",
 ]
 
 [build-system]
@@ -23,3 +26,4 @@ agent-contracts = { workspace = true }
 algorithm-runtime-engine = { workspace = true }
 builtin-capabilities = { workspace = true }
 evaluation-engine = { workspace = true }
+model-gateway = { workspace = true }

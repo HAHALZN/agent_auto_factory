@@ -11,6 +11,7 @@ from agent_contracts import (
     BuildStatus,
     BuildView,
     CapabilityManifest,
+    DeliveryManifest,
     EditProposalView,
     RequirementSpec,
     RequirementStatus,
@@ -51,6 +52,7 @@ from builder_api.repository import BuilderRepository
 class ReleasePackage:
     manifest: SolutionManifest
     solution_lock: SolutionLock
+    delivery_manifest: DeliveryManifest | None
     content: bytes
     clinical_approved: bool
 
@@ -92,6 +94,11 @@ class BuilderService:
         )
         if not spec.can_confirm:
             raise InvalidRequest("blocking questions and integrations must be resolved")
+        if spec.inferred_information:
+            raise InvalidRequest("model-inferred information must be explicitly confirmed")
+        readiness = await self.repository.latest_design_readiness(requirement.id)
+        if readiness is not None and not readiness.get("ready_for_release"):
+            raise InvalidRequest("requirement has not reached release readiness")
         requirement.status = RequirementStatus.CONFIRMED
         await self.repository.audit(
             action="requirement.confirmed",
@@ -233,25 +240,48 @@ class BuilderService:
     ) -> SolutionManifest:
         if proposal.applied_revision is not None:
             raise Conflict("edit proposal was already applied")
+        customization = await self.repository.customization_for_proposal(
+            proposal.id,
+            for_update=True,
+        )
+        if customization is not None:
+            drafts = await self.repository.resource_drafts(customization.id)
+            pending = [draft.id for draft in drafts if draft.status != "APPROVED"]
+            if pending:
+                raise Conflict("all customization resource drafts must be approved before apply")
         if not proposal.validation.get("valid"):
             raise InvalidRequest("invalid edit proposal cannot be applied")
-        if build.current_manifest_revision != proposal.base_revision:
+        if (build.current_manifest_revision or 0) != proposal.base_revision:
             raise Conflict("proposal base_revision is stale")
         if BuildStatus(build.status) not in {
+            BuildStatus.DRAFT,
+            BuildStatus.NEEDS_INPUT,
             BuildStatus.GENERATED,
             BuildStatus.EVALUATION_FAILED,
             BuildStatus.CHANGES_REQUESTED,
         }:
             raise Conflict("build cannot be edited in its current state")
-        current = await self.repository.current_manifest(build)
-        patched = jsonpatch.apply_patch(current.manifest, proposal.patch, in_place=False)
-        manifest = SolutionManifest.model_validate(patched)
-        ManifestValidator(await self._registry(), runtime_version="1.0.0").validate(manifest)
-        if BuildStatus(build.status) is not BuildStatus.GENERATED:
-            BUILD_STATE_MACHINE.require_transition(BuildStatus(build.status), BuildStatus.GENERATED)
-            build.status = BuildStatus.GENERATED
+        if proposal.base_revision == 0:
+            candidate = proposal.validation.get("candidate_manifest")
+            if not isinstance(candidate, dict):
+                raise InvalidRequest("bootstrap proposal has no candidate manifest")
+            manifest = SolutionManifest.model_validate(candidate)
+        else:
+            current = await self.repository.current_manifest(build)
+            patched = jsonpatch.apply_patch(current.manifest, proposal.patch, in_place=False)
+            manifest = SolutionManifest.model_validate(patched)
+        if proposal.validation.get("validated_by") != "algorithm":
+            ManifestValidator(await self._registry(), runtime_version="1.0.0").validate(manifest)
         revision = await self.repository.add_manifest_revision(build, manifest)
         proposal.applied_revision = revision.revision
+        if customization is not None:
+            customization.status = "APPLIED"
+        readiness = proposal.validation.get("readiness")
+        build.status = (
+            BuildStatus.GENERATED
+            if not isinstance(readiness, dict) or readiness.get("ready_for_test")
+            else BuildStatus.NEEDS_INPUT
+        )
         await self.repository.audit(
             action="manifest.edit_applied",
             resource_type="build",
@@ -359,6 +389,9 @@ class BuilderService:
         return await self.complete_evaluation(build)
 
     async def submit_review(self, build: Build) -> Review:
+        readiness = await self.repository.latest_design_readiness(build.requirement_id)
+        if readiness is not None and not readiness.get("ready_for_release"):
+            raise InvalidRequest("build has not reached release readiness")
         BUILD_STATE_MACHINE.require_transition(
             BuildStatus(build.status),
             BuildStatus.IN_REVIEW,
@@ -396,55 +429,81 @@ class BuilderService:
     async def prepare_release(self, build: Build) -> ReleasePackage:
         if BuildStatus(build.status) is not BuildStatus.APPROVED:
             raise Conflict("only an approved build can be published")
+        readiness = await self.repository.latest_design_readiness(build.requirement_id)
+        if readiness is not None and not readiness.get("ready_for_release"):
+            raise InvalidRequest("build has not reached release readiness")
         review = await self.repository.latest_approved_review(build)
         manifest = SolutionManifest.model_validate(
             (await self.repository.current_manifest(build)).manifest
         )
         registry = await self._registry()
         ManifestValidator(registry, runtime_version="1.0.0").validate(manifest)
-        solution_lock = SolutionLock(
-            solution_id=manifest.id,
-            solution_version=manifest.version,
-            manifest_sha256=content_sha256(manifest),
-            runtime_version="1.0.0",
-            capabilities=[
-                LockedCapability(
-                    node_id=node.id,
-                    capability=node.capability,
-                    executor_ref=registry.require(
-                        node.capability.id, node.capability.version
-                    ).executor_ref,
-                    image_digest=registry.require(
-                        node.capability.id, node.capability.version
-                    ).image_digest,
-                )
-                for node in manifest.nodes
-            ],
-            resources=[
-                *manifest.schema_refs,
-                *manifest.prompt_refs,
-                *manifest.policy_refs,
-                *manifest.knowledge_refs,
-                *manifest.model_profile_refs,
-                *manifest.evaluation_refs,
-            ],
-        )
         requirement = await self.repository.require_requirement(build.requirement_id)
         requirement_version = await self.repository.requirement_version(
             requirement.id,
             build.requirement_version,
         )
         evaluation = await self.repository.latest_evaluation(build)
+        lock_data = evaluation.report.get("solution_lock")
+        if isinstance(lock_data, dict):
+            solution_lock = SolutionLock.model_validate(lock_data)
+            if solution_lock.manifest_sha256 != content_sha256(manifest):
+                raise Conflict("evaluated SolutionLock does not match the current manifest")
+        else:
+            solution_lock = SolutionLock(
+                solution_id=manifest.id,
+                solution_version=manifest.version,
+                manifest_sha256=content_sha256(manifest),
+                runtime_version="1.0.0",
+                capabilities=[
+                    LockedCapability(
+                        node_id=node.id,
+                        capability=node.capability,
+                        executor_ref=registry.require(
+                            node.capability.id, node.capability.version
+                        ).executor_ref,
+                        image_digest=registry.require(
+                            node.capability.id, node.capability.version
+                        ).image_digest,
+                    )
+                    for node in manifest.nodes
+                ],
+                resources=[
+                    *manifest.schema_refs,
+                    *manifest.prompt_refs,
+                    *manifest.policy_refs,
+                    *manifest.knowledge_refs,
+                    *manifest.model_profile_refs,
+                    *manifest.evaluation_refs,
+                    *[
+                        resource
+                        for node in manifest.nodes
+                        for resource in node.resource_bindings.values()
+                    ],
+                ],
+            )
+        delivery_data = evaluation.report.get("delivery_manifest")
+        delivery_manifest = (
+            DeliveryManifest.model_validate(delivery_data)
+            if isinstance(delivery_data, dict)
+            else None
+        )
+        if delivery_manifest is not None and delivery_manifest.manifest_sha256 != content_sha256(
+            manifest
+        ):
+            raise Conflict("evaluated DeliveryManifest does not match the current manifest")
         content = _release_archive(
             build=build,
             requirement=RequirementSpec.model_validate(requirement_version.spec),
             manifest=manifest,
             solution_lock=solution_lock,
+            delivery_manifest=delivery_manifest,
             evaluation_report=evaluation.report,
         )
         return ReleasePackage(
             manifest=manifest,
             solution_lock=solution_lock,
+            delivery_manifest=delivery_manifest,
             content=content,
             clinical_approved=review.clinical_signoff,
         )
@@ -474,10 +533,11 @@ def requirement_view(
 
 async def build_view(repository: BuilderRepository, build: Build) -> BuildView:
     manifest = None
+    layout = None
     if build.current_manifest_revision is not None:
-        manifest = SolutionManifest.model_validate(
-            (await repository.current_manifest(build)).manifest
-        )
+        current = await repository.current_manifest(build)
+        manifest = SolutionManifest.model_validate(current.manifest)
+        layout = current.layout
     return BuildView(
         id=str(build.id),
         workspace_id=str(build.workspace_id),
@@ -489,6 +549,7 @@ async def build_view(repository: BuilderRepository, build: Build) -> BuildView:
             str(build.current_business_task_id) if build.current_business_task_id else None
         ),
         manifest=manifest,
+        layout=layout or {"nodes": []},
         created_at=build.created_at,
         updated_at=build.updated_at,
     )
@@ -635,6 +696,7 @@ def _release_archive(
     requirement: RequirementSpec,
     manifest: SolutionManifest,
     solution_lock: SolutionLock,
+    delivery_manifest: DeliveryManifest | None,
     evaluation_report: dict[str, object],
 ) -> bytes:
     files: dict[str, bytes] = {
@@ -666,6 +728,13 @@ def _release_archive(
         ).encode(),
         **release_resource_files(),
     }
+    if delivery_manifest is not None:
+        files["delivery.manifest.json"] = canonical_json(
+            delivery_manifest.model_dump(mode="json")
+        ).encode()
+    execution_plan = evaluation_report.get("execution_plan")
+    if isinstance(execution_plan, dict):
+        files["execution.plan.json"] = canonical_json(execution_plan).encode()
 
     output = BytesIO()
     with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=9) as archive:

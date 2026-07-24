@@ -44,8 +44,7 @@ class EvaluationEngine:
         for outcome in outcomes:
             by_kind[outcome.kind].append(outcome)
         rates = {
-            kind.value: _pass_rate(category_outcomes)
-            for kind, category_outcomes in by_kind.items()
+            kind.value: _pass_rate(category_outcomes) for kind, category_outcomes in by_kind.items()
         }
         overall_rate = _pass_rate(outcomes)
         gate_failures: list[str] = []

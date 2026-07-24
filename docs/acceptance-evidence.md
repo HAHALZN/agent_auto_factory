@@ -20,17 +20,31 @@ The browser test covers Requirement creation and confirmation, Manifest
 generation, natural-language Patch review, a new Revision, constrained DAG
 correction, a second Revision, deterministic evaluation, independent review,
 immutable publication, Runtime execution, SSE, and versioned degraded output.
-Builder planning and evaluation are Prefect
-Deployment runs: the API first returns `PLANNING` or `EVALUATING`, and the
-Console follows the persisted Build until the independent Worker completes.
+New planning, design, evaluation, and sandbox operations use BusinessTask,
+Algorithm API, the isolated algorithm Redis Stream, and Algorithm Worker. The
+API first returns the persisted task state and the Console polls it; Prefect is
+only a feature-flagged migration facade and is not started by the default stack.
 
-The final local regression contains 59 non-integration tests and 8 real-service
+The July 23, 2026 final local regression contains 106 non-integration tests and 8 real-service
 integration tests. The integration suite exercises concurrent approval
 resolution, SSE resume from `Last-Event-ID`, missing Artifact objects, and model
 timeout fallback in addition to the primary build/runtime workflows.
 The migration CI path was also executed against an empty PostgreSQL instance:
-all revisions upgraded from `0001` through `0006`, LangGraph checkpoint tables
-were initialized, and `alembic check` reported no pending operations.
+the business database upgraded through `0011_customer_customization`, the
+algorithm database upgraded through `0001_algorithm_execution_plane`, and
+LangGraph checkpoint tables were initialized.
+
+The paper sandbox adds 17 focused tests covering the fixed ten-capability
+pipeline, deterministic replay, PDF/DOCX/scanned input, source offsets, evidence
+and lineage integrity, model and MinerU fallback, workspace artifact confinement,
+resource closure, customer customization, legacy-revision migration, and
+database payload compaction. A real Compose acceptance run applied a
+content-addressed workspace rule version at confidence threshold `0.9`, produced
+one low-confidence extraction requiring human review, and registered 16
+artifacts including `paper-analysis.json` and `paper-lineage.svg`. The same
+workspace revision passed evaluation and independent review, then published
+`paper-analysis-standard@1.0.0` with release artifact SHA-256
+`4456ac99472198e086c484d091a55a357418474b3f4c7d38687536d463bd2d05`.
 
 The July 23, 2026 local Compose audit additionally established: 100 concurrent
 Run creates produced 100 unique persisted Runs with successful idempotency

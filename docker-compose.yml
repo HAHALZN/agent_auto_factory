@@ -21,7 +21,7 @@ x-app: &app
     MINIO_BUCKET: ${MINIO_BUCKET:-agent-factory}
     PREFECT_API_URL: http://prefect-server:4200/api
     PREFECT_HOME: /tmp/prefect
-    PREFECT_ORCHESTRATION_ENABLED: "true"
+    PREFECT_ORCHESTRATION_ENABLED: ${PREFECT_ORCHESTRATION_ENABLED:-false}
     CAPABILITY_WORKER_BASE_URL: http://capability-worker:8000
     ALGORITHM_SERVICE_BASE_URL: http://algorithm-api:8000
     BUSINESS_CALLBACK_AUDIENCE: ${BUSINESS_CALLBACK_AUDIENCE:-business-task-callback}
@@ -30,6 +30,8 @@ x-app: &app
     ALGORITHM_JWT_PUBLIC_KEY: ${ALGORITHM_JWT_PUBLIC_KEY:-}
     SERVICE_JWT_DEVELOPMENT_SECRET: ${SERVICE_JWT_DEVELOPMENT_SECRET:-change-me-development-service-signing-key-at-least-32-bytes}
     ALGORITHM_TASK_PLAN_ENABLED: ${ALGORITHM_TASK_PLAN_ENABLED:-true}
+    ALGORITHM_TASK_DESIGN_ENABLED: ${ALGORITHM_TASK_DESIGN_ENABLED:-true}
+    ALGORITHM_TASK_EDIT_ENABLED: ${ALGORITHM_TASK_EDIT_ENABLED:-true}
     ALGORITHM_TASK_EVALUATION_ENABLED: ${ALGORITHM_TASK_EVALUATION_ENABLED:-true}
     ALGORITHM_TASK_RUNTIME_ENABLED: ${ALGORITHM_TASK_RUNTIME_ENABLED:-true}
     JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-development-signing-key-at-least-32-bytes}
@@ -62,6 +64,15 @@ x-algorithm: &algorithm
     BUSINESS_JWT_PUBLIC_KEY: ${BUSINESS_JWT_PUBLIC_KEY:-}
     SERVICE_JWT_PRIVATE_KEY: ${ALGORITHM_SERVICE_JWT_PRIVATE_KEY:-}
     SERVICE_JWT_DEVELOPMENT_SECRET: ${SERVICE_JWT_DEVELOPMENT_SECRET:-change-me-development-service-signing-key-at-least-32-bytes}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+    ARTIFACT_S3_ENDPOINT: http://minio:9000
+    ARTIFACT_S3_BUCKET: ${MINIO_BUCKET:-agent-factory}
+    ARTIFACT_S3_ACCESS_KEY: ${MINIO_ACCESS_KEY:-agent-factory}
+    ARTIFACT_S3_SECRET_KEY: ${MINIO_SECRET_KEY:-change-me-minio}
+    ARTIFACT_STORE_BACKEND: s3
   restart: unless-stopped
 
 services:
@@ -126,19 +137,6 @@ services:
       timeout: 3s
       retries: 20
 
-  prefect-server:
-    image: prefecthq/prefect:3-python3.11
-    command: prefect server start --host 0.0.0.0
-    environment:
-      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${PREFECT_DB:-agent_factory_prefect}
-      PREFECT_SERVER_API_HOST: 0.0.0.0
-      PREFECT_UI_API_URL: ${PREFECT_UI_API_URL:-http://127.0.0.1:14200/api}
-    ports:
-      - "${PREFECT_UI_BIND_ADDRESS:-127.0.0.1}:14200:4200"
-    depends_on:
-      postgres:
-        condition: service_healthy
-
   database-init:
     image: postgres:16-bookworm
     entrypoint: ["/bin/sh", "/scripts/001-service-roles.sh"]
@@ -160,25 +158,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-
-  prefect-init:
-    <<: *app
-    command: >-
-      sh -c 'until python -c "import urllib.request; urllib.request.urlopen(\"http://prefect-server:4200/api/health\", timeout=2).read()"; do sleep 2; done;
-      prefect work-pool create --type process agent-factory
-      || prefect work-pool inspect agent-factory;
-      python -m backend.scripts.deploy_prefect'
-    restart: "no"
-    depends_on:
-      prefect-server:
-        condition: service_started
-
-  prefect-worker:
-    <<: *app
-    command: prefect worker start --pool agent-factory --type process
-    depends_on:
-      prefect-init:
-        condition: service_completed_successfully
 
   migrate:
     <<: *app
@@ -224,6 +203,8 @@ services:
         condition: service_completed_successfully
       algorithm-redis:
         condition: service_healthy
+      minio:
+        condition: service_healthy
 
   seed:
     <<: *app
@@ -251,8 +232,6 @@ services:
       retries: 20
     depends_on:
       migrate:
-        condition: service_completed_successfully
-      prefect-init:
         condition: service_completed_successfully
 
   runtime-api:

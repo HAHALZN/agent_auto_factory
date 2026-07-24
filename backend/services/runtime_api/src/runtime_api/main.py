@@ -123,6 +123,8 @@ async def _mark_task_submission_failure(
                 status=RunStatus.FAILED,
                 payload={"error": run.error},
             )
+
+
 artifact_store = ArtifactObjectStore(settings)
 
 
@@ -510,9 +512,7 @@ async def create_run(
             if manifest is None:
                 raise HTTPException(status_code=500, detail="run manifest is unavailable")
             try:
-                async with task_database.session(
-                    workspace_id=principal.workspace_id
-                ) as session:
+                async with task_database.session(workspace_id=principal.workspace_id) as session:
                     await BusinessTaskRepository(
                         session,
                         workspace_id=principal.workspace_id,
@@ -531,9 +531,7 @@ async def create_run(
                             deadline_at=run.deadline_at,
                         ),
                         client_idempotency_key=f"run:{run_id}:execute",
-                        default_timeout_seconds=(
-                            settings.default_business_task_timeout_seconds
-                        ),
+                        default_timeout_seconds=(settings.default_business_task_timeout_seconds),
                     )
                     await session.flush()
             except Exception as exc:
@@ -547,9 +545,7 @@ async def create_run(
                     detail="business task control plane is unavailable",
                 ) from exc
             async with database.session(workspace_id=principal.workspace_id) as session:
-                view = run_view(
-                    await RuntimeRepository(session, principal).require_run(run_id)
-                )
+                view = run_view(await RuntimeRepository(session, principal).require_run(run_id))
         else:
             await run_queue.enqueue(workspace_id=principal.workspace_id, run_id=run.id)
         if event is not None:

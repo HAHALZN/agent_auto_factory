@@ -1,0 +1,172 @@
+{
+  "$defs": {
+    "AdaptivePlanningPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "forbidden_capability_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Capability Ids",
+          "type": "array"
+        },
+        "locked_capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityRef"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Locked Capabilities",
+          "type": "array"
+        },
+        "max_no_progress_steps": {
+          "default": 2,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Max No Progress Steps",
+          "type": "integer"
+        },
+        "max_preview_steps": {
+          "default": 3,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Preview Steps",
+          "type": "integer"
+        },
+        "max_total_steps": {
+          "default": 12,
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Max Total Steps",
+          "type": "integer"
+        },
+        "preferred_capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityRef"
+          },
+          "title": "Preferred Capabilities",
+          "type": "array"
+        },
+        "stop_conditions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stop Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "locked_capabilities"
+      ],
+      "title": "AdaptivePlanningPolicy",
+      "type": "object"
+    },
+    "CapabilityRef": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Sha256"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "CapabilityRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "allowed_capabilities": {
+      "items": {
+        "$ref": "#/$defs/CapabilityRef"
+      },
+      "minItems": 1,
+      "title": "Allowed Capabilities",
+      "type": "array"
+    },
+    "completion_schema": {
+      "additionalProperties": true,
+      "title": "Completion Schema",
+      "type": "object"
+    },
+    "goal": {
+      "maxLength": 10000,
+      "minLength": 1,
+      "title": "Goal",
+      "type": "string"
+    },
+    "max_calls_per_capability": {
+      "default": 2,
+      "maximum": 20,
+      "minimum": 1,
+      "title": "Max Calls Per Capability",
+      "type": "integer"
+    },
+    "max_consecutive_failures": {
+      "default": 3,
+      "maximum": 20,
+      "minimum": 1,
+      "title": "Max Consecutive Failures",
+      "type": "integer"
+    },
+    "max_model_tokens": {
+      "default": 30000,
+      "minimum": 1,
+      "title": "Max Model Tokens",
+      "type": "integer"
+    },
+    "max_steps": {
+      "default": 12,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Max Steps",
+      "type": "integer"
+    },
+    "max_total_seconds": {
+      "default": 300,
+      "maximum": 3600,
+      "minimum": 1,
+      "title": "Max Total Seconds",
+      "type": "integer"
+    },
+    "planning_policy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AdaptivePlanningPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "goal",
+    "allowed_capabilities",
+    "completion_schema"
+  ],
+  "title": "DynamicAgentConfig",
+  "type": "object"
+}

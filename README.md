@@ -3,7 +3,9 @@
 Agent Auto Factory is a manifest-driven platform for turning structured business
 requirements into reviewed, evaluated, immutable agent solutions. Version 1
 ships the complete MRONJ pilot path while keeping business rules out of the
-runtime service.
+runtime service. The algorithm plane also includes a traceable paper-analysis
+sandbox and customer customization engine with versioned resources,
+deterministic fallbacks, evidence links, lineage, and workspace-scoped artifacts.
 
 The source-of-truth chain is:
 
@@ -55,7 +57,8 @@ docs/                     Architecture decisions and operational documentation
 
 ```bash
 cp .env.example .env
-docker compose up --build
+docker compose up -d --build
+docker compose ps
 ```
 
 Expected endpoints after startup:
@@ -65,10 +68,13 @@ Builder API       http://127.0.0.1:18101/health
 Runtime API       http://127.0.0.1:18002/health
 Capability Worker http://127.0.0.1:18003/internal/health
 Business Task API http://127.0.0.1:18005/health
-Prefect            http://127.0.0.1:14200
 MinIO Console      http://127.0.0.1:19001
 Web Console        http://127.0.0.1:17700
 ```
+
+The default stack does not start Prefect. Legacy Prefect orchestration remains
+feature-flagged in code but is not a prerequisite for design, customization, or
+paper sandbox execution.
 
 ## Development commands
 
@@ -93,4 +99,6 @@ Operational recovery, security boundaries, and repeatable acceptance evidence
 are documented in [control/execution plane separation](docs/control-execution-plane.md),
 [operations](docs/operations.md),
 [security model](docs/security-model.md), and
-[v1 acceptance evidence](docs/acceptance-evidence.md).
+[v1 acceptance evidence](docs/acceptance-evidence.md). Paper workflow inputs and
+customer customization gates are documented in
+[paper analysis sandbox](docs/paper-analysis-sandbox.md).

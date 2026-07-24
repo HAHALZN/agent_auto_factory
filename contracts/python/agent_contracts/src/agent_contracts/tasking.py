@@ -6,13 +6,14 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from agent_contracts.base import JsonObject, StrictModel
+from agent_contracts.design import DesignSolutionPayload
 from agent_contracts.enums import (
     AlgorithmTaskStatus,
     BusinessTaskStatus,
     BusinessTaskType,
 )
 from agent_contracts.requirements import RequirementSpec
-from agent_contracts.solutions import SolutionManifest
+from agent_contracts.solutions import GraphCommand, SolutionManifest
 
 
 class PlanSolutionPayload(StrictModel):
@@ -23,8 +24,17 @@ class PlanSolutionPayload(StrictModel):
 
 class ReviseSolutionPayload(StrictModel):
     kind: Literal[BusinessTaskType.REVISE_SOLUTION] = BusinessTaskType.REVISE_SOLUTION
+    base_revision: int = Field(ge=1)
     manifest: SolutionManifest
-    instruction: str = Field(min_length=1, max_length=10_000)
+    instruction: str = Field(default="", max_length=10_000)
+    selected_node_ids: list[str] = Field(default_factory=list)
+    commands: list[GraphCommand] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def exactly_one_edit_source(self) -> ReviseSolutionPayload:
+        if bool(self.instruction) == bool(self.commands):
+            raise ValueError("provide exactly one of instruction or commands")
+        return self
 
 
 class EvaluateSolutionPayload(StrictModel):
@@ -38,10 +48,12 @@ class RunSolutionPayload(StrictModel):
     entrypoint: str = Field(min_length=1, max_length=100)
     input: JsonObject = Field(default_factory=dict)
     artifact_refs: list[str] = Field(default_factory=list)
+    resolved_resources: dict[str, JsonObject] = Field(default_factory=dict)
 
 
 AlgorithmTaskPayload = Annotated[
-    PlanSolutionPayload
+    DesignSolutionPayload
+    | PlanSolutionPayload
     | ReviseSolutionPayload
     | EvaluateSolutionPayload
     | RunSolutionPayload,
@@ -63,6 +75,19 @@ class AlgorithmTaskError(StrictModel):
     message: str = Field(min_length=1, max_length=2000)
     retryable: bool = False
     details: JsonObject = Field(default_factory=dict)
+
+
+class AlgorithmTaskStepView(StrictModel):
+    sequence: int = Field(ge=1)
+    node_id: str
+    capability_id: str
+    capability_version: str
+    status: str
+    input: JsonObject = Field(default_factory=dict)
+    output: JsonObject | None = None
+    error: JsonObject | None = None
+    started_at: datetime
+    updated_at: datetime
 
 
 class CreateBusinessTaskRequest(StrictModel):
@@ -179,6 +204,7 @@ class AlgorithmTaskCallback(StrictModel):
     request_id: str
     status: AlgorithmTaskStatus
     result: JsonObject | None = None
+    steps: list[AlgorithmTaskStepView] = Field(default_factory=list)
     artifacts: list[AlgorithmArtifactRef] = Field(default_factory=list)
     error: AlgorithmTaskError | None = None
     event_type: str = "status_changed"

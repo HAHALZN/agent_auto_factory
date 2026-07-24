@@ -124,6 +124,11 @@ class ManifestRevisionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     manifest: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    layout: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=lambda: {"nodes": []},
+    )
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
@@ -138,6 +143,103 @@ class EditProposalRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     patch: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     validation: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     applied_revision: Mapped[int | None] = mapped_column(Integer)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class DesignMessage(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "design_messages"
+    __table_args__ = (
+        UniqueConstraint(
+            "build_id",
+            "sequence",
+            name="uq_builder_design_messages_build_sequence",
+        ),
+        {"schema": "builder"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    build_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("builder.builds.id"),
+        nullable=False,
+        index=True,
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    business_task_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+    )
+    requirement_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    manifest_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class CustomizationRequestRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "customization_requests"
+    __table_args__ = {"schema": "builder"}
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    build_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("builder.builds.id"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    request: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    decision: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    proposal_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    business_task_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class ResourceDraftRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "resource_drafts"
+    __table_args__ = {"schema": "builder"}
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    build_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("builder.builds.id"),
+        nullable=False,
+        index=True,
+    )
+    customization_request_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("builder.customization_requests.id"),
+        nullable=False,
+        index=True,
+    )
+    resource_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    proposed_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    target_node_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    target_slot: Mapped[str] = mapped_column(String(100), nullable=False)
+    approved_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    approval_comment: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class ResourceVersionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "resource_versions"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "resource_id", "version"),
+        {"schema": "builder"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    resource_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    version: Mapped[str] = mapped_column(String(50), nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    source_draft_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("builder.resource_drafts.id"),
+        nullable=False,
+    )
     created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
 

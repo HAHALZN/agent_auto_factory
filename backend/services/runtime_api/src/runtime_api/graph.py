@@ -95,9 +95,7 @@ class RuntimeGraphCompiler:
         return {
             "entrypoint": entry.model_dump(mode="json"),
             "nodes": [
-                node.model_dump(mode="json")
-                for node in manifest.nodes
-                if node.id in reachable
+                node.model_dump(mode="json") for node in manifest.nodes if node.id in reachable
             ],
             "edges": [
                 edge.model_dump(mode="json")
@@ -117,6 +115,27 @@ def evaluate_condition(expression: ConditionExpression, state: JsonObject) -> bo
     if expression.operator is ConditionOperator.IN:
         present, value = _read_path(state, expression.path or "")
         return present and isinstance(expression.value, list) and value in expression.value
+    if expression.operator in {
+        ConditionOperator.GT,
+        ConditionOperator.GTE,
+        ConditionOperator.LT,
+        ConditionOperator.LTE,
+    }:
+        present, value = _read_path(state, expression.path or "")
+        if not present:
+            return False
+        try:
+            if expression.operator is ConditionOperator.GT:
+                return bool(value > expression.value)
+            if expression.operator is ConditionOperator.GTE:
+                return bool(value >= expression.value)
+            if expression.operator is ConditionOperator.LT:
+                return bool(value < expression.value)
+            return bool(value <= expression.value)
+        except TypeError:
+            return False
+    if expression.operator is ConditionOperator.ALWAYS:
+        return True
     if expression.operator is ConditionOperator.NOT:
         return not evaluate_condition(expression.operands[0], state)
     if expression.operator is ConditionOperator.AND:
@@ -155,8 +174,15 @@ def _reachable_nodes(start_nodes: list[str], edges: list[ManifestEdge]) -> set[s
 def _conditional_router(
     edges: list[ManifestEdge],
 ) -> Callable[[JsonObject], str]:
+    ordered = sorted(
+        edges,
+        key=lambda edge: (
+            edge.condition is not None and edge.condition.operator is ConditionOperator.ALWAYS
+        ),
+    )
+
     def route(state: JsonObject) -> str:
-        for edge in edges:
+        for edge in ordered:
             if edge.condition is not None and evaluate_condition(edge.condition, state):
                 return edge.target
         return "__end__"

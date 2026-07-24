@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 from uuid import UUID
 
 from agent_contracts import (
     BuildStatus,
+    CustomerCustomizationRequest,
     RequirementSpec,
     RequirementStatus,
     SolutionLock,
@@ -18,15 +20,19 @@ from agent_sdk.db.models import (
     Artifact,
     AuditLog,
     Build,
+    CustomizationRequestRecord,
+    DesignMessage,
     EditProposalRecord,
     EvaluationRecord,
     ManifestRevisionRecord,
     PublishedSolution,
     Requirement,
     RequirementVersionRecord,
+    ResourceDraftRecord,
+    ResourceVersionRecord,
     Review,
 )
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from builder_api.errors import Conflict, ResourceNotFound
@@ -156,6 +162,63 @@ class BuilderRepository:
         )
         return build
 
+    async def add_design_message(
+        self,
+        *,
+        build: Build,
+        role: str,
+        content: str,
+        requirement_version: int,
+        manifest_revision: int,
+        business_task_id: UUID | None = None,
+    ) -> DesignMessage:
+        next_sequence = (
+            await self.session.scalar(
+                select(func.coalesce(func.max(DesignMessage.sequence), 0) + 1).where(
+                    DesignMessage.build_id == build.id
+                )
+            )
+            or 1
+        )
+        message = DesignMessage(
+            workspace_id=self.principal.workspace_id,
+            build_id=build.id,
+            sequence=next_sequence,
+            role=role,
+            content=content,
+            business_task_id=business_task_id,
+            requirement_version=requirement_version,
+            manifest_revision=manifest_revision,
+            created_by=self.principal.user_id,
+        )
+        self.session.add(message)
+        await self.session.flush()
+        return message
+
+    async def design_messages(
+        self,
+        build_id: UUID,
+        *,
+        limit: int | None = None,
+    ) -> list[DesignMessage]:
+        await self.require_build(build_id)
+        statement = (
+            select(DesignMessage)
+            .where(DesignMessage.build_id == build_id)
+            .order_by(DesignMessage.sequence)
+        )
+        if limit is not None:
+            statement = statement.limit(limit)
+        return list((await self.session.scalars(statement)).all())
+
+    async def require_design_message(self, message_id: UUID) -> DesignMessage:
+        message = await self.session.scalar(
+            select(DesignMessage).where(DesignMessage.id == message_id)
+        )
+        if message is None:
+            raise ResourceNotFound("design message not found")
+        return message
+
     async def require_build(self, build_id: UUID, *, for_update: bool = False) -> Build:
         statement = select(Build).where(Build.id == build_id)
         if for_update:
@@ -169,13 +232,19 @@ class BuilderRepository:
         self,
         build: Build,
         manifest: SolutionManifest,
+        *,
+        layout: JsonObject | None = None,
     ) -> ManifestRevisionRecord:
+        if layout is None and build.current_manifest_revision is not None:
+            current = await self.current_manifest(build)
+            layout = current.layout
         revision = (build.current_manifest_revision or 0) + 1
         record = ManifestRevisionRecord(
             workspace_id=self.principal.workspace_id,
             build_id=build.id,
             revision=revision,
             manifest=manifest.model_dump(mode="json"),
+            layout=layout or {"nodes": []},
             content_sha256=content_sha256(manifest),
             created_by=self.principal.user_id,
         )
@@ -187,6 +256,22 @@ class BuilderRepository:
             resource_id=str(build.id),
             after=record.manifest,
             detail={"revision": revision},
+        )
+        await self.session.flush()
+        return record
+
+    async def update_current_layout(
+        self,
+        build: Build,
+        layout: JsonObject,
+    ) -> ManifestRevisionRecord:
+        record = await self.current_manifest(build)
+        record.layout = layout
+        await self.audit(
+            action="manifest.layout_updated",
+            resource_type="build",
+            resource_id=str(build.id),
+            detail={"revision": record.revision},
         )
         await self.session.flush()
         return record
@@ -243,6 +328,176 @@ class BuilderRepository:
         )
         await self.session.flush()
         return proposal
+
+    async def create_customization_request(
+        self,
+        *,
+        build: Build,
+        request: CustomerCustomizationRequest,
+    ) -> CustomizationRequestRecord:
+        record = CustomizationRequestRecord(
+            workspace_id=self.principal.workspace_id,
+            build_id=build.id,
+            status="PENDING",
+            request=request.model_dump(mode="json"),
+            decision=None,
+            proposal_id=None,
+            business_task_id=None,
+            retry_count=0,
+            error=None,
+            created_by=self.principal.user_id,
+        )
+        self.session.add(record)
+        await self.session.flush()
+        await self.audit(
+            action="customization.request_created",
+            resource_type="customization_request",
+            resource_id=str(record.id),
+            detail={"build_id": str(build.id), "base_revision": request.base_revision},
+        )
+        return record
+
+    async def require_customization_request(
+        self,
+        build_id: UUID,
+        request_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> CustomizationRequestRecord:
+        statement = select(CustomizationRequestRecord).where(
+            CustomizationRequestRecord.id == request_id,
+            CustomizationRequestRecord.build_id == build_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        record = await self.session.scalar(statement)
+        if record is None:
+            raise ResourceNotFound("customization request not found")
+        return record
+
+    async def bind_customization_task(
+        self,
+        record: CustomizationRequestRecord,
+        task_id: UUID,
+    ) -> None:
+        if record.business_task_id not in {None, task_id}:
+            raise Conflict("customization request is already bound to another task")
+        record.business_task_id = task_id
+        record.status = "ANALYZING"
+        record.error = None
+        await self.session.flush()
+
+    async def resource_drafts(
+        self,
+        customization_request_id: UUID,
+    ) -> list[ResourceDraftRecord]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(ResourceDraftRecord)
+                    .where(ResourceDraftRecord.customization_request_id == customization_request_id)
+                    .order_by(ResourceDraftRecord.created_at)
+                )
+            ).all()
+        )
+
+    async def require_resource_draft(
+        self,
+        build_id: UUID,
+        draft_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> ResourceDraftRecord:
+        statement = select(ResourceDraftRecord).where(
+            ResourceDraftRecord.id == draft_id,
+            ResourceDraftRecord.build_id == build_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        draft = await self.session.scalar(statement)
+        if draft is None:
+            raise ResourceNotFound("resource draft not found")
+        return draft
+
+    async def customization_for_proposal(
+        self,
+        proposal_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> CustomizationRequestRecord | None:
+        statement = select(CustomizationRequestRecord).where(
+            CustomizationRequestRecord.proposal_id == proposal_id
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return cast(
+            CustomizationRequestRecord | None,
+            await self.session.scalar(statement),
+        )
+
+    async def approve_resource_draft(
+        self,
+        draft: ResourceDraftRecord,
+        *,
+        approve: bool,
+        comment: str,
+    ) -> ResourceDraftRecord:
+        if draft.status != "PENDING_APPROVAL":
+            raise Conflict("resource draft has already been decided")
+        draft.status = "APPROVED" if approve else "REJECTED"
+        draft.approved_by = self.principal.user_id
+        draft.approval_comment = comment
+        if approve:
+            existing = await self.session.scalar(
+                select(ResourceVersionRecord).where(
+                    ResourceVersionRecord.workspace_id == self.principal.workspace_id,
+                    ResourceVersionRecord.resource_id == draft.resource_id,
+                    ResourceVersionRecord.version == draft.proposed_version,
+                )
+            )
+            if existing is None:
+                self.session.add(
+                    ResourceVersionRecord(
+                        workspace_id=self.principal.workspace_id,
+                        resource_id=draft.resource_id,
+                        resource_type=draft.resource_type,
+                        version=draft.proposed_version,
+                        content=draft.content,
+                        content_sha256=draft.content_sha256,
+                        status="VERIFIED",
+                        source_draft_id=draft.id,
+                        created_by=self.principal.user_id,
+                    )
+                )
+            elif existing.content_sha256 != draft.content_sha256:
+                raise Conflict("resource version exists with different content")
+        await self.audit(
+            action=("resource_draft.approved" if approve else "resource_draft.rejected"),
+            resource_type="resource_draft",
+            resource_id=str(draft.id),
+            detail={"comment": comment},
+        )
+        await self.session.flush()
+        return draft
+
+    async def latest_design_readiness(
+        self,
+        requirement_id: UUID,
+    ) -> JsonObject | None:
+        proposal = await self.session.scalar(
+            select(EditProposalRecord)
+            .join(Build, Build.id == EditProposalRecord.build_id)
+            .where(
+                Build.requirement_id == requirement_id,
+                EditProposalRecord.kind.in_(("design_turn", "design_turn_readiness")),
+            )
+            .order_by(EditProposalRecord.created_at.desc())
+            .limit(1)
+        )
+        if proposal is None:
+            return None
+        readiness = proposal.validation.get("readiness")
+        return readiness if isinstance(readiness, dict) else None
 
     async def require_edit_proposal(
         self,

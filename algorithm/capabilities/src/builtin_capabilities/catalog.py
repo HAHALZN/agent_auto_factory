@@ -1,6 +1,15 @@
 from __future__ import annotations
 
-from agent_contracts import CapabilityKind, CapabilityManifest, CapabilityStatus, content_sha256
+from agent_contracts import (
+    CapabilityKind,
+    CapabilityManifest,
+    CapabilityStatus,
+    DynamicAgentConfig,
+    PaperAnalysisConfig,
+    ResourceSlotSpec,
+    content_sha256,
+)
+from agent_contracts.capabilities import CapabilityExecutionProfile
 
 
 def builtin_manifests() -> list[CapabilityManifest]:
@@ -40,7 +49,7 @@ def builtin_manifests() -> list[CapabilityManifest]:
         _manifest(
             "mronj.risk-score",
             CapabilityKind.TOOL,
-            requires=["patient_profile"],
+            requires=["patient_profile", "profile_validation"],
             provides=["patient_profile", "profile_validation", "risk_assessment"],
         ),
         _manifest(
@@ -80,6 +89,17 @@ def builtin_manifests() -> list[CapabilityManifest]:
             requires=["candidate", "assertions"],
             provides=["evaluation"],
         ),
+        _manifest(
+            "control.dynamic-agent",
+            CapabilityKind.AGENT,
+            requires=[],
+            provides=[],
+            description="在锁定的原子能力白名单内动态选择下一步并完成目标",
+            tags=["动态规划", "agent", "编排"],
+            business_examples=["根据当前处理结果灵活选择下一项能力"],
+            config_schema=DynamicAgentConfig.model_json_schema(),
+        ),
+        *_paper_manifests(),
     ]
     return [
         manifest.model_copy(update={"content_sha256": content_sha256(manifest)})
@@ -95,6 +115,13 @@ def _manifest(
     executor_ref: str | None = None,
     requires: list[str],
     provides: list[str],
+    description: str | None = None,
+    tags: list[str] | None = None,
+    business_examples: list[str] | None = None,
+    config_schema: dict[str, object] | None = None,
+    customer_overridable_fields: list[str] | None = None,
+    resource_slots: list[ResourceSlotSpec] | None = None,
+    execution_profile: CapabilityExecutionProfile | None = None,
 ) -> CapabilityManifest:
     return CapabilityManifest(
         id=capability_id,
@@ -102,14 +129,22 @@ def _manifest(
         owner="platform",
         kind=kind,
         status=CapabilityStatus.STABLE,
-        description=f"Built-in {capability_id} capability",
+        display_name=capability_id.replace(".", " ").title(),
+        description=description or f"Built-in {capability_id} capability",
+        tags=tags or capability_id.split("."),
+        business_examples=business_examples or [],
         input_schema=_state_schema(requires),
         output_schema=_state_schema(provides),
+        config_schema=config_schema
+        or {"type": "object", "properties": {}, "additionalProperties": False},
+        customer_overridable_fields=customer_overridable_fields or [],
+        resource_slots=resource_slots or [],
         executor_ref=executor_ref or capability_id,
         requires=requires,
         provides=provides,
         idempotency="inherent",
         quality_gates=[],
+        execution_profile=execution_profile or CapabilityExecutionProfile(),
     )
 
 
@@ -120,3 +155,204 @@ def _state_schema(required: list[str]) -> dict[str, object]:
         "required": required,
         "additionalProperties": True,
     }
+
+
+def _paper_manifests() -> list[CapabilityManifest]:
+    config_schema = PaperAnalysisConfig.model_json_schema()
+    background = CapabilityExecutionProfile(
+        p50_seconds=3,
+        p95_seconds=30,
+        hard_timeout_seconds=300,
+        resource_type="mixed",
+        scheduling="background",
+    )
+    model = CapabilityExecutionProfile(
+        p50_seconds=2,
+        p95_seconds=20,
+        hard_timeout_seconds=180,
+        resource_type="model",
+        scheduling="either",
+    )
+    definitions = [
+        (
+            "paper.ingest",
+            CapabilityKind.TOOL,
+            ["paper_source"],
+            ["paper_config", "paper_identity", "raw_content_units"],
+            "Ingest an uploaded paper into traceable raw content units.",
+            [],
+            background,
+        ),
+        (
+            "paper.structure-parse",
+            CapabilityKind.TOOL,
+            ["paper_identity", "raw_content_units", "paper_config"],
+            ["paper_sections", "paper_chunks"],
+            "Parse sections and bounded chunks while preserving source references.",
+            [],
+            background,
+        ),
+        (
+            "paper.chunk-understand",
+            CapabilityKind.AGENT,
+            ["paper_chunks", "paper_config"],
+            ["chunk_understandings"],
+            "Produce grounded chunk summaries, concepts, claims, methods, and entities.",
+            [
+                ResourceSlotSpec(
+                    name="block_classifier",
+                    resource_type="model",
+                    description="Versioned block-classification prompt and schema",
+                    customer_versionable=True,
+                )
+            ],
+            model,
+        ),
+        (
+            "paper.section-analyze",
+            CapabilityKind.AGENT,
+            ["paper_sections", "paper_chunks", "chunk_understandings", "paper_config"],
+            ["section_analyses"],
+            "Analyze the purpose, findings, and limitations of each paper section.",
+            [
+                ResourceSlotSpec(
+                    name="section_analysis",
+                    resource_type="model",
+                    description="Versioned section-analysis prompt and schema",
+                    customer_versionable=True,
+                )
+            ],
+            model,
+        ),
+        (
+            "paper.relation-analyze",
+            CapabilityKind.AGENT,
+            ["paper_chunks", "paper_config"],
+            ["chunk_relations"],
+            "Classify grounded relations between paper chunks.",
+            [
+                ResourceSlotSpec(
+                    name="relation_classifier",
+                    resource_type="model",
+                    description="Versioned relation-classification prompt and schema",
+                    customer_versionable=True,
+                )
+            ],
+            model,
+        ),
+        (
+            "paper.extraction-build",
+            CapabilityKind.TASK,
+            ["paper_chunks", "chunk_understandings", "paper_config"],
+            ["extraction_units", "evidence_links"],
+            "Build typed extraction units and one-to-three evidence links.",
+            [],
+            background,
+        ),
+        (
+            "paper.knowledge-build",
+            CapabilityKind.AGENT,
+            ["extraction_units", "paper_config"],
+            ["knowledge_statements"],
+            "Build evidence-bounded knowledge statements with review flags.",
+            [
+                ResourceSlotSpec(
+                    name="knowledge_rules",
+                    resource_type="policy",
+                    description="Workspace-specific extraction and knowledge rules",
+                    customer_versionable=True,
+                )
+            ],
+            model,
+        ),
+        (
+            "paper.graph-build",
+            CapabilityKind.TASK,
+            [
+                "paper_identity",
+                "raw_content_units",
+                "paper_chunks",
+                "chunk_relations",
+                "extraction_units",
+                "evidence_links",
+                "knowledge_statements",
+            ],
+            ["lineage_dag"],
+            "Build an acyclic lineage graph from extraction, knowledge, and relations.",
+            [],
+            background,
+        ),
+        (
+            "paper.synthesize",
+            CapabilityKind.AGENT,
+            [
+                "paper_identity",
+                "paper_sections",
+                "paper_chunks",
+                "chunk_understandings",
+                "chunk_relations",
+                "extraction_units",
+                "evidence_links",
+                "knowledge_statements",
+                "lineage_dag",
+                "paper_config",
+            ],
+            ["structured_paper_analysis"],
+            "Synthesize the final quality-scored analysis without invoking capabilities.",
+            [
+                ResourceSlotSpec(
+                    name="synthesis",
+                    resource_type="model",
+                    description="Versioned grounded-synthesis prompt and schema",
+                    customer_versionable=True,
+                )
+            ],
+            model,
+        ),
+        (
+            "paper.export",
+            CapabilityKind.TOOL,
+            ["structured_paper_analysis"],
+            ["paper_export", "result"],
+            "Export JSON, JSONL, and Markdown artifacts from structured analysis.",
+            [],
+            background,
+        ),
+    ]
+    manifests: list[CapabilityManifest] = []
+    for (
+        capability_id,
+        kind,
+        requires,
+        provides,
+        description,
+        resource_slots,
+        profile,
+    ) in definitions:
+        overridable = [
+            "/analysis_goal",
+            "/output_language",
+            "/analysis_depth",
+            "/enable_block_llm",
+            "/enable_section_llm",
+            "/enable_relation_llm",
+            "/enable_knowledge_llm",
+            "/confidence_threshold",
+            "/max_evidence_links",
+        ]
+        manifests.append(
+            _manifest(
+                capability_id,
+                kind,
+                requires=requires,
+                provides=provides,
+                description=description,
+                tags=["paper", "knowledge", capability_id.rsplit(".", 1)[-1]],
+                business_examples=["将客户上传的论文转换为可追溯的结构化知识与证据链"],
+                config_schema=config_schema,
+                customer_overridable_fields=overridable,
+                resource_slots=resource_slots,
+                execution_profile=profile,
+            )
+        )
+    return manifests

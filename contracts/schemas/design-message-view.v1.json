@@ -1,0 +1,79 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "build_id": {
+      "title": "Build Id",
+      "type": "string"
+    },
+    "business_task_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Business Task Id"
+    },
+    "content": {
+      "title": "Content",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "title": "Created By",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "manifest_revision": {
+      "minimum": 0,
+      "title": "Manifest Revision",
+      "type": "integer"
+    },
+    "requirement_version": {
+      "minimum": 1,
+      "title": "Requirement Version",
+      "type": "integer"
+    },
+    "role": {
+      "enum": [
+        "user",
+        "assistant"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "workspace_id": {
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "workspace_id",
+    "build_id",
+    "sequence",
+    "role",
+    "content",
+    "requirement_version",
+    "manifest_revision",
+    "created_by",
+    "created_at"
+  ],
+  "title": "DesignMessageView",
+  "type": "object"
+}

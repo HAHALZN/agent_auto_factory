@@ -124,11 +124,7 @@ async def decode_oidc_token(token: str, settings: Settings) -> TokenClaims:
             _OIDC_CACHE.pop(str(metadata["jwks_uri"]), None)
             jwks = await _cached_json(str(metadata["jwks_uri"]), ttl_seconds=300)
             matching = next(
-                (
-                    candidate
-                    for candidate in jwks.get("keys", [])
-                    if candidate.get("kid") == key_id
-                ),
+                (candidate for candidate in jwks.get("keys", []) if candidate.get("kid") == key_id),
                 None,
             )
         if matching is None:

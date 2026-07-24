@@ -7,7 +7,13 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from uuid import UUID
 
-from agent_contracts import AlgorithmTaskError, BusinessTaskType
+import boto3  # type: ignore[import-untyped]
+from agent_contracts import (
+    AlgorithmArtifactRef,
+    AlgorithmTaskError,
+    BusinessTaskType,
+    content_sha256,
+)
 from agent_contracts.base import JsonObject
 from agent_contracts.solutions import ManifestNode
 from algorithm_api.database import AlgorithmDatabase
@@ -21,12 +27,34 @@ from algorithm_core import (
     AlgorithmTaskResult,
     create_handler_registry,
 )
-from algorithm_core.handlers import ApprovalRequired
+from algorithm_core.adaptive import ModelDecisionProvider
+from algorithm_core.errors import (
+    ApprovalRequired,
+    CapabilityGapError,
+    DynamicAgentLimitError,
+)
+from algorithm_core.planning import StructuredPlanningModel
+from builtin_capabilities.executors import create_executor_registry
+from builtin_capabilities.runtime import (
+    MemoryWorkspaceArtifactStore,
+    S3WorkspaceArtifactStore,
+    WorkspaceArtifactStore,
+)
+from model_gateway import ModelGateway, ModelProfile
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
 WORKER_GROUP = "algorithm-task-workers"
 LOGGER = logging.getLogger(__name__)
+
+
+class _SettingsSecretResolver:
+    def __init__(self, value: str) -> None:
+        self.value = value
+
+    async def resolve(self, reference: str) -> str:
+        del reference
+        return self.value
 
 
 class TaskExecutionCancelled(RuntimeError):
@@ -45,7 +73,7 @@ class DatabaseStepObserver(AlgorithmExecutionObserver):
                 node_id=node.id,
                 capability_id=node.capability.id,
                 capability_version=node.capability.version,
-                input=input,
+                input=_step_state_summary(input),
             )
 
     async def step_succeeded(
@@ -57,7 +85,7 @@ class DatabaseStepObserver(AlgorithmExecutionObserver):
             await AlgorithmTaskRepository(session).succeed_step(
                 self.task_id,
                 node_id=node.id,
-                output=output,
+                output=_step_state_summary(output),
             )
 
     async def step_failed(self, node: ManifestNode, error: Exception) -> None:
@@ -87,7 +115,51 @@ class AlgorithmTaskWorker:
         self.redis = redis
         self.settings = settings
         self.worker_id = worker_id or socket.gethostname()
-        self.handlers = create_handler_registry()
+        self._model_gateway: ModelGateway | None = None
+        if (
+            settings.llm_base_url.strip()
+            and settings.llm_model.strip()
+            and settings.llm_api_key.get_secret_value().strip()
+        ):
+            profile = ModelProfile(
+                id="agent-factory-planner",
+                version="1.0.0",
+                base_url=settings.llm_base_url,
+                model=settings.llm_model,
+                api_key_secret_ref="settings://llm-api-key",  # noqa: S106 - secret reference
+                timeout_seconds=settings.llm_timeout_seconds,
+            )
+            gateway = ModelGateway(_SettingsSecretResolver(settings.llm_api_key.get_secret_value()))
+            self._model_gateway = gateway
+            planning_model = StructuredPlanningModel(gateway, profile)
+            decision_provider = ModelDecisionProvider(gateway, profile)
+            executors = create_executor_registry(
+                model_gateway=gateway,
+                model_profile=profile,
+            )
+            self.handlers = create_handler_registry(
+                planning_model=planning_model,
+                decision_provider=decision_provider,
+                executors=executors,
+            )
+        else:
+            self.handlers = create_handler_registry()
+        self._artifact_client = (
+            boto3.client(
+                "s3",
+                endpoint_url=settings.artifact_s3_endpoint,
+                aws_access_key_id=settings.artifact_s3_access_key,
+                aws_secret_access_key=settings.artifact_s3_secret_key.get_secret_value(),
+                region_name="us-east-1",
+            )
+            if settings.is_production or settings.artifact_store_backend == "s3"
+            else None
+        )
+        if self._artifact_client is not None:
+            try:
+                self._artifact_client.head_bucket(Bucket=settings.artifact_s3_bucket)
+            except Exception:
+                self._artifact_client.create_bucket(Bucket=settings.artifact_s3_bucket)
 
     async def run_forever(self) -> None:
         await self._ensure_group()
@@ -153,8 +225,14 @@ class AlgorithmTaskWorker:
         context = AlgorithmExecutionContext(
             algorithm_task_id=str(task_id),
             trace_id=trace_id,
+            workspace_id=task.workspace_id,
             approved_nodes=approved_nodes,
             observer=DatabaseStepObserver(self.database, task_id),
+            artifact_workspace=self._artifact_workspace(
+                str(task.workspace_id or "default"),
+                str(task_id),
+            ),
+            model_gateway=(getattr(self, "_model_gateway", None)),
         )
         try:
             remaining = max((deadline_at - datetime.now(UTC)).total_seconds(), 0.001)
@@ -171,8 +249,12 @@ class AlgorithmTaskWorker:
                 current = await repository.require(task_id, for_update=True)
                 await repository.succeed(
                     current,
-                    result=result.output,
+                    result=_persisted_output(result.output, result.artifacts),
                     metrics=result.metrics,
+                    artifacts=[
+                        item.model_dump(mode="json")
+                        for item in result.artifacts
+                    ],
                 )
         except ApprovalRequired as exc:
             async with self.database.session() as session:
@@ -191,6 +273,30 @@ class AlgorithmTaskWorker:
                 AlgorithmTaskError(
                     code="TASK_TIMEOUT",
                     message="algorithm task exceeded its execution deadline",
+                    retryable=False,
+                ),
+                retryable=False,
+            )
+        except CapabilityGapError as exc:
+            await self._record_failure(
+                task_id,
+                AlgorithmTaskError(
+                    code="CAPABILITY_GAP",
+                    message=exc.description,
+                    retryable=False,
+                    details={
+                        "required_input": exc.required_input,
+                        "expected_output": exc.expected_output,
+                    },
+                ),
+                retryable=False,
+            )
+        except DynamicAgentLimitError as exc:
+            await self._record_failure(
+                task_id,
+                AlgorithmTaskError(
+                    code=exc.code,
+                    message=str(exc),
                     retryable=False,
                 ),
                 retryable=False,
@@ -270,3 +376,105 @@ class AlgorithmTaskWorker:
         except ResponseError as exc:
             if "BUSYGROUP" not in str(exc):
                 raise
+
+    def _artifact_workspace(
+        self,
+        workspace_id: str,
+        run_id: str,
+    ) -> WorkspaceArtifactStore:
+        if self._artifact_client is None:
+            return MemoryWorkspaceArtifactStore(workspace_id, run_id)
+        return S3WorkspaceArtifactStore(
+            client=self._artifact_client,
+            bucket=self.settings.artifact_s3_bucket,
+            workspace_id=workspace_id,
+            run_id=run_id,
+        )
+
+
+def _step_state_summary(state: JsonObject) -> JsonObject:
+    fields: JsonObject = {}
+    for key, value in sorted(state.items()):
+        if key.startswith("_"):
+            continue
+        if value is None or isinstance(value, (bool, int, float)):
+            fields[key] = value
+        elif isinstance(value, str):
+            fields[key] = {
+                "type": "string",
+                "length": len(value),
+                "preview": value[:200],
+                "sha256": content_sha256({"value": value}),
+            }
+        elif isinstance(value, list):
+            fields[key] = {
+                "type": "list",
+                "count": len(value),
+                "sha256": content_sha256({"value": value}),
+            }
+        elif isinstance(value, dict):
+            fields[key] = {
+                "type": "object",
+                "keys": sorted(str(item) for item in value)[:100],
+                "sha256": content_sha256({"value": value}),
+            }
+        else:
+            fields[key] = {"type": type(value).__name__}
+    return {
+        "state_fields": sorted(fields),
+        "field_summaries": fields,
+    }
+
+
+def _persisted_output(
+    output: JsonObject,
+    artifacts: list[AlgorithmArtifactRef],
+) -> JsonObject:
+    if output.get("schema_version") != "paper.analysis.v1":
+        return output
+    identity = output.get("identity")
+    safe_identity = (
+        {
+            key: identity.get(key)
+            for key in (
+                "document_id",
+                "title",
+                "source_artifact_id",
+                "content_sha256",
+            )
+        }
+        if isinstance(identity, dict)
+        else {}
+    )
+    collection_keys = (
+        "sections",
+        "chunks",
+        "understandings",
+        "relations",
+        "extractions",
+        "evidence_links",
+        "knowledge",
+    )
+    official = next(
+        (
+            item.model_dump(mode="json")
+            for item in artifacts
+            if item.filename == "paper-analysis.json"
+        ),
+        None,
+    )
+    return {
+        "schema_version": output["schema_version"],
+        "identity": safe_identity,
+        "summary": output.get("summary", ""),
+        "quality": output.get("quality", {}),
+        "generator": output.get("generator", {}),
+        "warnings": output.get("warnings", []),
+        "deterministic_digest": output.get("deterministic_digest"),
+        "counts": {
+            key: len(value) if isinstance(value, list) else 0
+            for key in collection_keys
+            if (value := output.get(key)) is not None
+        },
+        "analysis_artifact": official,
+    }

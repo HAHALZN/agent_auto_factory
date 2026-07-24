@@ -1,0 +1,61 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "approval_rules": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Approval Rules",
+      "type": "array"
+    },
+    "branch_rules": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Branch Rules",
+      "type": "array"
+    },
+    "constraints": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Constraints",
+      "type": "array"
+    },
+    "goal": {
+      "title": "Goal",
+      "type": "string"
+    },
+    "mandatory_steps": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Mandatory Steps",
+      "type": "array"
+    },
+    "needs_dynamic_planning": {
+      "default": false,
+      "title": "Needs Dynamic Planning",
+      "type": "boolean"
+    },
+    "required_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Required Inputs",
+      "type": "array"
+    },
+    "required_outputs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Required Outputs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "goal"
+  ],
+  "title": "WorkflowIntent",
+  "type": "object"
+}

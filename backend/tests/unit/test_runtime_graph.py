@@ -17,8 +17,7 @@ def local_invoker():
         executor_ref = next(
             capability.executor_ref
             for capability in builtin_manifests()
-            if capability.id == node.capability.id
-            and capability.version == node.capability.version
+            if capability.id == node.capability.id and capability.version == node.capability.version
         )
         return await executors.require(executor_ref)(state)
 
@@ -106,10 +105,6 @@ def test_compiled_graph_review_projection_preserves_versions_edges_and_policies(
         node.id for node in compiled.get_graph().nodes.values() if not node.id.startswith("__")
     }
 
-    assert projection["nodes"] == [
-        node.model_dump(mode="json") for node in manifest.nodes
-    ]
-    assert projection["edges"] == [
-        edge.model_dump(mode="json") for edge in manifest.edges
-    ]
+    assert projection["nodes"] == [node.model_dump(mode="json") for node in manifest.nodes]
+    assert projection["edges"] == [edge.model_dump(mode="json") for edge in manifest.edges]
     assert langgraph_nodes == {node.id for node in manifest.nodes}

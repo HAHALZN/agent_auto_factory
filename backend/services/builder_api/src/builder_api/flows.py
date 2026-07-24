@@ -31,11 +31,7 @@ async def plan_solution_flow(solution_version: str) -> dict[str, object]:
 async def evaluate_mronj_flow(manifest_data: dict[str, object]) -> dict[str, object]:
     manifest = SolutionManifest.model_validate(manifest_data)
     result = run_text_consultation(
-        # 肺癌患者使用贝伐珠单抗，近期拔牙后创口不愈并出现骨暴露。
-        message=(
-            "lung cancer patient taking bevacizumab, recently had a tooth extraction "
-            "that failed to heal and revealed bone exposure."
-        ),
+        message="肺癌患者使用贝伐珠单抗，近期拔牙后创口不愈并出现骨暴露。",
         manifest_sha256=content_sha256(manifest),
         solution_version=manifest.version,
     )
@@ -116,9 +112,7 @@ async def build_evaluation_flow(
 
         content = report.model_dump_json(indent=2).encode("utf-8")
         artifact_id = uuid4()
-        object_key = (
-            f"workspaces/{workspace_uuid}/evaluations/{build_uuid}/{artifact_id}.json"
-        )
+        object_key = f"workspaces/{workspace_uuid}/evaluations/{build_uuid}/{artifact_id}.json"
         object_store = ArtifactObjectStore(settings)
         await asyncio.to_thread(
             object_store.upload,
@@ -189,9 +183,7 @@ async def schedule_build_plan(
     return str(flow_run.id)
 
 
-async def schedule_build_evaluation(
-    *, workspace_id: UUID, user_id: UUID, build_id: UUID
-) -> str:
+async def schedule_build_evaluation(*, workspace_id: UUID, user_id: UUID, build_id: UUID) -> str:
     flow_run = await cast(
         Awaitable[Any],
         run_deployment(

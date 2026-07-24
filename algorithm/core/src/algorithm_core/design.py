@@ -1,0 +1,703 @@
+from __future__ import annotations
+
+import re
+from typing import Any, Literal, TypedDict
+
+from agent_contracts import (
+    ClarificationQuestion,
+    DesignSolutionPayload,
+    DesignTurnResult,
+    GraphEditProposal,
+    RequirementReadinessReport,
+    RequirementSpec,
+    SolutionManifest,
+    ValidationLevel,
+)
+from agent_contracts.base import JsonObject
+from agent_contracts.solutions import (
+    AddNodeCommand,
+    ConnectNodesCommand,
+    GraphCommand,
+    GraphValidationReport,
+    SetEntrypointCommand,
+)
+from langgraph.graph import END, START, StateGraph
+
+from algorithm_core.catalog import CapabilityCatalog
+from algorithm_core.delivery import RuntimeClassifier
+from algorithm_core.editing import GraphCommandCompiler, commands_from_instruction
+from algorithm_core.planning import PlanningModel, WorkflowPlanner
+from algorithm_core.validation import AlgorithmManifestValidator, ManifestValidationError
+
+
+class DesignGraphState(TypedDict, total=False):
+    request: DesignSolutionPayload
+    requirement: RequirementSpec
+    confirmed_facts: JsonObject
+    questions: list[ClarificationQuestion]
+    action: Literal["ask", "plan", "edit"]
+    commands: list[GraphCommand]
+    patch: list[JsonObject]
+    candidate_manifest: SolutionManifest
+    affected_nodes: list[str]
+    validation: GraphValidationReport
+    readiness: RequirementReadinessReport
+    execution_plan: object
+    response: str
+
+
+class DesignSolutionGraph:
+    def __init__(
+        self,
+        catalog: CapabilityCatalog,
+        *,
+        planning_model: PlanningModel | None = None,
+        runtime_version: str = "1.0.0",
+    ) -> None:
+        self.catalog = catalog
+        self.planning_model = planning_model
+        self.planner = WorkflowPlanner(
+            catalog,
+            model=planning_model,
+            runtime_version=runtime_version,
+        )
+        self.compiler = GraphCommandCompiler(catalog)
+        self.validator = AlgorithmManifestValidator(catalog)
+        self.classifier = RuntimeClassifier(catalog)
+        self.graph = self._compile()
+
+    async def execute(self, payload: DesignSolutionPayload) -> DesignTurnResult:
+        state = await self.graph.ainvoke({"request": payload})
+        proposal = None
+        candidate = state.get("candidate_manifest")
+        commands = state.get("commands", [])
+        patch = state.get("patch", [])
+        if candidate is not None and (payload.manifest_revision == 0 or commands or patch):
+            proposal = GraphEditProposal(
+                base_revision=payload.manifest_revision,
+                commands=commands,
+                patch=patch,
+                manifest=candidate,
+                affected_nodes=state.get("affected_nodes", []),
+                change_summary=_change_summary(payload.manifest, candidate),
+                validation=state.get(
+                    "validation",
+                    GraphValidationReport(valid=True),
+                ),
+            )
+        plan = state.get("execution_plan")
+        return DesignTurnResult(
+            assistant_message=state["response"],
+            requirement=state["requirement"],
+            questions=state.get("questions", []),
+            readiness=state["readiness"],
+            proposal=proposal,
+            execution_plan=plan,
+        )
+
+    def _compile(self) -> Any:
+        graph: Any = StateGraph(DesignGraphState)
+        graph.add_node("load_context", self._load_context)
+        graph.add_node("extract_explicit_facts", self._extract_explicit_facts)
+        graph.add_node("update_requirement", self._update_requirement)
+        graph.add_node("detect_requirement_gaps", self._detect_requirement_gaps)
+        graph.add_node("route_action", self._route_action)
+        graph.add_node("ask_questions", self._ask_questions)
+        graph.add_node("retrieve_capabilities", self._retrieve_capabilities)
+        graph.add_node("plan_graph", self._plan_graph)
+        graph.add_node("edit_graph", self._edit_graph)
+        graph.add_node("apply_commands", self._apply_commands)
+        graph.add_node("validate_manifest", self._validate_manifest)
+        graph.add_node("repair_graph", self._repair_graph)
+        graph.add_node("evaluate_readiness", self._evaluate_readiness)
+        graph.add_node("classify_execution", self._classify_execution)
+        graph.add_node("compose_response", self._compose_response)
+        graph.add_edge(START, "load_context")
+        graph.add_edge("load_context", "extract_explicit_facts")
+        graph.add_edge("extract_explicit_facts", "update_requirement")
+        graph.add_edge("update_requirement", "detect_requirement_gaps")
+        graph.add_edge("detect_requirement_gaps", "route_action")
+        graph.add_conditional_edges(
+            "route_action",
+            lambda state: state["action"],
+            {
+                "ask": "ask_questions",
+                "plan": "retrieve_capabilities",
+                "edit": "retrieve_capabilities",
+            },
+        )
+        graph.add_edge("ask_questions", "evaluate_readiness")
+        graph.add_conditional_edges(
+            "retrieve_capabilities",
+            lambda state: state["action"],
+            {"plan": "plan_graph", "edit": "edit_graph"},
+        )
+        graph.add_edge("plan_graph", "apply_commands")
+        graph.add_edge("edit_graph", "apply_commands")
+        graph.add_edge("apply_commands", "validate_manifest")
+        graph.add_conditional_edges(
+            "validate_manifest",
+            lambda state: "valid" if state["validation"].valid else "repair",
+            {"valid": "evaluate_readiness", "repair": "repair_graph"},
+        )
+        graph.add_edge("repair_graph", "evaluate_readiness")
+        graph.add_edge("evaluate_readiness", "classify_execution")
+        graph.add_edge("classify_execution", "compose_response")
+        graph.add_edge("compose_response", END)
+        return graph.compile()
+
+    @staticmethod
+    def _load_context(state: DesignGraphState) -> JsonObject:
+        request = state["request"]
+        return {"requirement": request.requirement}
+
+    @staticmethod
+    def _extract_explicit_facts(state: DesignGraphState) -> JsonObject:
+        message = state["request"].user_message.strip()
+        facts: JsonObject = {"latest_user_statement": message}
+        threshold = re.search(
+            r"(?:风险(?:分数)?(?:达到|超过|阈值(?:为|是)?)|阈值(?:为|是)?)"
+            r"\s*(\d{1,3})",
+            message,
+        )
+        if threshold is None:
+            threshold = re.search(r"(\d{1,3})\s*(?:%|分|以上)", message)
+        if threshold:
+            facts["risk_threshold"] = int(threshold.group(1))
+        approval = re.search(
+            r"(?:由|让|交给)\s*([^，。；]{1,30}?)(?:审批|审核|确认)",
+            message,
+        )
+        if approval:
+            facts["approver"] = approval.group(1).strip()
+        elif any(marker in message for marker in ("主管", "法务", "审核员", "审批人")):
+            facts["approver"] = message
+        if any(marker in message for marker in ("失败", "异常", "超时", "重试", "降级")):
+            facts["failure_strategy"] = message
+        if any(marker in message for marker in ("发送", "推送", "只生成", "草稿", "邮件", "短信")):
+            facts["delivery_mode"] = message
+        return {"confirmed_facts": facts}
+
+    @staticmethod
+    def _update_requirement(state: DesignGraphState) -> JsonObject:
+        request = state["request"]
+        current = request.requirement
+        facts = dict(current.confirmed_information)
+        latest = state["confirmed_facts"]
+        facts.update(latest)
+        output_schema = current.output_schema
+        input_schema = current.input_schema
+        business_rules = list(current.business_rules)
+        if _is_paper_requirement(current, request.user_message):
+            input_schema = {
+                "type": "object",
+                "properties": {
+                    "paper_source": {
+                        "type": "object",
+                        "properties": {
+                            "artifact_id": {"type": "string"},
+                            "filename": {"type": "string"},
+                            "content_type": {"type": "string"},
+                            "content_base64": {"type": "string"},
+                            "text": {"type": "string"},
+                        },
+                        "required": ["filename"],
+                        "additionalProperties": True,
+                    }
+                },
+                "required": ["paper_source"],
+                "additionalProperties": True,
+            }
+            output_schema = {
+                "type": "object",
+                "properties": {"result": {"type": "object"}},
+                "required": ["result"],
+                "additionalProperties": True,
+            }
+        elif _is_mronj_requirement(current, request.user_message) and (
+            _requests_risk_assessment_only(request.user_message)
+        ):
+            output_schema = {
+                "type": "object",
+                "properties": {"risk_assessment": {"type": "object"}},
+                "required": ["risk_assessment"],
+                "additionalProperties": True,
+            }
+            facts["excluded_outputs"] = ["consultation"]
+            risk_only_rule = "不生成会诊建议，仅输出风险评估"
+            if risk_only_rule not in business_rules:
+                business_rules.append(risk_only_rule)
+        goal = current.business_goal
+        if _is_placeholder_goal(goal):
+            goal = request.user_message.strip()
+        unresolved = [
+            question
+            for question in current.unresolved_questions
+            if not _message_answers(question, request.user_message)
+        ]
+        blocking = [
+            question
+            for question in current.blocking_questions
+            if not _message_answers(question, request.user_message)
+        ]
+        requirement = current.model_copy(
+            update={
+                "business_goal": goal,
+                "input_schema": input_schema,
+                "output_schema": output_schema,
+                "business_rules": business_rules,
+                "confirmed_information": facts,
+                "unresolved_questions": unresolved,
+                "blocking_questions": blocking,
+            }
+        )
+        return {"requirement": requirement}
+
+    @staticmethod
+    def _detect_requirement_gaps(state: DesignGraphState) -> JsonObject:
+        requirement = state["requirement"]
+        questions = detect_clarification_questions(requirement)
+        return {"questions": questions[:3]}
+
+    @staticmethod
+    def _route_action(state: DesignGraphState) -> JsonObject:
+        request = state["request"]
+        if not state["requirement"].business_goal.strip():
+            return {"action": "ask"}
+        return {"action": "plan" if request.manifest is None else "edit"}
+
+    @staticmethod
+    def _ask_questions(_: DesignGraphState) -> JsonObject:
+        return {}
+
+    def _retrieve_capabilities(self, state: DesignGraphState) -> JsonObject:
+        request = state["request"]
+        candidates = self.catalog.retrieve(
+            query=f"{state['requirement'].business_goal} {request.user_message}",
+            workspace_id=None,
+            limit=20,
+        )
+        if not candidates and request.manifest is None:
+            raise ValueError("没有找到可用于当前需求的 VERIFIED/STABLE 原子能力")
+        return {}
+
+    async def _plan_graph(self, state: DesignGraphState) -> JsonObject:
+        request = state["request"]
+        manifest, _ = await self.planner.build(
+            state["requirement"],
+            solution_version=request.solution_version,
+        )
+        commands: list[GraphCommand] = [AddNodeCommand(node=node) for node in manifest.nodes]
+        commands.extend(ConnectNodesCommand(edge=edge) for edge in manifest.edges)
+        commands.extend(
+            SetEntrypointCommand(entrypoint=entrypoint) for entrypoint in manifest.entrypoints
+        )
+        return {
+            "commands": commands,
+            "patch": [{"op": "add", "path": "", "value": manifest.model_dump(mode="json")}],
+            "candidate_manifest": manifest,
+            "affected_nodes": sorted(node.id for node in manifest.nodes),
+        }
+
+    async def _edit_graph(self, state: DesignGraphState) -> JsonObject:
+        request = state["request"]
+        assert request.manifest is not None
+        candidates = self.catalog.retrieve(
+            query=request.user_message,
+            limit=20,
+        )
+        validation_errors: list[str] | None = None
+        for attempt in range(3):
+            try:
+                try:
+                    deterministic_commands = commands_from_instruction(
+                        request.manifest,
+                        request.user_message,
+                        selected_node_ids=request.selected_node_ids,
+                    )
+                except ValueError:
+                    deterministic_commands = None
+                commands = deterministic_commands
+                if commands is None and self.planning_model is not None:
+                    commands = await self.planning_model.edit(
+                        request.manifest,
+                        request.user_message,
+                        request.selected_node_ids,
+                        candidates,
+                        validation_errors,
+                    )
+                if commands is None:
+                    raise ValueError(
+                        "instruction requires a configured planning model "
+                        "or an explicit graph command"
+                    )
+                if not commands:
+                    return {
+                        "commands": [],
+                        "patch": [],
+                        "candidate_manifest": request.manifest,
+                        "affected_nodes": [],
+                    }
+                candidate, patch, affected = self.compiler.apply(
+                    request.manifest,
+                    commands,
+                )
+                _require_edit_scope(
+                    request.manifest,
+                    affected,
+                    selected_node_ids=request.selected_node_ids,
+                    instruction=request.user_message,
+                )
+                return {
+                    "commands": commands,
+                    "patch": patch,
+                    "candidate_manifest": candidate,
+                    "affected_nodes": affected,
+                }
+            except (ManifestValidationError, ValueError) as exc:
+                if self.planning_model is None:
+                    return {
+                        "commands": [],
+                        "patch": [],
+                        "candidate_manifest": request.manifest,
+                        "affected_nodes": [],
+                    }
+                if attempt >= 2:
+                    raise
+                validation_errors = (
+                    exc.errors if isinstance(exc, ManifestValidationError) else [str(exc)]
+                )
+        raise AssertionError("unreachable edit repair state")
+
+    @staticmethod
+    def _apply_commands(_: DesignGraphState) -> JsonObject:
+        return {}
+
+    def _validate_manifest(self, state: DesignGraphState) -> JsonObject:
+        candidate = state["candidate_manifest"]
+        try:
+            self.validator.validate(
+                candidate,
+                level=ValidationLevel.TEST,
+                required_outputs=_required_schema_fields(state["requirement"].output_schema),
+            )
+        except ManifestValidationError as exc:
+            return {
+                "validation": GraphValidationReport(
+                    valid=False,
+                    errors=exc.errors,
+                )
+            }
+        return {"validation": GraphValidationReport(valid=True)}
+
+    @staticmethod
+    def _repair_graph(state: DesignGraphState) -> JsonObject:
+        validation = state["validation"]
+        return {
+            "validation": GraphValidationReport(
+                valid=False,
+                errors=validation.errors,
+                warnings=["自动修复未能生成合法候选图；当前 Manifest revision 未改变"],
+            )
+        }
+
+    def _evaluate_readiness(self, state: DesignGraphState) -> JsonObject:
+        candidate = state.get("candidate_manifest") or state["request"].manifest
+        readiness = evaluate_requirement_readiness(
+            state["requirement"],
+            candidate,
+            self.validator,
+        )
+        return {"readiness": readiness}
+
+    def _classify_execution(self, state: DesignGraphState) -> JsonObject:
+        candidate = state.get("candidate_manifest") or state["request"].manifest
+        if candidate is None or not state["readiness"].ready_for_test:
+            return {}
+        return {"execution_plan": self.classifier.classify(candidate)}
+
+    @staticmethod
+    def _compose_response(state: DesignGraphState) -> JsonObject:
+        readiness = state["readiness"]
+        questions = state.get("questions", [])
+        if questions:
+            question_text = "\n".join(
+                f"{index + 1}. {item.question}" for index, item in enumerate(questions)
+            )
+            prefix = (
+                "我已经生成候选流程，并记录了你明确提供的信息。"
+                if state.get("candidate_manifest") is not None
+                else "我已经记录了当前需求。"
+            )
+            response = f"{prefix}为了继续完善，请确认：\n{question_text}"
+        elif readiness.ready_for_release:
+            response = "需求和候选流程已满足发布级完整度，可以确认 Proposal 并进行沙箱测试。"
+        elif readiness.ready_for_test:
+            response = "候选流程已经可以沙箱测试，但发布前仍需补齐发布级约束。"
+        else:
+            response = "当前信息已更新，但候选流程尚未达到可测试状态。"
+        return {"response": response}
+
+
+def detect_clarification_questions(
+    requirement: RequirementSpec,
+) -> list[ClarificationQuestion]:
+    goal = requirement.business_goal.lower()
+    facts = requirement.confirmed_information
+    questions: list[ClarificationQuestion] = []
+    if (
+        any(marker in goal for marker in ("风险", "risk", "高风险"))
+        and "risk_threshold" not in facts
+    ):
+        questions.append(
+            ClarificationQuestion(
+                id="risk_threshold",
+                question="高风险的判断阈值是多少？",
+                category="business_rule",
+                blocking_level="test",
+                suggested_answers=["风险分数达到 80", "沿用能力默认阈值"],
+            )
+        )
+    if any(marker in goal for marker in ("人工", "审批", "审核")) and not (
+        requirement.approval_requirements or facts.get("approver")
+    ):
+        questions.append(
+            ClarificationQuestion(
+                id="approver",
+                question="需要转人工或审批时，由哪个角色负责？",
+                category="approval",
+                blocking_level="release",
+                suggested_answers=["业务主管", "法务审核员"],
+            )
+        )
+    if "failure_strategy" not in facts:
+        questions.append(
+            ClarificationQuestion(
+                id="failure_strategy",
+                question="原子能力调用失败或超时时，应该重试、降级还是转人工？",
+                category="failure",
+                blocking_level="release",
+                suggested_answers=["重试两次后转人工", "失败后生成待处理记录"],
+            )
+        )
+    if any(marker in goal for marker in ("发送", "回复", "推送")) and "delivery_mode" not in facts:
+        questions.append(
+            ClarificationQuestion(
+                id="delivery_mode",
+                question="最终结果只生成草稿，还是需要自动发送到外部渠道？",
+                category="integration",
+                blocking_level="release",
+                suggested_answers=["只生成草稿", "确认后发送"],
+            )
+        )
+    for key in sorted(requirement.inferred_information):
+        questions.append(
+            ClarificationQuestion(
+                id=f"confirm_{_safe_id(key)}",
+                question=f"系统推断了“{key}”，是否确认该假设？",
+                category="assumption",
+                blocking_level="release",
+            )
+        )
+    return questions
+
+
+def evaluate_requirement_readiness(
+    requirement: RequirementSpec,
+    manifest: SolutionManifest | None,
+    validator: AlgorithmManifestValidator,
+) -> RequirementReadinessReport:
+    draft_gaps: list[str] = []
+    test_gaps: list[str] = []
+    release_gaps: list[str] = []
+    if not requirement.business_goal.strip() or _is_placeholder_goal(requirement.business_goal):
+        draft_gaps.append("缺少明确的业务目标")
+    if not requirement.input_schema.get("properties"):
+        draft_gaps.append("缺少输入数据定义")
+    if not requirement.output_schema.get("properties"):
+        draft_gaps.append("缺少输出数据定义")
+    if manifest is None:
+        test_gaps.append("尚未生成候选 Manifest")
+    else:
+        try:
+            validator.validate(
+                manifest,
+                level=ValidationLevel.TEST,
+                required_outputs=_required_schema_fields(requirement.output_schema),
+            )
+        except ManifestValidationError as exc:
+            test_gaps.extend(exc.errors)
+    release_gaps.extend(requirement.blocking_questions)
+    release_gaps.extend(requirement.missing_integrations)
+    if requirement.inferred_information:
+        release_gaps.append("仍有模型推断信息未被业务员确认")
+    for question in detect_clarification_questions(requirement):
+        if question.blocking_level == "release":
+            release_gaps.append(question.question)
+        elif question.blocking_level == "test":
+            test_gaps.append(question.question)
+    if manifest is not None and not test_gaps:
+        try:
+            validator.validate(
+                manifest,
+                level=ValidationLevel.RELEASE,
+                required_outputs=_required_schema_fields(requirement.output_schema),
+            )
+        except ManifestValidationError as exc:
+            release_gaps.extend(exc.errors)
+    ready_for_draft = not draft_gaps
+    ready_for_test = ready_for_draft and not test_gaps
+    ready_for_release = ready_for_test and not release_gaps
+    return RequirementReadinessReport(
+        ready_for_draft=ready_for_draft,
+        ready_for_test=ready_for_test,
+        ready_for_release=ready_for_release,
+        draft_gaps=_unique(draft_gaps),
+        test_gaps=_unique(test_gaps),
+        release_gaps=_unique(release_gaps),
+    )
+
+
+def _change_summary(
+    previous: SolutionManifest | None,
+    candidate: SolutionManifest,
+) -> list[str]:
+    if previous is None:
+        return [
+            f"首次生成 {len(candidate.nodes)} 个节点",
+            f"创建 {len(candidate.edges)} 条连线",
+        ]
+    previous_nodes = {node.id for node in previous.nodes}
+    candidate_nodes = {node.id for node in candidate.nodes}
+    return [
+        f"新增 {len(candidate_nodes - previous_nodes)} 个节点",
+        f"删除 {len(previous_nodes - candidate_nodes)} 个节点",
+        f"候选图包含 {len(candidate.edges)} 条连线",
+    ]
+
+
+def _require_edit_scope(
+    manifest: SolutionManifest,
+    affected_nodes: list[str],
+    *,
+    selected_node_ids: list[str],
+    instruction: str,
+) -> None:
+    if not selected_node_ids or any(
+        marker in instruction.lower() for marker in ("全局", "整个流程", "global", "whole workflow")
+    ):
+        return
+    allowed = set(selected_node_ids)
+    for edge in manifest.edges:
+        if edge.source in allowed:
+            allowed.add(edge.target)
+        if edge.target in allowed:
+            allowed.add(edge.source)
+    existing = {node.id for node in manifest.nodes}
+    outside = set(affected_nodes) & existing - allowed
+    if outside:
+        raise ValueError(f"edit exceeds selected-node scope: {sorted(outside)}")
+
+
+def _message_answers(question: str, message: str) -> bool:
+    pairs = {
+        "阈值": ("%", "分", "以上", "超过"),
+        "审批": ("审批", "审核", "主管", "法务"),
+        "失败": ("失败", "重试", "降级", "转人工"),
+        "发送": ("发送", "草稿", "推送", "邮件", "短信"),
+    }
+    return any(
+        marker in question and any(answer in message for answer in answers)
+        for marker, answers in pairs.items()
+    )
+
+
+def _is_placeholder_goal(goal: str) -> bool:
+    return goal.strip().lower() in {"待补充", "pending", "new agent", "新建 agent"}
+
+
+def _requests_risk_assessment_only(message: str) -> bool:
+    normalized = re.sub(r"\s+", "", message.lower())
+    excludes_consultation = any(
+        marker in normalized
+        for marker in (
+            "不需要会诊",
+            "不要会诊",
+            "不生成会诊",
+            "不想生成会诊",
+            "不想要会诊",
+            "不用生成会诊",
+            "删除会诊",
+            "移除会诊",
+            "去掉会诊",
+            "取消会诊",
+        )
+    )
+    requests_risk_only = any(
+        marker in normalized
+        for marker in (
+            "只输出风险评估",
+            "仅输出风险评估",
+            "只需要风险评估",
+            "仅需要风险评估",
+        )
+    )
+    return excludes_consultation or requests_risk_only
+
+
+def _is_mronj_requirement(requirement: RequirementSpec, message: str) -> bool:
+    input_properties = requirement.input_schema.get("properties", {})
+    output_properties = requirement.output_schema.get("properties", {})
+    text = " ".join(
+        [
+            requirement.business_goal,
+            message,
+            *requirement.business_rules,
+            *(
+                str(item)
+                for item in (
+                    [
+                        *input_properties.keys(),
+                        *output_properties.keys(),
+                    ]
+                    if isinstance(input_properties, dict) and isinstance(output_properties, dict)
+                    else []
+                )
+            ),
+        ]
+    ).lower()
+    return any(
+        marker in text
+        for marker in (
+            "mronj",
+            "颌骨坏死",
+            "抗骨吸收药",
+            "risk_assessment",
+            "patient_profile",
+        )
+    )
+
+
+def _is_paper_requirement(requirement: RequirementSpec, message: str) -> bool:
+    text = " ".join(
+        [
+            requirement.business_goal,
+            message,
+            *requirement.business_rules,
+        ]
+    ).lower()
+    return any(marker in text for marker in ("paper", "论文", "文献", "paper_source"))
+
+
+def _required_schema_fields(schema: JsonObject) -> frozenset[str]:
+    required = schema.get("required", [])
+    return frozenset(str(item) for item in required) if isinstance(required, list) else frozenset()
+
+
+def _safe_id(value: str) -> str:
+    normalized = re.sub(r"[^a-z0-9_-]+", "_", value.lower()).strip("_")
+    return normalized or "assumption"
+
+
+def _unique(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(value for value in values if value))

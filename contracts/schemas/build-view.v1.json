@@ -49,6 +49,91 @@
       "title": "BuildStatus",
       "type": "string"
     },
+    "BusinessBlockSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "configurable_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Configurable Fields",
+          "type": "array"
+        },
+        "customer_configurable": {
+          "default": true,
+          "title": "Customer Configurable",
+          "type": "boolean"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "display_name": {
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "execution_mode": {
+          "default": "static",
+          "enum": [
+            "static",
+            "dynamic"
+          ],
+          "title": "Execution Mode",
+          "type": "string"
+        },
+        "goal": {
+          "default": "",
+          "title": "Goal",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Schema Ref"
+        },
+        "node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Node Ids",
+          "type": "array"
+        },
+        "output_schema_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Schema Ref"
+        }
+      },
+      "required": [
+        "id",
+        "display_name",
+        "node_ids"
+      ],
+      "title": "BusinessBlockSpec",
+      "type": "object"
+    },
     "CapabilityRef": {
       "additionalProperties": false,
       "properties": {
@@ -123,12 +208,55 @@
         "exists",
         "eq",
         "in",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
         "and",
         "or",
-        "not"
+        "not",
+        "always"
       ],
       "title": "ConditionOperator",
       "type": "string"
+    },
+    "GraphLayout": {
+      "additionalProperties": false,
+      "properties": {
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/GraphLayoutNode"
+          },
+          "title": "Nodes",
+          "type": "array"
+        }
+      },
+      "title": "GraphLayout",
+      "type": "object"
+    },
+    "GraphLayoutNode": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "node_id",
+        "x",
+        "y"
+      ],
+      "title": "GraphLayoutNode",
+      "type": "object"
     },
     "ManifestEdge": {
       "additionalProperties": false,
@@ -252,6 +380,13 @@
           "title": "Output Mapping",
           "type": "object"
         },
+        "resource_bindings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Resource Bindings",
+          "type": "object"
+        },
         "retry": {
           "$ref": "#/$defs/RetryPolicy"
         },
@@ -310,6 +445,13 @@
     "SolutionManifest": {
       "additionalProperties": false,
       "properties": {
+        "business_blocks": {
+          "items": {
+            "$ref": "#/$defs/BusinessBlockSpec"
+          },
+          "title": "Business Blocks",
+          "type": "array"
+        },
         "description": {
           "default": "",
           "title": "Description",
@@ -476,6 +618,9 @@
     "id": {
       "title": "Id",
       "type": "string"
+    },
+    "layout": {
+      "$ref": "#/$defs/GraphLayout"
     },
     "manifest": {
       "anyOf": [

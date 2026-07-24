@@ -45,6 +45,32 @@ class QualityGate(StrictModel):
     blocking: bool = True
 
 
+class CapabilityExecutionProfile(StrictModel):
+    p50_seconds: float = Field(default=1.0, ge=0)
+    p95_seconds: float = Field(default=5.0, ge=0)
+    hard_timeout_seconds: int = Field(default=120, gt=0, le=86400)
+    expected_fan_out: int = Field(default=1, ge=1, le=100_000)
+    resource_type: Literal["cpu", "gpu", "io", "model", "mixed"] = "cpu"
+    scheduling: Literal["interactive", "background", "either"] = "either"
+    requires_interaction: bool = False
+
+    @model_validator(mode="after")
+    def latency_order(self) -> CapabilityExecutionProfile:
+        if self.p95_seconds < self.p50_seconds:
+            raise ValueError("p95_seconds must be greater than or equal to p50_seconds")
+        if self.hard_timeout_seconds < self.p95_seconds:
+            raise ValueError("hard_timeout_seconds must cover p95_seconds")
+        return self
+
+
+class ResourceSlotSpec(StrictModel):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    resource_type: Literal["prompt", "schema", "policy", "knowledge", "model"]
+    required: bool = True
+    description: str = ""
+    customer_versionable: bool = False
+
+
 class CapabilityManifest(StrictModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")
     version: SemanticVersion
@@ -54,9 +80,21 @@ class CapabilityManifest(StrictModel):
     kind: CapabilityKind
     visibility: Visibility = Visibility.PLATFORM
     status: CapabilityStatus = CapabilityStatus.DRAFT
+    display_name: str = ""
     description: str = ""
+    tags: list[str] = Field(default_factory=list)
+    business_examples: list[str] = Field(default_factory=list)
     input_schema: JsonObject
     output_schema: JsonObject
+    config_schema: JsonObject = Field(
+        default_factory=lambda: {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": True,
+        }
+    )
+    customer_overridable_fields: list[str] = Field(default_factory=list)
+    resource_slots: list[ResourceSlotSpec] = Field(default_factory=list)
     requires: list[str] = Field(default_factory=list)
     provides: list[str] = Field(default_factory=list)
     timeout_seconds: int = Field(default=120, gt=0, le=3600)
@@ -70,6 +108,9 @@ class CapabilityManifest(StrictModel):
     image_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
     dependencies: list[str] = Field(default_factory=list)
     quality_gates: list[QualityGate] = Field(default_factory=list)
+    execution_profile: CapabilityExecutionProfile = Field(
+        default_factory=CapabilityExecutionProfile
+    )
     content_sha256: Sha256 | None = None
 
     @model_validator(mode="after")
@@ -84,6 +125,12 @@ class CapabilityManifest(StrictModel):
             raise ValueError("capability requires must be required by input_schema")
         if not set(self.provides).issubset(output_properties):
             raise ValueError("capability provides must exist in output_schema")
+        slot_names = [slot.name for slot in self.resource_slots]
+        if len(slot_names) != len(set(slot_names)):
+            raise ValueError("resource slot names must be unique")
+        for pointer in self.customer_overridable_fields:
+            if not pointer.startswith("/") or ".." in pointer:
+                raise ValueError("customer overridable fields must be JSON pointers")
         if self.side_effects.mode in {"write", "external"}:
             if self.idempotency == "none":
                 raise ValueError("write and external capabilities require idempotency")

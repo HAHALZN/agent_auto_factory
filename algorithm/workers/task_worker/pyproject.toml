@@ -7,6 +7,9 @@ dependencies = [
   "agent-contracts",
   "algorithm-api",
   "algorithm-core",
+  "builtin-capabilities",
+  "model-gateway",
+  "boto3>=1.35,<2",
   "redis>=5,<7",
 ]
 
@@ -21,3 +24,5 @@ packages = ["src/algorithm_task_worker"]
 agent-contracts = { workspace = true }
 algorithm-api = { workspace = true }
 algorithm-core = { workspace = true }
+builtin-capabilities = { workspace = true }
+model-gateway = { workspace = true }

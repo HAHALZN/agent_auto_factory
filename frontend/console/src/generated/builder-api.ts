@@ -38,6 +38,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/builds/{build_id}/customization-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Customization Request */
+        post: operations["create_customization_request_api_v1_builds__build_id__customization_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds/{build_id}/customization-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Customization Request */
+        get: operations["get_customization_request_api_v1_builds__build_id__customization_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds/{build_id}/customization-requests/{request_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Customization Request */
+        post: operations["retry_customization_request_api_v1_builds__build_id__customization_requests__request_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/builds/{build_id}/edit-proposals": {
         parameters: {
             query?: never;
@@ -123,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/builds/{build_id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Build Layout */
+        put: operations["update_build_layout_api_v1_builds__build_id__layout_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/builds/{build_id}/manifest-revisions": {
         parameters: {
             query?: never;
@@ -157,6 +225,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/builds/{build_id}/resource-drafts/{draft_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Resource Draft */
+        post: operations["approve_resource_draft_api_v1_builds__build_id__resource_drafts__draft_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds/{build_id}/sandbox-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sandbox Run */
+        post: operations["sandbox_run_api_v1_builds__build_id__sandbox_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/builds/{build_id}/submit-review": {
         parameters: {
             query?: never;
@@ -181,8 +283,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Capabilities */
-        get: operations["list_capabilities_api_v1_capabilities_get"];
+        /** List Algorithm Capabilities */
+        get: operations["list_algorithm_capabilities_api_v1_capabilities_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -208,15 +310,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/capabilities/{capability_id}/versions": {
+    "/api/v1/design-sessions/{build_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Capability Versions */
-        get: operations["capability_versions_api_v1_capabilities__capability_id__versions_get"];
+        /** Get Design Session */
+        get: operations["get_design_session_api_v1_design_sessions__build_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-sessions/{build_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Design Messages */
+        get: operations["get_design_messages_api_v1_design_sessions__build_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-sessions/{build_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Design Turn */
+        post: operations["create_design_turn_api_v1_design_sessions__build_id__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legacy/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Legacy Capabilities */
+        get: operations["list_legacy_capabilities_api_v1_legacy_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legacy/capabilities/{capability_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Legacy Capability Versions */
+        get: operations["legacy_capability_versions_api_v1_legacy_capabilities__capability_id__versions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -344,6 +514,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/design-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Design Session */
+        post: operations["create_design_session_api_v1_workspaces__workspace_id__design_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/requirements": {
         parameters: {
             query?: never;
@@ -413,6 +600,52 @@ export interface components {
              */
             required: boolean;
         };
+        /** AdaptivePlanningPolicy */
+        AdaptivePlanningPolicy: {
+            /** Forbidden Capability Ids */
+            forbidden_capability_ids?: string[];
+            /** Locked Capabilities */
+            locked_capabilities: components["schemas"]["CapabilityRef"][];
+            /**
+             * Max No Progress Steps
+             * @default 2
+             */
+            max_no_progress_steps: number;
+            /**
+             * Max Preview Steps
+             * @default 3
+             */
+            max_preview_steps: number;
+            /**
+             * Max Total Steps
+             * @default 12
+             */
+            max_total_steps: number;
+            /** Preferred Capabilities */
+            preferred_capabilities?: components["schemas"]["CapabilityRef"][];
+            /** Stop Conditions */
+            stop_conditions?: string[];
+        };
+        /** AddDynamicAgentNodeCommand */
+        AddDynamicAgentNodeCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "add_dynamic_agent_node";
+            config: components["schemas"]["DynamicAgentConfig"];
+            /** Node Id */
+            node_id: string;
+        };
+        /** AddNodeCommand */
+        AddNodeCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "add_node";
+            node: components["schemas"]["ManifestNode"];
+        };
         /** ApprovalPolicy */
         ApprovalPolicy: {
             /** Expires After Seconds */
@@ -427,6 +660,32 @@ export interface components {
              * @default Reviewer
              */
             role: string;
+        };
+        /** ApproveResourceDraftRequest */
+        ApproveResourceDraftRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject";
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /** BindNodeResourceCommand */
+        BindNodeResourceCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "bind_node_resource";
+            /** Node Id */
+            node_id: string;
+            resource: components["schemas"]["VersionedResourceRef"];
+            /** Slot */
+            slot: string;
         };
         /** BudgetSpec */
         BudgetSpec: {
@@ -453,6 +712,7 @@ export interface components {
             current_manifest_revision: number | null;
             /** Id */
             id: string;
+            layout?: components["schemas"]["GraphLayout"];
             manifest?: components["schemas"]["SolutionManifest"] | null;
             /** Requirement Id */
             requirement_id: string;
@@ -467,6 +727,51 @@ export interface components {
             /** Workspace Id */
             workspace_id: string;
         };
+        /** BusinessBlockSpec */
+        BusinessBlockSpec: {
+            /** Configurable Fields */
+            configurable_fields?: string[];
+            /**
+             * Customer Configurable
+             * @default true
+             */
+            customer_configurable: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Execution Mode
+             * @default static
+             * @enum {string}
+             */
+            execution_mode: "static" | "dynamic";
+            /**
+             * Goal
+             * @default
+             */
+            goal: string;
+            /** Id */
+            id: string;
+            /** Input Schema Ref */
+            input_schema_ref?: string | null;
+            /** Node Ids */
+            node_ids: string[];
+            /** Output Schema Ref */
+            output_schema_ref?: string | null;
+        };
+        /** CapabilityGap */
+        CapabilityGap: {
+            /** Description */
+            description: string;
+            /** Expected Output */
+            expected_output?: string[];
+            /** Required Input */
+            required_input?: string[];
+        };
         /** CapabilityRef */
         CapabilityRef: {
             /** Content Sha256 */
@@ -477,9 +782,19 @@ export interface components {
             version: string;
         };
         /** ConditionExpression */
-        ConditionExpression: {
+        "ConditionExpression-Input": {
             /** Operands */
-            operands?: components["schemas"]["ConditionExpression"][];
+            operands?: components["schemas"]["ConditionExpression-Input"][];
+            operator: components["schemas"]["ConditionOperator"];
+            /** Path */
+            path?: string | null;
+            /** Value */
+            value?: unknown;
+        };
+        /** ConditionExpression */
+        "ConditionExpression-Output": {
+            /** Operands */
+            operands?: components["schemas"]["ConditionExpression-Output"][];
             operator: components["schemas"]["ConditionOperator"];
             /** Path */
             path?: string | null;
@@ -490,7 +805,25 @@ export interface components {
          * ConditionOperator
          * @enum {string}
          */
-        ConditionOperator: "exists" | "eq" | "in" | "and" | "or" | "not";
+        ConditionOperator: "exists" | "eq" | "in" | "gt" | "gte" | "lt" | "lte" | "and" | "or" | "not" | "always";
+        /** ConnectNodesCommand */
+        "ConnectNodesCommand-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "connect_nodes";
+            edge: components["schemas"]["ManifestEdge-Input"];
+        };
+        /** ConnectNodesCommand */
+        "ConnectNodesCommand-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "connect_nodes";
+            edge: components["schemas"]["ManifestEdge-Output"];
+        };
         /** CreateBuildRequest */
         CreateBuildRequest: {
             /** Requirement Id */
@@ -503,10 +836,36 @@ export interface components {
              */
             solution_version: string;
         };
+        /** CreateDesignSessionRequest */
+        CreateDesignSessionRequest: {
+            /** Message */
+            message: string;
+            /**
+             * Solution Version
+             * @default 1.0.0
+             */
+            solution_version: string;
+        };
+        /** CreateDesignTurnRequest */
+        CreateDesignTurnRequest: {
+            /**
+             * Manifest Base Revision
+             * @default 0
+             */
+            manifest_base_revision: number;
+            /** Message */
+            message: string;
+            /** Requirement Base Version */
+            requirement_base_version: number;
+            /** Selected Node Ids */
+            selected_node_ids?: string[];
+        };
         /** CreateEditProposalRequest */
         CreateEditProposalRequest: {
             /** Base Revision */
             base_revision: number;
+            /** Commands */
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Input"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Input"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             /**
              * Instruction
              * @default
@@ -516,11 +875,13 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "natural_language" | "graph_patch";
+            kind: "natural_language" | "graph_commands" | "graph_patch";
             /** Patch */
             patch?: {
                 [key: string]: unknown;
             }[];
+            /** Selected Node Ids */
+            selected_node_ids?: string[];
         };
         /** CreateRequirementRequest */
         CreateRequirementRequest: {
@@ -534,41 +895,257 @@ export interface components {
             change_summary: string;
             spec: components["schemas"]["RequirementSpec"];
         };
-        /**
-         * DataSensitivity
-         * @enum {string}
-         */
-        DataSensitivity: "public" | "internal" | "confidential" | "restricted";
-        /** EditProposalView */
-        EditProposalView: {
-            /** Affected Nodes */
-            affected_nodes?: string[];
+        /** CustomerCustomizationRequest */
+        CustomerCustomizationRequest: {
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[];
             /** Base Revision */
             base_revision: number;
+            /** Business Terms */
+            business_terms?: {
+                [key: string]: unknown;
+            };
+            /** Classifications */
+            classifications?: {
+                [key: string]: unknown;
+            };
+            /** Instruction */
+            instruction: string;
+            /**
+             * Scope Expansion Confirmed
+             * @default false
+             */
+            scope_expansion_confirmed: boolean;
+            /** Selected Block Ids */
+            selected_block_ids?: string[];
+            /** Selected Node Ids */
+            selected_node_ids?: string[];
+        };
+        /** CustomizationDecision */
+        CustomizationDecision: {
+            /** Affected Block Ids */
+            affected_block_ids?: string[];
+            /** Affected Nodes */
+            affected_nodes?: string[];
+            capability_gap?: components["schemas"]["CapabilityGap"] | null;
+            /** Commands */
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            mode: components["schemas"]["CustomizationMode"];
+            /** Rationale */
+            rationale: string;
+            /** Request Id */
+            request_id: string;
+            /** Resource Drafts */
+            resource_drafts?: components["schemas"]["ResourceDraft"][];
+            scope_expansion?: components["schemas"]["ScopeExpansion"] | null;
+        };
+        /**
+         * CustomizationMode
+         * @enum {string}
+         */
+        CustomizationMode: "CONFIGURE" | "COMPOSE" | "RESOURCE_VERSION" | "CAPABILITY_GAP";
+        /**
+         * CustomizationRequestStatus
+         * @enum {string}
+         */
+        CustomizationRequestStatus: "PENDING" | "ANALYZING" | "PROPOSAL_READY" | "APPLIED" | "NEEDS_CAPABILITY" | "NEEDS_RESOURCE" | "REJECTED";
+        /** CustomizationRequestView */
+        CustomizationRequestView: {
             /** Build Id */
             build_id: string;
+            /** Business Task Id */
+            business_task_id?: string | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            decision?: components["schemas"]["CustomizationDecision"] | null;
             /** Id */
             id: string;
-            /** Impact Summary */
-            impact_summary?: string[];
-            /** Invalidated Evidence */
-            invalidated_evidence?: string[];
-            /** Kind */
-            kind: string;
-            /** Patch */
-            patch: {
-                [key: string]: unknown;
-            }[];
-            /** Valid */
-            valid: boolean;
-            /** Validation Errors */
-            validation_errors?: string[];
+            proposal?: components["schemas"]["GraphEditProposal"] | null;
+            /** Proposal Id */
+            proposal_id?: string | null;
+            request: components["schemas"]["CustomerCustomizationRequest"];
+            /**
+             * Retry Count
+             * @default 0
+             */
+            retry_count: number;
+            status: components["schemas"]["CustomizationRequestStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: string;
         };
+        /**
+         * DataSensitivity
+         * @enum {string}
+         */
+        DataSensitivity: "public" | "internal" | "confidential" | "restricted";
+        /** DesignMessageView */
+        DesignMessageView: {
+            /** Build Id */
+            build_id: string;
+            /** Business Task Id */
+            business_task_id?: string | null;
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Id */
+            id: string;
+            /** Manifest Revision */
+            manifest_revision: number;
+            /** Requirement Version */
+            requirement_version: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Sequence */
+            sequence: number;
+            /** Workspace Id */
+            workspace_id: string;
+        };
+        /** DesignSessionView */
+        DesignSessionView: {
+            /** Build Id */
+            build_id: string;
+            /** Build Status */
+            build_status: string;
+            /** Business Task Id */
+            business_task_id?: string | null;
+            latest_execution_plan?: components["schemas"]["ExecutionPlan"] | null;
+            latest_readiness?: components["schemas"]["RequirementReadinessReport"] | null;
+            manifest?: components["schemas"]["SolutionManifest"] | null;
+            /** Manifest Revision */
+            manifest_revision: number;
+            requirement: components["schemas"]["RequirementSpec"];
+            /** Requirement Id */
+            requirement_id: string;
+            /** Requirement Status */
+            requirement_status: string;
+            /** Requirement Version */
+            requirement_version: number;
+        };
+        /** DesignTurnAccepted */
+        DesignTurnAccepted: {
+            /** Build Id */
+            build_id: string;
+            /** Business Task Id */
+            business_task_id: string;
+            /** Manifest Revision */
+            manifest_revision: number;
+            /** Requirement Id */
+            requirement_id: string;
+            /** Requirement Version */
+            requirement_version: number;
+            /** Status */
+            status: string;
+        };
+        /** DisconnectNodesCommand */
+        DisconnectNodesCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "disconnect_nodes";
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** DynamicAgentConfig */
+        DynamicAgentConfig: {
+            /** Allowed Capabilities */
+            allowed_capabilities: components["schemas"]["CapabilityRef"][];
+            /** Completion Schema */
+            completion_schema: {
+                [key: string]: unknown;
+            };
+            /** Goal */
+            goal: string;
+            /**
+             * Max Calls Per Capability
+             * @default 2
+             */
+            max_calls_per_capability: number;
+            /**
+             * Max Consecutive Failures
+             * @default 3
+             */
+            max_consecutive_failures: number;
+            /**
+             * Max Model Tokens
+             * @default 30000
+             */
+            max_model_tokens: number;
+            /**
+             * Max Steps
+             * @default 12
+             */
+            max_steps: number;
+            /**
+             * Max Total Seconds
+             * @default 300
+             */
+            max_total_seconds: number;
+            planning_policy?: components["schemas"]["AdaptivePlanningPolicy"] | null;
+        };
+        /** ExecutionPlan */
+        ExecutionPlan: {
+            /** Critical Path P95 Seconds */
+            critical_path_p95_seconds: number;
+            /**
+             * Fan Out Threshold
+             * @default 20
+             */
+            fan_out_threshold: number;
+            /**
+             * Interactive Budget Seconds
+             * @default 30
+             */
+            interactive_budget_seconds: number;
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /**
+             * Schema Version
+             * @default execution.plan.v1
+             * @constant
+             */
+            schema_version: "execution.plan.v1";
+            /** Segments */
+            segments: components["schemas"]["ExecutionSegment"][];
+        };
+        /** ExecutionSegment */
+        ExecutionSegment: {
+            /** Estimated P95 Seconds */
+            estimated_p95_seconds: number;
+            /** Hard Timeout Seconds */
+            hard_timeout_seconds: number;
+            /** Id */
+            id: string;
+            /** Node Ids */
+            node_ids: string[];
+            /** Reasons */
+            reasons?: string[];
+            target: components["schemas"]["ExecutionTarget"];
+        };
+        /**
+         * ExecutionTarget
+         * @enum {string}
+         */
+        ExecutionTarget: "LANGGRAPH" | "BACKGROUND_TASK";
         /** ExternalIntegration */
         ExternalIntegration: {
             /**
@@ -583,14 +1160,81 @@ export interface components {
             /** Purpose */
             purpose: string;
         };
+        /** GraphEditProposal */
+        GraphEditProposal: {
+            /** Affected Block Ids */
+            affected_block_ids?: string[];
+            /** Affected Nodes */
+            affected_nodes?: string[];
+            /** Base Revision */
+            base_revision: number;
+            capability_gap?: components["schemas"]["CapabilityGap"] | null;
+            /** Change Summary */
+            change_summary?: string[];
+            /** Commands */
+            commands: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            manifest: components["schemas"]["SolutionManifest"];
+            mode?: components["schemas"]["CustomizationMode"] | null;
+            /** Patch */
+            patch?: {
+                [key: string]: unknown;
+            }[];
+            /** Request Id */
+            request_id?: string | null;
+            /** Resource Drafts */
+            resource_drafts?: components["schemas"]["ResourceDraft"][];
+            scope_expansion?: components["schemas"]["ScopeExpansion"] | null;
+            validation: components["schemas"]["GraphValidationReport"];
+        };
+        /** GraphLayout */
+        GraphLayout: {
+            /** Nodes */
+            nodes?: components["schemas"]["GraphLayoutNode"][];
+        };
+        /** GraphLayoutNode */
+        GraphLayoutNode: {
+            /** Node Id */
+            node_id: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** GraphValidationReport */
+        GraphValidationReport: {
+            /** Errors */
+            errors?: string[];
+            /** Valid */
+            valid: boolean;
+            /** Warnings */
+            warnings?: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
         /** ManifestEdge */
-        ManifestEdge: {
-            condition?: components["schemas"]["ConditionExpression"] | null;
+        "ManifestEdge-Input": {
+            condition?: components["schemas"]["ConditionExpression-Input"] | null;
+            /** Source */
+            source: string;
+            /**
+             * Source Port
+             * @default output
+             */
+            source_port: string;
+            /** Target */
+            target: string;
+            /**
+             * Target Port
+             * @default input
+             */
+            target_port: string;
+        };
+        /** ManifestEdge */
+        "ManifestEdge-Output": {
+            condition?: components["schemas"]["ConditionExpression-Output"] | null;
             /** Source */
             source: string;
             /**
@@ -637,12 +1281,62 @@ export interface components {
             output_mapping?: {
                 [key: string]: string;
             };
+            /** Resource Bindings */
+            resource_bindings?: {
+                [key: string]: components["schemas"]["VersionedResourceRef"];
+            };
             retry?: components["schemas"]["RetryPolicy"];
             /**
              * Timeout Seconds
              * @default 120
              */
             timeout_seconds: number;
+        };
+        /** RemoveBusinessBlockCommand */
+        RemoveBusinessBlockCommand: {
+            /** Block Id */
+            block_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "remove_business_block";
+        };
+        /** RemoveNodeCommand */
+        RemoveNodeCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "remove_node";
+            /** Node Id */
+            node_id: string;
+        };
+        /** ReplaceCapabilityCommand */
+        ReplaceCapabilityCommand: {
+            capability: components["schemas"]["CapabilityRef"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "replace_capability";
+            /** Node Id */
+            node_id: string;
+        };
+        /** RequirementReadinessReport */
+        RequirementReadinessReport: {
+            /** Draft Gaps */
+            draft_gaps?: string[];
+            /** Ready For Draft */
+            ready_for_draft: boolean;
+            /** Ready For Release */
+            ready_for_release: boolean;
+            /** Ready For Test */
+            ready_for_test: boolean;
+            /** Release Gaps */
+            release_gaps?: string[];
+            /** Test Gaps */
+            test_gaps?: string[];
         };
         /** RequirementSpec */
         RequirementSpec: {
@@ -704,6 +1398,89 @@ export interface components {
             id: string;
             spec: components["schemas"]["RequirementSpec"];
             status: components["schemas"]["RequirementStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Id */
+            workspace_id: string;
+        };
+        /** ResourceDraft */
+        ResourceDraft: {
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Id */
+            id: string;
+            /** Proposed Version */
+            proposed_version: string;
+            /** Resource Id */
+            resource_id: string;
+            /**
+             * Resource Type
+             * @enum {string}
+             */
+            resource_type: "prompt" | "schema" | "policy" | "knowledge" | "model";
+            /**
+             * Status
+             * @default PENDING_APPROVAL
+             * @enum {string}
+             */
+            status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+            /** Target Node Id */
+            target_node_id: string;
+            /** Target Slot */
+            target_slot: string;
+            /** Workspace Id */
+            workspace_id: string;
+        };
+        /** ResourceDraftView */
+        ResourceDraftView: {
+            /**
+             * Approval Comment
+             * @default
+             */
+            approval_comment: string;
+            /** Approved By */
+            approved_by?: string | null;
+            /** Build Id */
+            build_id: string;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Content Sha256 */
+            content_sha256: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Proposed Version */
+            proposed_version: string;
+            /** Resource Id */
+            resource_id: string;
+            /**
+             * Resource Type
+             * @enum {string}
+             */
+            resource_type: "prompt" | "schema" | "policy" | "knowledge" | "model";
+            /**
+             * Status
+             * @default PENDING_APPROVAL
+             * @enum {string}
+             */
+            status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+            /** Target Node Id */
+            target_node_id: string;
+            /** Target Slot */
+            target_slot: string;
             /**
              * Updated At
              * Format: date-time
@@ -781,15 +1558,99 @@ export interface components {
             /** Submitted By */
             submitted_by: string;
         };
+        /** SandboxRunRequest */
+        SandboxRunRequest: {
+            /** Artifact Refs */
+            artifact_refs?: string[];
+            /**
+             * Entrypoint
+             * @default main
+             */
+            entrypoint: string;
+            /** Input */
+            input?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ScopeExpansion */
+        ScopeExpansion: {
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+            /** From Block Ids */
+            from_block_ids?: string[];
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /** To Block Ids */
+            to_block_ids?: string[];
+        };
+        /** SetEdgeConditionCommand */
+        "SetEdgeConditionCommand-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_edge_condition";
+            condition: components["schemas"]["ConditionExpression-Input"];
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** SetEdgeConditionCommand */
+        "SetEdgeConditionCommand-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_edge_condition";
+            condition: components["schemas"]["ConditionExpression-Output"];
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** SetEntrypointCommand */
+        SetEntrypointCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_entrypoint";
+            entrypoint: components["schemas"]["ManifestEntrypoint"];
+        };
+        /** SetNodeApprovalCommand */
+        SetNodeApprovalCommand: {
+            approval: components["schemas"]["ApprovalPolicy"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_node_approval";
+            /** Node Id */
+            node_id: string;
+        };
         /** SolutionManifest */
         SolutionManifest: {
+            /** Business Blocks */
+            business_blocks?: components["schemas"]["BusinessBlockSpec"][];
             /**
              * Description
              * @default
              */
             description: string;
             /** Edges */
-            edges?: components["schemas"]["ManifestEdge"][];
+            edges?: components["schemas"]["ManifestEdge-Output"][];
             /** Entrypoints */
             entrypoints: components["schemas"]["ManifestEntrypoint"][];
             /** Evaluation Refs */
@@ -822,6 +1683,31 @@ export interface components {
             schema_version: string;
             /** Version */
             version: string;
+        };
+        /** UpdateNodeConfigCommand */
+        UpdateNodeConfigCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "update_node_config";
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Node Id */
+            node_id: string;
+            /** Timeout Seconds */
+            timeout_seconds?: number | null;
+        };
+        /** UpsertBusinessBlockCommand */
+        UpsertBusinessBlockCommand: {
+            block: components["schemas"]["BusinessBlockSpec"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "upsert_business_block";
         };
         /** ValidationError */
         ValidationError: {
@@ -930,6 +1816,123 @@ export interface operations {
             };
         };
     };
+    create_customization_request_api_v1_builds__build_id__customization_requests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerCustomizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomizationRequestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_customization_request_api_v1_builds__build_id__customization_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+                request_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomizationRequestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_customization_request_api_v1_builds__build_id__customization_requests__request_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+                request_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomizationRequestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_edit_proposal_api_v1_builds__build_id__edit_proposals_post: {
         parameters: {
             query?: never;
@@ -957,7 +1960,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EditProposalView"];
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -1126,6 +2129,47 @@ export interface operations {
             };
         };
     };
+    update_build_layout_api_v1_builds__build_id__layout_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphLayout"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     manifest_revisions_api_v1_builds__build_id__manifest_revisions_get: {
         parameters: {
             query?: never;
@@ -1204,6 +2248,89 @@ export interface operations {
             };
         };
     };
+    approve_resource_draft_api_v1_builds__build_id__resource_drafts__draft_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+                draft_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveResourceDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceDraftView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sandbox_run_api_v1_builds__build_id__sandbox_runs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SandboxRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     submit_review_api_v1_builds__build_id__submit_review_post: {
         parameters: {
             query?: never;
@@ -1241,9 +2368,11 @@ export interface operations {
             };
         };
     };
-    list_capabilities_api_v1_capabilities_get: {
+    list_algorithm_capabilities_api_v1_capabilities_get: {
         parameters: {
-            query?: never;
+            query?: {
+                query?: string;
+            };
             header?: {
                 authorization?: string | null;
                 "X-Workspace-ID"?: string | null;
@@ -1321,7 +2450,159 @@ export interface operations {
             };
         };
     };
-    capability_versions_api_v1_capabilities__capability_id__versions_get: {
+    get_design_session_api_v1_design_sessions__build_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignSessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_design_messages_api_v1_design_sessions__build_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignMessageView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_design_turn_api_v1_design_sessions__build_id__turns_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDesignTurnRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignTurnAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_legacy_capabilities_api_v1_legacy_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    legacy_capability_versions_api_v1_legacy_capabilities__capability_id__versions_get: {
         parameters: {
             query?: never;
             header?: {
@@ -1616,6 +2897,47 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_design_session_api_v1_workspaces__workspace_id__design_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDesignSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignTurnAccepted"];
                 };
             };
             /** @description Validation Error */

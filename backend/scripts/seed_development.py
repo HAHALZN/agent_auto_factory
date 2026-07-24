@@ -28,6 +28,7 @@ ORGANIZATION_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:organizat
 WORKSPACE_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:workspace")
 DESIGNER_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:designer")
 REVIEWER_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:reviewer")
+MAINTAINER_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:maintainer")
 RELEASE_ARTIFACT_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:mronj:1.0.0")
 
 
@@ -110,6 +111,9 @@ async def seed() -> None:
                         ],
                         set_={
                             "status": capability.status,
+                            "visibility": capability.visibility,
+                            "manifest": capability.model_dump(mode="json"),
+                            "content_sha256": capability.content_sha256,
                         },
                     )
                 )
@@ -154,6 +158,7 @@ async def seed() -> None:
     print(f"workspace_id={WORKSPACE_ID}")
     print("designer_subject=designer@example.test")
     print("reviewer_subject=reviewer@example.test")
+    print("maintainer_subject=maintainer@example.test")
 
 
 async def _upsert_identity_records(session: AsyncSession) -> None:
@@ -190,6 +195,12 @@ async def _upsert_identity_records(session: AsyncSession) -> None:
             "reviewer@example.test",
             "Development Reviewer",
             [Role.REVIEWER, Role.VIEWER],
+        ),
+        (
+            MAINTAINER_ID,
+            "maintainer@example.test",
+            "Development Capability Maintainer",
+            [Role.CAPABILITY_MAINTAINER, Role.VIEWER],
         ),
     ):
         await session.execute(

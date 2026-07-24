@@ -339,9 +339,7 @@ class InvocationManager:
                 multiplier = 2 ** (attempt - 1) if exponential else 1
                 delay = min(initial_backoff * multiplier, max_backoff)
                 if delay >= (envelope.deadline - datetime.now(UTC)).total_seconds():
-                    raise TimeoutError(
-                        "invocation deadline expired during retry backoff"
-                    ) from exc
+                    raise TimeoutError("invocation deadline expired during retry backoff") from exc
                 await asyncio.sleep(delay)
         raise RuntimeError("capability retry loop ended without a result")
 

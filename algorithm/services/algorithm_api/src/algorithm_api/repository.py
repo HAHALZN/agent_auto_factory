@@ -47,11 +47,7 @@ class AlgorithmTaskRepository:
         payload = request.payload.model_dump(mode="json")
         payload_sha256 = content_sha256(payload)
         await self.session.execute(
-            text(
-                "SELECT pg_advisory_xact_lock("
-                "hashtextextended(:idempotency_scope, 0)"
-                ")"
-            ),
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:idempotency_scope, 0))"),
             {"idempotency_scope": f"algorithm-task:{request.request_id}"},
         )
         existing = await self.session.scalar(
@@ -64,9 +60,7 @@ class AlgorithmTaskRepository:
                 or existing.business_task_id != request.business_task_id
                 or existing.task_type != request.task_type
             ):
-                raise AlgorithmTaskConflict(
-                    "request_id was already used with a different payload"
-                )
+                raise AlgorithmTaskConflict("request_id was already used with a different payload")
             return existing, False
         task = AlgorithmTask(
             workspace_id=request.workspace_id,
@@ -133,9 +127,7 @@ class AlgorithmTaskRepository:
             raise AlgorithmTaskConflict("approval checkpoint is missing")
         decision = str(signal.payload.get("decision") or "")
         if decision == "approve":
-            approved = {
-                str(item) for item in checkpoint.get("approved_nodes", []) if str(item)
-            }
+            approved = {str(item) for item in checkpoint.get("approved_nodes", []) if str(item)}
             approved.add(str(pending["node_id"]))
             checkpoint["approved_nodes"] = sorted(approved)
             checkpoint.pop("pending_approval", None)
@@ -307,6 +299,7 @@ class AlgorithmTaskRepository:
         *,
         result: dict[str, object],
         metrics: dict[str, float],
+        artifacts: list[dict[str, object]] | None = None,
     ) -> None:
         if AlgorithmTaskStatus(task.status) is AlgorithmTaskStatus.CANCELLED:
             return
@@ -314,6 +307,7 @@ class AlgorithmTaskRepository:
             raise AlgorithmTaskConflict("only a running task can succeed")
         task.status = AlgorithmTaskStatus.SUCCEEDED
         task.result = result
+        task.artifacts = artifacts or []
         task.error = None
         task.version += 1
         await self._finish_current_attempt(
@@ -338,11 +332,7 @@ class AlgorithmTaskRepository:
             AlgorithmTaskStatus.FAILED,
             error=error.model_dump(mode="json"),
         )
-        can_retry = (
-            retryable
-            and task.attempt_count < task.max_attempts
-            and now < task.deadline_at
-        )
+        can_retry = retryable and task.attempt_count < task.max_attempts and now < task.deadline_at
         if can_retry:
             task.status = AlgorithmTaskStatus.RETRYING
             delay = min(60.0, float(5 * (2 ** max(task.attempt_count - 1, 0))))
@@ -468,6 +458,33 @@ class AlgorithmTaskRepository:
             payload=payload or {},
         )
         self.session.add(event)
+        steps = []
+        if task.status in {
+            AlgorithmTaskStatus.SUCCEEDED,
+            AlgorithmTaskStatus.FAILED,
+            AlgorithmTaskStatus.TIMEOUT,
+            AlgorithmTaskStatus.CANCELLED,
+        }:
+            records = await self.session.scalars(
+                select(AlgorithmTaskStep)
+                .where(AlgorithmTaskStep.task_id == task.id)
+                .order_by(AlgorithmTaskStep.created_at, AlgorithmTaskStep.id)
+            )
+            steps = [
+                {
+                    "sequence": index,
+                    "node_id": step.node_id,
+                    "capability_id": step.capability_id,
+                    "capability_version": step.capability_version,
+                    "status": step.status,
+                    "input": step.input,
+                    "output": step.output,
+                    "error": step.error,
+                    "started_at": step.created_at,
+                    "updated_at": step.updated_at,
+                }
+                for index, step in enumerate(records, start=1)
+            ]
         callback = AlgorithmTaskCallback(
             event_id=str(event.id),
             event_seq=event.seq,
@@ -477,6 +494,7 @@ class AlgorithmTaskRepository:
             request_id=task.request_id,
             status=task.status,
             result=task.result,
+            steps=steps,
             artifacts=task.artifacts,
             error=task.error,
             event_type=event_type,

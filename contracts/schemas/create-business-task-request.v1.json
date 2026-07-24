@@ -38,6 +38,110 @@
       "title": "AcceptanceCriterion",
       "type": "object"
     },
+    "AdaptivePlanningPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "forbidden_capability_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Capability Ids",
+          "type": "array"
+        },
+        "locked_capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityRef"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Locked Capabilities",
+          "type": "array"
+        },
+        "max_no_progress_steps": {
+          "default": 2,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Max No Progress Steps",
+          "type": "integer"
+        },
+        "max_preview_steps": {
+          "default": 3,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Preview Steps",
+          "type": "integer"
+        },
+        "max_total_steps": {
+          "default": 12,
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Max Total Steps",
+          "type": "integer"
+        },
+        "preferred_capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityRef"
+          },
+          "title": "Preferred Capabilities",
+          "type": "array"
+        },
+        "stop_conditions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stop Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "locked_capabilities"
+      ],
+      "title": "AdaptivePlanningPolicy",
+      "type": "object"
+    },
+    "AddDynamicAgentNodeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "add_dynamic_agent_node",
+          "default": "add_dynamic_agent_node",
+          "title": "Command",
+          "type": "string"
+        },
+        "config": {
+          "$ref": "#/$defs/DynamicAgentConfig"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "config"
+      ],
+      "title": "AddDynamicAgentNodeCommand",
+      "type": "object"
+    },
+    "AddNodeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "add_node",
+          "default": "add_node",
+          "title": "Command",
+          "type": "string"
+        },
+        "node": {
+          "$ref": "#/$defs/ManifestNode"
+        }
+      },
+      "required": [
+        "node"
+      ],
+      "title": "AddNodeCommand",
+      "type": "object"
+    },
     "ApprovalPolicy": {
       "additionalProperties": false,
       "properties": {
@@ -66,6 +170,36 @@
         }
       },
       "title": "ApprovalPolicy",
+      "type": "object"
+    },
+    "BindNodeResourceCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "bind_node_resource",
+          "default": "bind_node_resource",
+          "title": "Command",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "resource": {
+          "$ref": "#/$defs/VersionedResourceRef"
+        },
+        "slot": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Slot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "slot",
+        "resource"
+      ],
+      "title": "BindNodeResourceCommand",
       "type": "object"
     },
     "BudgetSpec": {
@@ -101,8 +235,94 @@
       "title": "BudgetSpec",
       "type": "object"
     },
+    "BusinessBlockSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "configurable_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Configurable Fields",
+          "type": "array"
+        },
+        "customer_configurable": {
+          "default": true,
+          "title": "Customer Configurable",
+          "type": "boolean"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "display_name": {
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "execution_mode": {
+          "default": "static",
+          "enum": [
+            "static",
+            "dynamic"
+          ],
+          "title": "Execution Mode",
+          "type": "string"
+        },
+        "goal": {
+          "default": "",
+          "title": "Goal",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Schema Ref"
+        },
+        "node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Node Ids",
+          "type": "array"
+        },
+        "output_schema_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Schema Ref"
+        }
+      },
+      "required": [
+        "id",
+        "display_name",
+        "node_ids"
+      ],
+      "title": "BusinessBlockSpec",
+      "type": "object"
+    },
     "BusinessTaskType": {
       "enum": [
+        "DESIGN_SOLUTION",
         "PLAN_SOLUTION",
         "REVISE_SOLUTION",
         "EVALUATE_SOLUTION",
@@ -185,12 +405,95 @@
         "exists",
         "eq",
         "in",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
         "and",
         "or",
-        "not"
+        "not",
+        "always"
       ],
       "title": "ConditionOperator",
       "type": "string"
+    },
+    "ConnectNodesCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "connect_nodes",
+          "default": "connect_nodes",
+          "title": "Command",
+          "type": "string"
+        },
+        "edge": {
+          "$ref": "#/$defs/ManifestEdge"
+        }
+      },
+      "required": [
+        "edge"
+      ],
+      "title": "ConnectNodesCommand",
+      "type": "object"
+    },
+    "CustomerCustomizationRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_criteria": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Acceptance Criteria",
+          "type": "array"
+        },
+        "base_revision": {
+          "minimum": 1,
+          "title": "Base Revision",
+          "type": "integer"
+        },
+        "business_terms": {
+          "additionalProperties": true,
+          "title": "Business Terms",
+          "type": "object"
+        },
+        "classifications": {
+          "additionalProperties": true,
+          "title": "Classifications",
+          "type": "object"
+        },
+        "instruction": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "scope_expansion_confirmed": {
+          "default": false,
+          "title": "Scope Expansion Confirmed",
+          "type": "boolean"
+        },
+        "selected_block_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Selected Block Ids",
+          "type": "array"
+        },
+        "selected_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Selected Node Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "base_revision",
+        "instruction"
+      ],
+      "title": "CustomerCustomizationRequest",
+      "type": "object"
     },
     "DataSensitivity": {
       "enum": [
@@ -201,6 +504,225 @@
       ],
       "title": "DataSensitivity",
       "type": "string"
+    },
+    "DesignMessageContext": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "title": "DesignMessageContext",
+      "type": "object"
+    },
+    "DesignSolutionPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "customization_request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CustomerCustomizationRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "customization_request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Customization Request Id"
+        },
+        "kind": {
+          "const": "DESIGN_SOLUTION",
+          "default": "DESIGN_SOLUTION",
+          "title": "Kind",
+          "type": "string"
+        },
+        "manifest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SolutionManifest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "manifest_revision": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Manifest Revision",
+          "type": "integer"
+        },
+        "recent_messages": {
+          "items": {
+            "$ref": "#/$defs/DesignMessageContext"
+          },
+          "maxItems": 20,
+          "title": "Recent Messages",
+          "type": "array"
+        },
+        "requirement": {
+          "$ref": "#/$defs/RequirementSpec"
+        },
+        "requirement_version": {
+          "minimum": 1,
+          "title": "Requirement Version",
+          "type": "integer"
+        },
+        "selected_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Selected Node Ids",
+          "type": "array"
+        },
+        "solution_version": {
+          "default": "1.0.0",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Solution Version",
+          "type": "string"
+        },
+        "user_message": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "User Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requirement",
+        "requirement_version",
+        "user_message"
+      ],
+      "title": "DesignSolutionPayload",
+      "type": "object"
+    },
+    "DisconnectNodesCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "disconnect_nodes",
+          "default": "disconnect_nodes",
+          "title": "Command",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "DisconnectNodesCommand",
+      "type": "object"
+    },
+    "DynamicAgentConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityRef"
+          },
+          "minItems": 1,
+          "title": "Allowed Capabilities",
+          "type": "array"
+        },
+        "completion_schema": {
+          "additionalProperties": true,
+          "title": "Completion Schema",
+          "type": "object"
+        },
+        "goal": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "title": "Goal",
+          "type": "string"
+        },
+        "max_calls_per_capability": {
+          "default": 2,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Max Calls Per Capability",
+          "type": "integer"
+        },
+        "max_consecutive_failures": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Max Consecutive Failures",
+          "type": "integer"
+        },
+        "max_model_tokens": {
+          "default": 30000,
+          "minimum": 1,
+          "title": "Max Model Tokens",
+          "type": "integer"
+        },
+        "max_steps": {
+          "default": 12,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Max Steps",
+          "type": "integer"
+        },
+        "max_total_seconds": {
+          "default": 300,
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Max Total Seconds",
+          "type": "integer"
+        },
+        "planning_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdaptivePlanningPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "goal",
+        "allowed_capabilities",
+        "completion_schema"
+      ],
+      "title": "DynamicAgentConfig",
+      "type": "object"
     },
     "EvaluateSolutionPayload": {
       "additionalProperties": false,
@@ -376,6 +898,13 @@
           "title": "Output Mapping",
           "type": "object"
         },
+        "resource_bindings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Resource Bindings",
+          "type": "object"
+        },
         "retry": {
           "$ref": "#/$defs/RetryPolicy"
         },
@@ -417,6 +946,70 @@
         "solution_version"
       ],
       "title": "PlanSolutionPayload",
+      "type": "object"
+    },
+    "RemoveBusinessBlockCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "block_id": {
+          "title": "Block Id",
+          "type": "string"
+        },
+        "command": {
+          "const": "remove_business_block",
+          "default": "remove_business_block",
+          "title": "Command",
+          "type": "string"
+        }
+      },
+      "required": [
+        "block_id"
+      ],
+      "title": "RemoveBusinessBlockCommand",
+      "type": "object"
+    },
+    "RemoveNodeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "remove_node",
+          "default": "remove_node",
+          "title": "Command",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "title": "RemoveNodeCommand",
+      "type": "object"
+    },
+    "ReplaceCapabilityCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "$ref": "#/$defs/CapabilityRef"
+        },
+        "command": {
+          "const": "replace_capability",
+          "default": "replace_capability",
+          "title": "Command",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "capability"
+      ],
+      "title": "ReplaceCapabilityCommand",
       "type": "object"
     },
     "RequirementSpec": {
@@ -561,9 +1154,79 @@
     "ReviseSolutionPayload": {
       "additionalProperties": false,
       "properties": {
+        "base_revision": {
+          "minimum": 1,
+          "title": "Base Revision",
+          "type": "integer"
+        },
+        "commands": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "add_dynamic_agent_node": "#/$defs/AddDynamicAgentNodeCommand",
+                "add_node": "#/$defs/AddNodeCommand",
+                "bind_node_resource": "#/$defs/BindNodeResourceCommand",
+                "connect_nodes": "#/$defs/ConnectNodesCommand",
+                "disconnect_nodes": "#/$defs/DisconnectNodesCommand",
+                "remove_business_block": "#/$defs/RemoveBusinessBlockCommand",
+                "remove_node": "#/$defs/RemoveNodeCommand",
+                "replace_capability": "#/$defs/ReplaceCapabilityCommand",
+                "set_edge_condition": "#/$defs/SetEdgeConditionCommand",
+                "set_entrypoint": "#/$defs/SetEntrypointCommand",
+                "set_node_approval": "#/$defs/SetNodeApprovalCommand",
+                "update_node_config": "#/$defs/UpdateNodeConfigCommand",
+                "upsert_business_block": "#/$defs/UpsertBusinessBlockCommand"
+              },
+              "propertyName": "command"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/AddNodeCommand"
+              },
+              {
+                "$ref": "#/$defs/RemoveNodeCommand"
+              },
+              {
+                "$ref": "#/$defs/ConnectNodesCommand"
+              },
+              {
+                "$ref": "#/$defs/DisconnectNodesCommand"
+              },
+              {
+                "$ref": "#/$defs/ReplaceCapabilityCommand"
+              },
+              {
+                "$ref": "#/$defs/UpdateNodeConfigCommand"
+              },
+              {
+                "$ref": "#/$defs/SetNodeApprovalCommand"
+              },
+              {
+                "$ref": "#/$defs/SetEdgeConditionCommand"
+              },
+              {
+                "$ref": "#/$defs/SetEntrypointCommand"
+              },
+              {
+                "$ref": "#/$defs/AddDynamicAgentNodeCommand"
+              },
+              {
+                "$ref": "#/$defs/UpsertBusinessBlockCommand"
+              },
+              {
+                "$ref": "#/$defs/RemoveBusinessBlockCommand"
+              },
+              {
+                "$ref": "#/$defs/BindNodeResourceCommand"
+              }
+            ]
+          },
+          "title": "Commands",
+          "type": "array"
+        },
         "instruction": {
+          "default": "",
           "maxLength": 10000,
-          "minLength": 1,
           "title": "Instruction",
           "type": "string"
         },
@@ -575,11 +1238,18 @@
         },
         "manifest": {
           "$ref": "#/$defs/SolutionManifest"
+        },
+        "selected_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Selected Node Ids",
+          "type": "array"
         }
       },
       "required": [
-        "manifest",
-        "instruction"
+        "base_revision",
+        "manifest"
       ],
       "title": "ReviseSolutionPayload",
       "type": "object"
@@ -613,6 +1283,14 @@
         },
         "manifest": {
           "$ref": "#/$defs/SolutionManifest"
+        },
+        "resolved_resources": {
+          "additionalProperties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Resolved Resources",
+          "type": "object"
         }
       },
       "required": [
@@ -622,9 +1300,88 @@
       "title": "RunSolutionPayload",
       "type": "object"
     },
+    "SetEdgeConditionCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "set_edge_condition",
+          "default": "set_edge_condition",
+          "title": "Command",
+          "type": "string"
+        },
+        "condition": {
+          "$ref": "#/$defs/ConditionExpression"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "condition"
+      ],
+      "title": "SetEdgeConditionCommand",
+      "type": "object"
+    },
+    "SetEntrypointCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "set_entrypoint",
+          "default": "set_entrypoint",
+          "title": "Command",
+          "type": "string"
+        },
+        "entrypoint": {
+          "$ref": "#/$defs/ManifestEntrypoint"
+        }
+      },
+      "required": [
+        "entrypoint"
+      ],
+      "title": "SetEntrypointCommand",
+      "type": "object"
+    },
+    "SetNodeApprovalCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "approval": {
+          "$ref": "#/$defs/ApprovalPolicy"
+        },
+        "command": {
+          "const": "set_node_approval",
+          "default": "set_node_approval",
+          "title": "Command",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "approval"
+      ],
+      "title": "SetNodeApprovalCommand",
+      "type": "object"
+    },
     "SolutionManifest": {
       "additionalProperties": false,
       "properties": {
+        "business_blocks": {
+          "items": {
+            "$ref": "#/$defs/BusinessBlockSpec"
+          },
+          "title": "Business Blocks",
+          "type": "array"
+        },
         "description": {
           "default": "",
           "title": "Description",
@@ -731,6 +1488,64 @@
       "title": "SolutionManifest",
       "type": "object"
     },
+    "UpdateNodeConfigCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "update_node_config",
+          "default": "update_node_config",
+          "title": "Command",
+          "type": "string"
+        },
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "maximum": 3600,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "title": "UpdateNodeConfigCommand",
+      "type": "object"
+    },
+    "UpsertBusinessBlockCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "$ref": "#/$defs/BusinessBlockSpec"
+        },
+        "command": {
+          "const": "upsert_business_block",
+          "default": "upsert_business_block",
+          "title": "Command",
+          "type": "string"
+        }
+      },
+      "required": [
+        "block"
+      ],
+      "title": "UpsertBusinessBlockCommand",
+      "type": "object"
+    },
     "VersionedResourceRef": {
       "additionalProperties": false,
       "properties": {
@@ -788,6 +1603,7 @@
     "payload": {
       "discriminator": {
         "mapping": {
+          "DESIGN_SOLUTION": "#/$defs/DesignSolutionPayload",
           "EVALUATE_SOLUTION": "#/$defs/EvaluateSolutionPayload",
           "PLAN_SOLUTION": "#/$defs/PlanSolutionPayload",
           "REVISE_SOLUTION": "#/$defs/ReviseSolutionPayload",
@@ -796,6 +1612,9 @@
         "propertyName": "kind"
       },
       "oneOf": [
+        {
+          "$ref": "#/$defs/DesignSolutionPayload"
+        },
         {
           "$ref": "#/$defs/PlanSolutionPayload"
         },

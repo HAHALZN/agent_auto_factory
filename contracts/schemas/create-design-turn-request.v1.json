@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "manifest_base_revision": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Manifest Base Revision",
+      "type": "integer"
+    },
+    "message": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "requirement_base_version": {
+      "minimum": 1,
+      "title": "Requirement Base Version",
+      "type": "integer"
+    },
+    "selected_node_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Selected Node Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "message",
+    "requirement_base_version"
+  ],
+  "title": "CreateDesignTurnRequest",
+  "type": "object"
+}

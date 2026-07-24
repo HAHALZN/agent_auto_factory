@@ -38,6 +38,110 @@
         "title": "AcceptanceCriterion",
         "type": "object"
       },
+      "AdaptivePlanningPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "forbidden_capability_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Forbidden Capability Ids",
+            "type": "array"
+          },
+          "locked_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRef"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Locked Capabilities",
+            "type": "array"
+          },
+          "max_no_progress_steps": {
+            "default": 2,
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Max No Progress Steps",
+            "type": "integer"
+          },
+          "max_preview_steps": {
+            "default": 3,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Max Preview Steps",
+            "type": "integer"
+          },
+          "max_total_steps": {
+            "default": 12,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Max Total Steps",
+            "type": "integer"
+          },
+          "preferred_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRef"
+            },
+            "title": "Preferred Capabilities",
+            "type": "array"
+          },
+          "stop_conditions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stop Conditions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "locked_capabilities"
+        ],
+        "title": "AdaptivePlanningPolicy",
+        "type": "object"
+      },
+      "AddDynamicAgentNodeCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "add_dynamic_agent_node",
+            "default": "add_dynamic_agent_node",
+            "title": "Command",
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/DynamicAgentConfig"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "config"
+        ],
+        "title": "AddDynamicAgentNodeCommand",
+        "type": "object"
+      },
+      "AddNodeCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "add_node",
+            "default": "add_node",
+            "title": "Command",
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/ManifestNode"
+          }
+        },
+        "required": [
+          "node"
+        ],
+        "title": "AddNodeCommand",
+        "type": "object"
+      },
       "ApprovalPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -65,6 +169,60 @@
           }
         },
         "title": "ApprovalPolicy",
+        "type": "object"
+      },
+      "ApproveResourceDraftRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "comment": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ApproveResourceDraftRequest",
+        "type": "object"
+      },
+      "BindNodeResourceCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "bind_node_resource",
+            "default": "bind_node_resource",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          },
+          "slot": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Slot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "slot",
+          "resource"
+        ],
+        "title": "BindNodeResourceCommand",
         "type": "object"
       },
       "BudgetSpec": {
@@ -151,6 +309,9 @@
             "title": "Id",
             "type": "string"
           },
+          "layout": {
+            "$ref": "#/components/schemas/GraphLayout"
+          },
           "manifest": {
             "anyOf": [
               {
@@ -195,6 +356,117 @@
         "title": "BuildView",
         "type": "object"
       },
+      "BusinessBlockSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "configurable_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Configurable Fields",
+            "type": "array"
+          },
+          "customer_configurable": {
+            "default": true,
+            "title": "Customer Configurable",
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "display_name": {
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "execution_mode": {
+            "default": "static",
+            "enum": [
+              "static",
+              "dynamic"
+            ],
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "goal": {
+            "default": "",
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Schema Ref"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Node Ids",
+            "type": "array"
+          },
+          "output_schema_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema Ref"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "node_ids"
+        ],
+        "title": "BusinessBlockSpec",
+        "type": "object"
+      },
+      "CapabilityGap": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "expected_output": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expected Output",
+            "type": "array"
+          },
+          "required_input": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Input",
+            "type": "array"
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "title": "CapabilityGap",
+        "type": "object"
+      },
       "CapabilityRef": {
         "additionalProperties": false,
         "properties": {
@@ -227,12 +499,46 @@
         "title": "CapabilityRef",
         "type": "object"
       },
-      "ConditionExpression": {
+      "ConditionExpression-Input": {
         "additionalProperties": false,
         "properties": {
           "operands": {
             "items": {
-              "$ref": "#/components/schemas/ConditionExpression"
+              "$ref": "#/components/schemas/ConditionExpression-Input"
+            },
+            "title": "Operands",
+            "type": "array"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/ConditionOperator"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "operator"
+        ],
+        "title": "ConditionExpression",
+        "type": "object"
+      },
+      "ConditionExpression-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "operands": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionExpression-Output"
             },
             "title": "Operands",
             "type": "array"
@@ -266,12 +572,55 @@
           "exists",
           "eq",
           "in",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
           "and",
           "or",
-          "not"
+          "not",
+          "always"
         ],
         "title": "ConditionOperator",
         "type": "string"
+      },
+      "ConnectNodesCommand-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "connect_nodes",
+            "default": "connect_nodes",
+            "title": "Command",
+            "type": "string"
+          },
+          "edge": {
+            "$ref": "#/components/schemas/ManifestEdge-Input"
+          }
+        },
+        "required": [
+          "edge"
+        ],
+        "title": "ConnectNodesCommand",
+        "type": "object"
+      },
+      "ConnectNodesCommand-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "connect_nodes",
+            "default": "connect_nodes",
+            "title": "Command",
+            "type": "string"
+          },
+          "edge": {
+            "$ref": "#/components/schemas/ManifestEdge-Output"
+          }
+        },
+        "required": [
+          "edge"
+        ],
+        "title": "ConnectNodesCommand",
+        "type": "object"
       },
       "CreateBuildRequest": {
         "additionalProperties": false,
@@ -298,13 +647,135 @@
         "title": "CreateBuildRequest",
         "type": "object"
       },
+      "CreateDesignSessionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "solution_version": {
+            "default": "1.0.0",
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
+            "title": "Solution Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "CreateDesignSessionRequest",
+        "type": "object"
+      },
+      "CreateDesignTurnRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest_base_revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Manifest Base Revision",
+            "type": "integer"
+          },
+          "message": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "requirement_base_version": {
+            "minimum": 1.0,
+            "title": "Requirement Base Version",
+            "type": "integer"
+          },
+          "selected_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Node Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "requirement_base_version"
+        ],
+        "title": "CreateDesignTurnRequest",
+        "type": "object"
+      },
       "CreateEditProposalRequest": {
         "additionalProperties": false,
         "properties": {
           "base_revision": {
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Base Revision",
             "type": "integer"
+          },
+          "commands": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add_dynamic_agent_node": "#/components/schemas/AddDynamicAgentNodeCommand",
+                  "add_node": "#/components/schemas/AddNodeCommand",
+                  "bind_node_resource": "#/components/schemas/BindNodeResourceCommand",
+                  "connect_nodes": "#/components/schemas/ConnectNodesCommand-Input",
+                  "disconnect_nodes": "#/components/schemas/DisconnectNodesCommand",
+                  "remove_business_block": "#/components/schemas/RemoveBusinessBlockCommand",
+                  "remove_node": "#/components/schemas/RemoveNodeCommand",
+                  "replace_capability": "#/components/schemas/ReplaceCapabilityCommand",
+                  "set_edge_condition": "#/components/schemas/SetEdgeConditionCommand-Input",
+                  "set_entrypoint": "#/components/schemas/SetEntrypointCommand",
+                  "set_node_approval": "#/components/schemas/SetNodeApprovalCommand",
+                  "update_node_config": "#/components/schemas/UpdateNodeConfigCommand",
+                  "upsert_business_block": "#/components/schemas/UpsertBusinessBlockCommand"
+                },
+                "propertyName": "command"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectNodesCommand-Input"
+                },
+                {
+                  "$ref": "#/components/schemas/DisconnectNodesCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplaceCapabilityCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateNodeConfigCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetNodeApprovalCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEdgeConditionCommand-Input"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEntrypointCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/AddDynamicAgentNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpsertBusinessBlockCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveBusinessBlockCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/BindNodeResourceCommand"
+                }
+              ]
+            },
+            "title": "Commands",
+            "type": "array"
           },
           "instruction": {
             "default": "",
@@ -314,6 +785,7 @@
           "kind": {
             "enum": [
               "natural_language",
+              "graph_commands",
               "graph_patch"
             ],
             "title": "Kind",
@@ -325,6 +797,13 @@
               "type": "object"
             },
             "title": "Patch",
+            "type": "array"
+          },
+          "selected_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Node Ids",
             "type": "array"
           }
         },
@@ -374,6 +853,309 @@
         "title": "CreateRequirementVersionRequest",
         "type": "object"
       },
+      "CustomerCustomizationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_criteria": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "business_terms": {
+            "additionalProperties": true,
+            "title": "Business Terms",
+            "type": "object"
+          },
+          "classifications": {
+            "additionalProperties": true,
+            "title": "Classifications",
+            "type": "object"
+          },
+          "instruction": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Instruction",
+            "type": "string"
+          },
+          "scope_expansion_confirmed": {
+            "default": false,
+            "title": "Scope Expansion Confirmed",
+            "type": "boolean"
+          },
+          "selected_block_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Block Ids",
+            "type": "array"
+          },
+          "selected_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Node Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_revision",
+          "instruction"
+        ],
+        "title": "CustomerCustomizationRequest",
+        "type": "object"
+      },
+      "CustomizationDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_block_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Block Ids",
+            "type": "array"
+          },
+          "affected_nodes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Nodes",
+            "type": "array"
+          },
+          "capability_gap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapabilityGap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commands": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add_dynamic_agent_node": "#/components/schemas/AddDynamicAgentNodeCommand",
+                  "add_node": "#/components/schemas/AddNodeCommand",
+                  "bind_node_resource": "#/components/schemas/BindNodeResourceCommand",
+                  "connect_nodes": "#/components/schemas/ConnectNodesCommand-Output",
+                  "disconnect_nodes": "#/components/schemas/DisconnectNodesCommand",
+                  "remove_business_block": "#/components/schemas/RemoveBusinessBlockCommand",
+                  "remove_node": "#/components/schemas/RemoveNodeCommand",
+                  "replace_capability": "#/components/schemas/ReplaceCapabilityCommand",
+                  "set_edge_condition": "#/components/schemas/SetEdgeConditionCommand-Output",
+                  "set_entrypoint": "#/components/schemas/SetEntrypointCommand",
+                  "set_node_approval": "#/components/schemas/SetNodeApprovalCommand",
+                  "update_node_config": "#/components/schemas/UpdateNodeConfigCommand",
+                  "upsert_business_block": "#/components/schemas/UpsertBusinessBlockCommand"
+                },
+                "propertyName": "command"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectNodesCommand-Output"
+                },
+                {
+                  "$ref": "#/components/schemas/DisconnectNodesCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplaceCapabilityCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateNodeConfigCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetNodeApprovalCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEdgeConditionCommand-Output"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEntrypointCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/AddDynamicAgentNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpsertBusinessBlockCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveBusinessBlockCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/BindNodeResourceCommand"
+                }
+              ]
+            },
+            "title": "Commands",
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/CustomizationMode"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resource_drafts": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceDraft"
+            },
+            "title": "Resource Drafts",
+            "type": "array"
+          },
+          "scope_expansion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeExpansion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "mode",
+          "rationale"
+        ],
+        "title": "CustomizationDecision",
+        "type": "object"
+      },
+      "CustomizationMode": {
+        "enum": [
+          "CONFIGURE",
+          "COMPOSE",
+          "RESOURCE_VERSION",
+          "CAPABILITY_GAP"
+        ],
+        "title": "CustomizationMode",
+        "type": "string"
+      },
+      "CustomizationRequestStatus": {
+        "enum": [
+          "PENDING",
+          "ANALYZING",
+          "PROPOSAL_READY",
+          "APPLIED",
+          "NEEDS_CAPABILITY",
+          "NEEDS_RESOURCE",
+          "REJECTED"
+        ],
+        "title": "CustomizationRequestStatus",
+        "type": "string"
+      },
+      "CustomizationRequestView": {
+        "additionalProperties": false,
+        "properties": {
+          "build_id": {
+            "title": "Build Id",
+            "type": "string"
+          },
+          "business_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Task Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomizationDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphEditProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "request": {
+            "$ref": "#/components/schemas/CustomerCustomizationRequest"
+          },
+          "retry_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Retry Count",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CustomizationRequestStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "build_id",
+          "workspace_id",
+          "status",
+          "request",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CustomizationRequestView",
+        "type": "object"
+      },
       "DataSensitivity": {
         "enum": [
           "public",
@@ -384,23 +1166,26 @@
         "title": "DataSensitivity",
         "type": "string"
       },
-      "EditProposalView": {
+      "DesignMessageView": {
         "additionalProperties": false,
         "properties": {
-          "affected_nodes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Affected Nodes",
-            "type": "array"
-          },
-          "base_revision": {
-            "minimum": 1.0,
-            "title": "Base Revision",
-            "type": "integer"
-          },
           "build_id": {
             "title": "Build Id",
+            "type": "string"
+          },
+          "business_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Task Id"
+          },
+          "content": {
+            "title": "Content",
             "type": "string"
           },
           "created_at": {
@@ -408,59 +1193,386 @@
             "title": "Created At",
             "type": "string"
           },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
           },
-          "impact_summary": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Impact Summary",
-            "type": "array"
+          "manifest_revision": {
+            "minimum": 0.0,
+            "title": "Manifest Revision",
+            "type": "integer"
           },
-          "invalidated_evidence": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Invalidated Evidence",
-            "type": "array"
+          "requirement_version": {
+            "minimum": 1.0,
+            "title": "Requirement Version",
+            "type": "integer"
           },
-          "kind": {
-            "title": "Kind",
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
             "type": "string"
           },
-          "patch": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Patch",
-            "type": "array"
+          "sequence": {
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
           },
-          "valid": {
-            "title": "Valid",
-            "type": "boolean"
-          },
-          "validation_errors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Validation Errors",
-            "type": "array"
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "workspace_id",
           "build_id",
-          "kind",
-          "base_revision",
-          "patch",
-          "valid",
+          "sequence",
+          "role",
+          "content",
+          "requirement_version",
+          "manifest_revision",
+          "created_by",
           "created_at"
         ],
-        "title": "EditProposalView",
+        "title": "DesignMessageView",
         "type": "object"
+      },
+      "DesignSessionView": {
+        "additionalProperties": false,
+        "properties": {
+          "build_id": {
+            "title": "Build Id",
+            "type": "string"
+          },
+          "build_status": {
+            "title": "Build Status",
+            "type": "string"
+          },
+          "business_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Task Id"
+          },
+          "latest_execution_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequirementReadinessReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manifest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SolutionManifest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manifest_revision": {
+            "minimum": 0.0,
+            "title": "Manifest Revision",
+            "type": "integer"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/RequirementSpec"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "requirement_status": {
+            "title": "Requirement Status",
+            "type": "string"
+          },
+          "requirement_version": {
+            "minimum": 1.0,
+            "title": "Requirement Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "build_id",
+          "requirement_id",
+          "requirement_version",
+          "manifest_revision",
+          "build_status",
+          "requirement_status",
+          "requirement"
+        ],
+        "title": "DesignSessionView",
+        "type": "object"
+      },
+      "DesignTurnAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "build_id": {
+            "title": "Build Id",
+            "type": "string"
+          },
+          "business_task_id": {
+            "title": "Business Task Id",
+            "type": "string"
+          },
+          "manifest_revision": {
+            "minimum": 0.0,
+            "title": "Manifest Revision",
+            "type": "integer"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "requirement_version": {
+            "minimum": 1.0,
+            "title": "Requirement Version",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "build_id",
+          "requirement_id",
+          "business_task_id",
+          "requirement_version",
+          "manifest_revision",
+          "status"
+        ],
+        "title": "DesignTurnAccepted",
+        "type": "object"
+      },
+      "DisconnectNodesCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "disconnect_nodes",
+            "default": "disconnect_nodes",
+            "title": "Command",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "DisconnectNodesCommand",
+        "type": "object"
+      },
+      "DynamicAgentConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRef"
+            },
+            "minItems": 1,
+            "title": "Allowed Capabilities",
+            "type": "array"
+          },
+          "completion_schema": {
+            "additionalProperties": true,
+            "title": "Completion Schema",
+            "type": "object"
+          },
+          "goal": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Goal",
+            "type": "string"
+          },
+          "max_calls_per_capability": {
+            "default": 2,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Max Calls Per Capability",
+            "type": "integer"
+          },
+          "max_consecutive_failures": {
+            "default": 3,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Max Consecutive Failures",
+            "type": "integer"
+          },
+          "max_model_tokens": {
+            "default": 30000,
+            "minimum": 1.0,
+            "title": "Max Model Tokens",
+            "type": "integer"
+          },
+          "max_steps": {
+            "default": 12,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Steps",
+            "type": "integer"
+          },
+          "max_total_seconds": {
+            "default": 300,
+            "maximum": 3600.0,
+            "minimum": 1.0,
+            "title": "Max Total Seconds",
+            "type": "integer"
+          },
+          "planning_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdaptivePlanningPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "goal",
+          "allowed_capabilities",
+          "completion_schema"
+        ],
+        "title": "DynamicAgentConfig",
+        "type": "object"
+      },
+      "ExecutionPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "critical_path_p95_seconds": {
+            "minimum": 0.0,
+            "title": "Critical Path P95 Seconds",
+            "type": "number"
+          },
+          "fan_out_threshold": {
+            "default": 20,
+            "minimum": 1.0,
+            "title": "Fan Out Threshold",
+            "type": "integer"
+          },
+          "interactive_budget_seconds": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Interactive Budget Seconds",
+            "type": "number"
+          },
+          "manifest_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "execution.plan.v1",
+            "default": "execution.plan.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionSegment"
+            },
+            "minItems": 1,
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "manifest_sha256",
+          "segments",
+          "critical_path_p95_seconds"
+        ],
+        "title": "ExecutionPlan",
+        "type": "object"
+      },
+      "ExecutionSegment": {
+        "additionalProperties": false,
+        "properties": {
+          "estimated_p95_seconds": {
+            "minimum": 0.0,
+            "title": "Estimated P95 Seconds",
+            "type": "number"
+          },
+          "hard_timeout_seconds": {
+            "exclusiveMinimum": 0.0,
+            "title": "Hard Timeout Seconds",
+            "type": "integer"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Node Ids",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ExecutionTarget"
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "node_ids",
+          "estimated_p95_seconds",
+          "hard_timeout_seconds"
+        ],
+        "title": "ExecutionSegment",
+        "type": "object"
+      },
+      "ExecutionTarget": {
+        "enum": [
+          "LANGGRAPH",
+          "BACKGROUND_TASK"
+        ],
+        "title": "ExecutionTarget",
+        "type": "string"
       },
       "ExternalIntegration": {
         "additionalProperties": false,
@@ -495,6 +1607,238 @@
         "title": "ExternalIntegration",
         "type": "object"
       },
+      "GraphEditProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_block_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Block Ids",
+            "type": "array"
+          },
+          "affected_nodes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Nodes",
+            "type": "array"
+          },
+          "base_revision": {
+            "minimum": 0.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "capability_gap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapabilityGap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change_summary": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Change Summary",
+            "type": "array"
+          },
+          "commands": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add_dynamic_agent_node": "#/components/schemas/AddDynamicAgentNodeCommand",
+                  "add_node": "#/components/schemas/AddNodeCommand",
+                  "bind_node_resource": "#/components/schemas/BindNodeResourceCommand",
+                  "connect_nodes": "#/components/schemas/ConnectNodesCommand-Output",
+                  "disconnect_nodes": "#/components/schemas/DisconnectNodesCommand",
+                  "remove_business_block": "#/components/schemas/RemoveBusinessBlockCommand",
+                  "remove_node": "#/components/schemas/RemoveNodeCommand",
+                  "replace_capability": "#/components/schemas/ReplaceCapabilityCommand",
+                  "set_edge_condition": "#/components/schemas/SetEdgeConditionCommand-Output",
+                  "set_entrypoint": "#/components/schemas/SetEntrypointCommand",
+                  "set_node_approval": "#/components/schemas/SetNodeApprovalCommand",
+                  "update_node_config": "#/components/schemas/UpdateNodeConfigCommand",
+                  "upsert_business_block": "#/components/schemas/UpsertBusinessBlockCommand"
+                },
+                "propertyName": "command"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectNodesCommand-Output"
+                },
+                {
+                  "$ref": "#/components/schemas/DisconnectNodesCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplaceCapabilityCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateNodeConfigCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetNodeApprovalCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEdgeConditionCommand-Output"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEntrypointCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/AddDynamicAgentNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpsertBusinessBlockCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveBusinessBlockCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/BindNodeResourceCommand"
+                }
+              ]
+            },
+            "title": "Commands",
+            "type": "array"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/SolutionManifest"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomizationMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "patch": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Patch",
+            "type": "array"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "resource_drafts": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceDraft"
+            },
+            "title": "Resource Drafts",
+            "type": "array"
+          },
+          "scope_expansion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeExpansion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validation": {
+            "$ref": "#/components/schemas/GraphValidationReport"
+          }
+        },
+        "required": [
+          "base_revision",
+          "commands",
+          "manifest",
+          "validation"
+        ],
+        "title": "GraphEditProposal",
+        "type": "object"
+      },
+      "GraphLayout": {
+        "additionalProperties": false,
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphLayoutNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "title": "GraphLayout",
+        "type": "object"
+      },
+      "GraphLayoutNode": {
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "node_id",
+          "x",
+          "y"
+        ],
+        "title": "GraphLayoutNode",
+        "type": "object"
+      },
+      "GraphValidationReport": {
+        "additionalProperties": false,
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "valid"
+        ],
+        "title": "GraphValidationReport",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -508,13 +1852,52 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
-      "ManifestEdge": {
+      "ManifestEdge-Input": {
         "additionalProperties": false,
         "properties": {
           "condition": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ConditionExpression"
+                "$ref": "#/components/schemas/ConditionExpression-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_port": {
+            "default": "output",
+            "title": "Source Port",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "target_port": {
+            "default": "input",
+            "title": "Target Port",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "ManifestEdge",
+        "type": "object"
+      },
+      "ManifestEdge-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConditionExpression-Output"
               },
               {
                 "type": "null"
@@ -628,6 +2011,13 @@
             "title": "Output Mapping",
             "type": "object"
           },
+          "resource_bindings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/VersionedResourceRef"
+            },
+            "title": "Resource Bindings",
+            "type": "object"
+          },
           "retry": {
             "$ref": "#/components/schemas/RetryPolicy"
           },
@@ -644,6 +2034,115 @@
           "capability"
         ],
         "title": "ManifestNode",
+        "type": "object"
+      },
+      "RemoveBusinessBlockCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "command": {
+            "const": "remove_business_block",
+            "default": "remove_business_block",
+            "title": "Command",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block_id"
+        ],
+        "title": "RemoveBusinessBlockCommand",
+        "type": "object"
+      },
+      "RemoveNodeCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "remove_node",
+            "default": "remove_node",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id"
+        ],
+        "title": "RemoveNodeCommand",
+        "type": "object"
+      },
+      "ReplaceCapabilityCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "capability": {
+            "$ref": "#/components/schemas/CapabilityRef"
+          },
+          "command": {
+            "const": "replace_capability",
+            "default": "replace_capability",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "capability"
+        ],
+        "title": "ReplaceCapabilityCommand",
+        "type": "object"
+      },
+      "RequirementReadinessReport": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Draft Gaps",
+            "type": "array"
+          },
+          "ready_for_draft": {
+            "title": "Ready For Draft",
+            "type": "boolean"
+          },
+          "ready_for_release": {
+            "title": "Ready For Release",
+            "type": "boolean"
+          },
+          "ready_for_test": {
+            "title": "Ready For Test",
+            "type": "boolean"
+          },
+          "release_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Release Gaps",
+            "type": "array"
+          },
+          "test_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Test Gaps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ready_for_draft",
+          "ready_for_test",
+          "ready_for_release"
+        ],
+        "title": "RequirementReadinessReport",
         "type": "object"
       },
       "RequirementSpec": {
@@ -809,6 +2308,187 @@
         "title": "RequirementView",
         "type": "object"
       },
+      "ResourceDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "additionalProperties": true,
+            "title": "Content",
+            "type": "object"
+          },
+          "content_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "proposed_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Proposed Version",
+            "type": "string"
+          },
+          "resource_id": {
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "resource_type": {
+            "enum": [
+              "prompt",
+              "schema",
+              "policy",
+              "knowledge",
+              "model"
+            ],
+            "title": "Resource Type",
+            "type": "string"
+          },
+          "status": {
+            "default": "PENDING_APPROVAL",
+            "enum": [
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_node_id": {
+            "title": "Target Node Id",
+            "type": "string"
+          },
+          "target_slot": {
+            "title": "Target Slot",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "resource_id",
+          "resource_type",
+          "proposed_version",
+          "content",
+          "content_sha256",
+          "target_node_id",
+          "target_slot"
+        ],
+        "title": "ResourceDraft",
+        "type": "object"
+      },
+      "ResourceDraftView": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_comment": {
+            "default": "",
+            "title": "Approval Comment",
+            "type": "string"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "build_id": {
+            "title": "Build Id",
+            "type": "string"
+          },
+          "content": {
+            "additionalProperties": true,
+            "title": "Content",
+            "type": "object"
+          },
+          "content_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "proposed_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Proposed Version",
+            "type": "string"
+          },
+          "resource_id": {
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "resource_type": {
+            "enum": [
+              "prompt",
+              "schema",
+              "policy",
+              "knowledge",
+              "model"
+            ],
+            "title": "Resource Type",
+            "type": "string"
+          },
+          "status": {
+            "default": "PENDING_APPROVAL",
+            "enum": [
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_node_id": {
+            "title": "Target Node Id",
+            "type": "string"
+          },
+          "target_slot": {
+            "title": "Target Slot",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "resource_id",
+          "resource_type",
+          "proposed_version",
+          "content",
+          "content_sha256",
+          "target_node_id",
+          "target_slot",
+          "build_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ResourceDraftView",
+        "type": "object"
+      },
       "RetryPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -951,9 +2631,177 @@
         "title": "ReviewView",
         "type": "object"
       },
+      "SandboxRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Artifact Refs",
+            "type": "array"
+          },
+          "entrypoint": {
+            "default": "main",
+            "title": "Entrypoint",
+            "type": "string"
+          },
+          "input": {
+            "additionalProperties": true,
+            "title": "Input",
+            "type": "object"
+          }
+        },
+        "title": "SandboxRunRequest",
+        "type": "object"
+      },
+      "ScopeExpansion": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "from_block_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "From Block Ids",
+            "type": "array"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "to_block_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "To Block Ids",
+            "type": "array"
+          }
+        },
+        "title": "ScopeExpansion",
+        "type": "object"
+      },
+      "SetEdgeConditionCommand-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "set_edge_condition",
+            "default": "set_edge_condition",
+            "title": "Command",
+            "type": "string"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ConditionExpression-Input"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "condition"
+        ],
+        "title": "SetEdgeConditionCommand",
+        "type": "object"
+      },
+      "SetEdgeConditionCommand-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "set_edge_condition",
+            "default": "set_edge_condition",
+            "title": "Command",
+            "type": "string"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ConditionExpression-Output"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "condition"
+        ],
+        "title": "SetEdgeConditionCommand",
+        "type": "object"
+      },
+      "SetEntrypointCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "set_entrypoint",
+            "default": "set_entrypoint",
+            "title": "Command",
+            "type": "string"
+          },
+          "entrypoint": {
+            "$ref": "#/components/schemas/ManifestEntrypoint"
+          }
+        },
+        "required": [
+          "entrypoint"
+        ],
+        "title": "SetEntrypointCommand",
+        "type": "object"
+      },
+      "SetNodeApprovalCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalPolicy"
+          },
+          "command": {
+            "const": "set_node_approval",
+            "default": "set_node_approval",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "approval"
+        ],
+        "title": "SetNodeApprovalCommand",
+        "type": "object"
+      },
       "SolutionManifest": {
         "additionalProperties": false,
         "properties": {
+          "business_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessBlockSpec"
+            },
+            "title": "Business Blocks",
+            "type": "array"
+          },
           "description": {
             "default": "",
             "title": "Description",
@@ -961,7 +2809,7 @@
           },
           "edges": {
             "items": {
-              "$ref": "#/components/schemas/ManifestEdge"
+              "$ref": "#/components/schemas/ManifestEdge-Output"
             },
             "title": "Edges",
             "type": "array"
@@ -1058,6 +2906,63 @@
           "nodes"
         ],
         "title": "SolutionManifest",
+        "type": "object"
+      },
+      "UpdateNodeConfigCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "update_node_config",
+            "default": "update_node_config",
+            "title": "Command",
+            "type": "string"
+          },
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "anyOf": [
+              {
+                "maximum": 3600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Seconds"
+          }
+        },
+        "required": [
+          "node_id"
+        ],
+        "title": "UpdateNodeConfigCommand",
+        "type": "object"
+      },
+      "UpsertBusinessBlockCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/BusinessBlockSpec"
+          },
+          "command": {
+            "const": "upsert_business_block",
+            "default": "upsert_business_block",
+            "title": "Command",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block"
+        ],
+        "title": "UpsertBusinessBlockCommand",
         "type": "object"
       },
       "ValidationError": {
@@ -1342,6 +3247,348 @@
         "summary": "Get Build"
       }
     },
+    "/api/v1/builds/{build_id}/customization-requests": {
+      "post": {
+        "operationId": "create_customization_request_api_v1_builds__build_id__customization_requests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerCustomizationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomizationRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Customization Request"
+      }
+    },
+    "/api/v1/builds/{build_id}/customization-requests/{request_id}": {
+      "get": {
+        "operationId": "get_customization_request_api_v1_builds__build_id__customization_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomizationRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Customization Request"
+      }
+    },
+    "/api/v1/builds/{build_id}/customization-requests/{request_id}/retry": {
+      "post": {
+        "operationId": "retry_customization_request_api_v1_builds__build_id__customization_requests__request_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomizationRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Customization Request"
+      }
+    },
     "/api/v1/builds/{build_id}/edit-proposals": {
       "post": {
         "operationId": "create_edit_proposal_api_v1_builds__build_id__edit_proposals_post",
@@ -1436,7 +3683,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EditProposalView"
+                  "title": "Response Create Edit Proposal Api V1 Builds  Build Id  Edit Proposals Post"
                 }
               }
             },
@@ -1888,6 +4135,120 @@
         "summary": "Build Events"
       }
     },
+    "/api/v1/builds/{build_id}/layout": {
+      "put": {
+        "operationId": "update_build_layout_api_v1_builds__build_id__layout_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphLayout"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Build Layout"
+      }
+    },
     "/api/v1/builds/{build_id}/manifest-revisions": {
       "get": {
         "operationId": "manifest_revisions_api_v1_builds__build_id__manifest_revisions_get",
@@ -2100,6 +4461,244 @@
         "summary": "Publish Build"
       }
     },
+    "/api/v1/builds/{build_id}/resource-drafts/{draft_id}/approve": {
+      "post": {
+        "operationId": "approve_resource_draft_api_v1_builds__build_id__resource_drafts__draft_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveResourceDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceDraftView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Resource Draft"
+      }
+    },
+    "/api/v1/builds/{build_id}/sandbox-runs": {
+      "post": {
+        "operationId": "sandbox_run_api_v1_builds__build_id__sandbox_runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Sandbox Run Api V1 Builds  Build Id  Sandbox Runs Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sandbox Run"
+      }
+    },
     "/api/v1/builds/{build_id}/submit-review": {
       "post": {
         "operationId": "submit_review_api_v1_builds__build_id__submit_review_post",
@@ -2206,8 +4805,18 @@
     },
     "/api/v1/capabilities": {
       "get": {
-        "operationId": "list_capabilities_api_v1_capabilities_get",
+        "operationId": "list_algorithm_capabilities_api_v1_capabilities_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Query",
+              "type": "string"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",
@@ -2279,7 +4888,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response List Capabilities Api V1 Capabilities Get",
+                  "title": "Response List Algorithm Capabilities Api V1 Capabilities Get",
                   "type": "object"
                 }
               }
@@ -2297,7 +4906,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Capabilities"
+        "summary": "List Algorithm Capabilities"
       }
     },
     "/api/v1/capabilities/search": {
@@ -2408,9 +5017,431 @@
         "summary": "Search Capabilities"
       }
     },
-    "/api/v1/capabilities/{capability_id}/versions": {
+    "/api/v1/design-sessions/{build_id}": {
       "get": {
-        "operationId": "capability_versions_api_v1_capabilities__capability_id__versions_get",
+        "operationId": "get_design_session_api_v1_design_sessions__build_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignSessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Design Session"
+      }
+    },
+    "/api/v1/design-sessions/{build_id}/messages": {
+      "get": {
+        "operationId": "get_design_messages_api_v1_design_sessions__build_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DesignMessageView"
+                  },
+                  "title": "Response Get Design Messages Api V1 Design Sessions  Build Id  Messages Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Design Messages"
+      }
+    },
+    "/api/v1/design-sessions/{build_id}/turns": {
+      "post": {
+        "operationId": "create_design_turn_api_v1_design_sessions__build_id__turns_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDesignTurnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignTurnAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Design Turn"
+      }
+    },
+    "/api/v1/legacy/capabilities": {
+      "get": {
+        "operationId": "list_legacy_capabilities_api_v1_legacy_capabilities_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Legacy Capabilities Api V1 Legacy Capabilities Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Legacy Capabilities"
+      }
+    },
+    "/api/v1/legacy/capabilities/{capability_id}/versions": {
+      "get": {
+        "operationId": "legacy_capability_versions_api_v1_legacy_capabilities__capability_id__versions_get",
         "parameters": [
           {
             "in": "path",
@@ -2492,7 +5523,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Capability Versions Api V1 Capabilities  Capability Id  Versions Get",
+                  "title": "Response Legacy Capability Versions Api V1 Legacy Capabilities  Capability Id  Versions Get",
                   "type": "object"
                 }
               }
@@ -2510,7 +5541,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Capability Versions"
+        "summary": "Legacy Capability Versions"
       }
     },
     "/api/v1/requirements/{requirement_id}": {
@@ -3252,6 +6283,120 @@
           }
         },
         "summary": "Solution Versions"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/design-sessions": {
+      "post": {
+        "operationId": "create_design_session_api_v1_workspaces__workspace_id__design_sessions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDesignSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignTurnAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Design Session"
       }
     },
     "/api/v1/workspaces/{workspace_id}/requirements": {

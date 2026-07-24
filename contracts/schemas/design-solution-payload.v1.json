@@ -1,0 +1,922 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "evaluator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluator"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "description"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "ApprovalPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "expires_after_seconds": {
+          "anyOf": [
+            {
+              "minimum": 60,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires After Seconds"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "role": {
+          "default": "Reviewer",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "title": "ApprovalPolicy",
+      "type": "object"
+    },
+    "BudgetSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "max_cost_usd_per_run": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost Usd Per Run"
+        },
+        "max_latency_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Latency Seconds"
+        }
+      },
+      "title": "BudgetSpec",
+      "type": "object"
+    },
+    "BusinessBlockSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "configurable_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Configurable Fields",
+          "type": "array"
+        },
+        "customer_configurable": {
+          "default": true,
+          "title": "Customer Configurable",
+          "type": "boolean"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "display_name": {
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "execution_mode": {
+          "default": "static",
+          "enum": [
+            "static",
+            "dynamic"
+          ],
+          "title": "Execution Mode",
+          "type": "string"
+        },
+        "goal": {
+          "default": "",
+          "title": "Goal",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Schema Ref"
+        },
+        "node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Node Ids",
+          "type": "array"
+        },
+        "output_schema_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Schema Ref"
+        }
+      },
+      "required": [
+        "id",
+        "display_name",
+        "node_ids"
+      ],
+      "title": "BusinessBlockSpec",
+      "type": "object"
+    },
+    "CapabilityRef": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Sha256"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "CapabilityRef",
+      "type": "object"
+    },
+    "ConditionExpression": {
+      "additionalProperties": false,
+      "properties": {
+        "operands": {
+          "items": {
+            "$ref": "#/$defs/ConditionExpression"
+          },
+          "title": "Operands",
+          "type": "array"
+        },
+        "operator": {
+          "$ref": "#/$defs/ConditionOperator"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "operator"
+      ],
+      "title": "ConditionExpression",
+      "type": "object"
+    },
+    "ConditionOperator": {
+      "enum": [
+        "exists",
+        "eq",
+        "in",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "and",
+        "or",
+        "not",
+        "always"
+      ],
+      "title": "ConditionOperator",
+      "type": "string"
+    },
+    "CustomerCustomizationRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_criteria": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Acceptance Criteria",
+          "type": "array"
+        },
+        "base_revision": {
+          "minimum": 1,
+          "title": "Base Revision",
+          "type": "integer"
+        },
+        "business_terms": {
+          "additionalProperties": true,
+          "title": "Business Terms",
+          "type": "object"
+        },
+        "classifications": {
+          "additionalProperties": true,
+          "title": "Classifications",
+          "type": "object"
+        },
+        "instruction": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "scope_expansion_confirmed": {
+          "default": false,
+          "title": "Scope Expansion Confirmed",
+          "type": "boolean"
+        },
+        "selected_block_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Selected Block Ids",
+          "type": "array"
+        },
+        "selected_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Selected Node Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "base_revision",
+        "instruction"
+      ],
+      "title": "CustomerCustomizationRequest",
+      "type": "object"
+    },
+    "DataSensitivity": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ],
+      "title": "DataSensitivity",
+      "type": "string"
+    },
+    "DesignMessageContext": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "title": "DesignMessageContext",
+      "type": "object"
+    },
+    "ExternalIntegration": {
+      "additionalProperties": false,
+      "properties": {
+        "has_side_effects": {
+          "default": false,
+          "title": "Has Side Effects",
+          "type": "boolean"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Permissions",
+          "type": "array"
+        },
+        "purpose": {
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "purpose"
+      ],
+      "title": "ExternalIntegration",
+      "type": "object"
+    },
+    "ManifestEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConditionExpression"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_port": {
+          "default": "output",
+          "title": "Source Port",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "target_port": {
+          "default": "input",
+          "title": "Target Port",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "ManifestEdge",
+      "type": "object"
+    },
+    "ManifestEntrypoint": {
+      "additionalProperties": false,
+      "properties": {
+        "input_schema_ref": {
+          "title": "Input Schema Ref",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "output_schema_ref": {
+          "title": "Output Schema Ref",
+          "type": "string"
+        },
+        "start_nodes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Start Nodes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "input_schema_ref",
+        "output_schema_ref",
+        "start_nodes"
+      ],
+      "title": "ManifestEntrypoint",
+      "type": "object"
+    },
+    "ManifestNode": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_capabilities": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CapabilityRef"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowed Capabilities"
+        },
+        "approval": {
+          "$ref": "#/$defs/ApprovalPolicy"
+        },
+        "capability": {
+          "$ref": "#/$defs/CapabilityRef"
+        },
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_mapping": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Input Mapping",
+          "type": "object"
+        },
+        "output_mapping": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Output Mapping",
+          "type": "object"
+        },
+        "resource_bindings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Resource Bindings",
+          "type": "object"
+        },
+        "retry": {
+          "$ref": "#/$defs/RetryPolicy"
+        },
+        "timeout_seconds": {
+          "default": 120,
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "capability"
+      ],
+      "title": "ManifestNode",
+      "type": "object"
+    },
+    "RequirementSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_criteria": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "title": "Acceptance Criteria",
+          "type": "array"
+        },
+        "approval_requirements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Approval Requirements",
+          "type": "array"
+        },
+        "audience_roles": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Audience Roles",
+          "type": "array"
+        },
+        "blocking_questions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocking Questions",
+          "type": "array"
+        },
+        "budget": {
+          "$ref": "#/$defs/BudgetSpec"
+        },
+        "business_goal": {
+          "minLength": 1,
+          "title": "Business Goal",
+          "type": "string"
+        },
+        "business_rules": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Business Rules",
+          "type": "array"
+        },
+        "confirmed_information": {
+          "additionalProperties": true,
+          "title": "Confirmed Information",
+          "type": "object"
+        },
+        "data_sensitivity": {
+          "$ref": "#/$defs/DataSensitivity",
+          "default": "internal"
+        },
+        "external_integrations": {
+          "items": {
+            "$ref": "#/$defs/ExternalIntegration"
+          },
+          "title": "External Integrations",
+          "type": "array"
+        },
+        "inferred_information": {
+          "additionalProperties": true,
+          "title": "Inferred Information",
+          "type": "object"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "missing_integrations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Integrations",
+          "type": "array"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        },
+        "unresolved_questions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unresolved Questions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "business_goal",
+        "audience_roles",
+        "input_schema",
+        "output_schema"
+      ],
+      "title": "RequirementSpec",
+      "type": "object"
+    },
+    "RetryPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "initial_backoff_seconds": {
+          "default": 1.0,
+          "maximum": 300,
+          "minimum": 0,
+          "title": "Initial Backoff Seconds",
+          "type": "number"
+        },
+        "max_attempts": {
+          "default": 1,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_backoff_seconds": {
+          "default": 30.0,
+          "maximum": 600,
+          "minimum": 0,
+          "title": "Max Backoff Seconds",
+          "type": "number"
+        },
+        "strategy": {
+          "default": "exponential",
+          "enum": [
+            "fixed",
+            "exponential"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "title": "RetryPolicy",
+      "type": "object"
+    },
+    "SolutionManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "business_blocks": {
+          "items": {
+            "$ref": "#/$defs/BusinessBlockSpec"
+          },
+          "title": "Business Blocks",
+          "type": "array"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/ManifestEdge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "entrypoints": {
+          "items": {
+            "$ref": "#/$defs/ManifestEntrypoint"
+          },
+          "minItems": 1,
+          "title": "Entrypoints",
+          "type": "array"
+        },
+        "evaluation_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Evaluation Refs",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "knowledge_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Knowledge Refs",
+          "type": "array"
+        },
+        "model_profile_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Model Profile Refs",
+          "type": "array"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/ManifestNode"
+          },
+          "minItems": 1,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "policy_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Policy Refs",
+          "type": "array"
+        },
+        "prompt_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Prompt Refs",
+          "type": "array"
+        },
+        "runtime_compatibility": {
+          "default": ">=1.0.0,<2.0.0",
+          "title": "Runtime Compatibility",
+          "type": "string"
+        },
+        "schema_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionedResourceRef"
+          },
+          "title": "Schema Refs",
+          "type": "array"
+        },
+        "schema_version": {
+          "default": "solution.manifest.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "entrypoints",
+        "nodes"
+      ],
+      "title": "SolutionManifest",
+      "type": "object"
+    },
+    "VersionedResourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "VersionedResourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "customization_request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CustomerCustomizationRequest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "customization_request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Customization Request Id"
+    },
+    "kind": {
+      "const": "DESIGN_SOLUTION",
+      "default": "DESIGN_SOLUTION",
+      "title": "Kind",
+      "type": "string"
+    },
+    "manifest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SolutionManifest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "manifest_revision": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Manifest Revision",
+      "type": "integer"
+    },
+    "recent_messages": {
+      "items": {
+        "$ref": "#/$defs/DesignMessageContext"
+      },
+      "maxItems": 20,
+      "title": "Recent Messages",
+      "type": "array"
+    },
+    "requirement": {
+      "$ref": "#/$defs/RequirementSpec"
+    },
+    "requirement_version": {
+      "minimum": 1,
+      "title": "Requirement Version",
+      "type": "integer"
+    },
+    "selected_node_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Selected Node Ids",
+      "type": "array"
+    },
+    "solution_version": {
+      "default": "1.0.0",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Solution Version",
+      "type": "string"
+    },
+    "user_message": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "User Message",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement",
+    "requirement_version",
+    "user_message"
+  ],
+  "title": "DesignSolutionPayload",
+  "type": "object"
+}

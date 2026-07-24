@@ -120,9 +120,7 @@ async def seed_workspace(
                     LockedCapability(
                         node_id=node.id,
                         capability=node.capability,
-                        executor_ref=executor_ref_for(
-                            node.capability.id, node.capability.version
-                        ),
+                        executor_ref=executor_ref_for(node.capability.id, node.capability.version),
                     )
                     for node in manifest.nodes
                 ],
@@ -560,6 +558,7 @@ async def test_runtime_pauses_for_independent_approval_and_resumes() -> None:
             workspace_id=workspace_id,
             roles=frozenset({Role.REVIEWER}),
         )
+
         async def approve() -> tuple[bool, list[str]]:
             async with runtime_database.session(workspace_id=workspace_id) as session:
                 approval, resumed, events, changed = await RuntimeRepository(
@@ -576,11 +575,14 @@ async def test_runtime_pauses_for_independent_approval_and_resumes() -> None:
 
         resolutions = await asyncio.gather(approve(), approve())
         assert sorted(changed for changed, _ in resolutions) == [False, True]
-        assert sum(
-            event_type == "approval.approved"
-            for _, event_types in resolutions
-            for event_type in event_types
-        ) == 1
+        assert (
+            sum(
+                event_type == "approval.approved"
+                for _, event_types in resolutions
+                for event_type in event_types
+            )
+            == 1
+        )
 
         await runner.execute(workspace_id=workspace_id, run_id=run_id)
 

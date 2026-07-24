@@ -1,0 +1,78 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "affected_nodes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Affected Nodes",
+      "type": "array"
+    },
+    "base_revision": {
+      "minimum": 0,
+      "title": "Base Revision",
+      "type": "integer"
+    },
+    "build_id": {
+      "title": "Build Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "impact_summary": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Impact Summary",
+      "type": "array"
+    },
+    "invalidated_evidence": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Invalidated Evidence",
+      "type": "array"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "patch": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Patch",
+      "type": "array"
+    },
+    "valid": {
+      "title": "Valid",
+      "type": "boolean"
+    },
+    "validation_errors": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Validation Errors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "build_id",
+    "kind",
+    "base_revision",
+    "patch",
+    "valid",
+    "created_at"
+  ],
+  "title": "EditProposalView",
+  "type": "object"
+}

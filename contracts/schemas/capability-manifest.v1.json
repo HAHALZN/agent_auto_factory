@@ -1,5 +1,65 @@
 {
   "$defs": {
+    "CapabilityExecutionProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_fan_out": {
+          "default": 1,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Expected Fan Out",
+          "type": "integer"
+        },
+        "hard_timeout_seconds": {
+          "default": 120,
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "Hard Timeout Seconds",
+          "type": "integer"
+        },
+        "p50_seconds": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "P50 Seconds",
+          "type": "number"
+        },
+        "p95_seconds": {
+          "default": 5.0,
+          "minimum": 0,
+          "title": "P95 Seconds",
+          "type": "number"
+        },
+        "requires_interaction": {
+          "default": false,
+          "title": "Requires Interaction",
+          "type": "boolean"
+        },
+        "resource_type": {
+          "default": "cpu",
+          "enum": [
+            "cpu",
+            "gpu",
+            "io",
+            "model",
+            "mixed"
+          ],
+          "title": "Resource Type",
+          "type": "string"
+        },
+        "scheduling": {
+          "default": "either",
+          "enum": [
+            "interactive",
+            "background",
+            "either"
+          ],
+          "title": "Scheduling",
+          "type": "string"
+        }
+      },
+      "title": "CapabilityExecutionProfile",
+      "type": "object"
+    },
     "CapabilityKind": {
       "enum": [
         "task",
@@ -53,6 +113,48 @@
         "threshold"
       ],
       "title": "QualityGate",
+      "type": "object"
+    },
+    "ResourceSlotSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_versionable": {
+          "default": false,
+          "title": "Customer Versionable",
+          "type": "boolean"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "resource_type": {
+          "enum": [
+            "prompt",
+            "schema",
+            "policy",
+            "knowledge",
+            "model"
+          ],
+          "title": "Resource Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "resource_type"
+      ],
+      "title": "ResourceSlotSpec",
       "type": "object"
     },
     "RetryPolicy": {
@@ -145,6 +247,18 @@
   },
   "additionalProperties": false,
   "properties": {
+    "business_examples": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Business Examples",
+      "type": "array"
+    },
+    "config_schema": {
+      "additionalProperties": true,
+      "title": "Config Schema",
+      "type": "object"
+    },
     "content_sha256": {
       "anyOf": [
         {
@@ -158,6 +272,13 @@
       "default": null,
       "title": "Content Sha256"
     },
+    "customer_overridable_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Customer Overridable Fields",
+      "type": "array"
+    },
     "dependencies": {
       "items": {
         "type": "string"
@@ -169,6 +290,14 @@
       "default": "",
       "title": "Description",
       "type": "string"
+    },
+    "display_name": {
+      "default": "",
+      "title": "Display Name",
+      "type": "string"
+    },
+    "execution_profile": {
+      "$ref": "#/$defs/CapabilityExecutionProfile"
     },
     "executor_ref": {
       "minLength": 1,
@@ -261,6 +390,13 @@
       "title": "Requires",
       "type": "array"
     },
+    "resource_slots": {
+      "items": {
+        "$ref": "#/$defs/ResourceSlotSpec"
+      },
+      "title": "Resource Slots",
+      "type": "array"
+    },
     "retry": {
       "$ref": "#/$defs/RetryPolicy"
     },
@@ -282,6 +418,13 @@
     "status": {
       "$ref": "#/$defs/CapabilityStatus",
       "default": "DRAFT"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
     },
     "timeout_seconds": {
       "default": 120,

@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+from itertools import pairwise
+
+from agent_contracts import (
+    BusinessBlockSpec,
+    CapabilityKind,
+    PaperAnalysisConfig,
+    SolutionManifest,
+    content_sha256,
+)
+from agent_contracts.common import ApprovalPolicy
+from agent_contracts.solutions import (
+    ManifestEdge,
+    ManifestEntrypoint,
+    ManifestNode,
+    VersionedResourceRef,
+)
+from builtin_capabilities.paper_resources import (
+    PAPER_BLOCK_CLASSIFIER,
+    PAPER_RELATION_CLASSIFIER,
+    PAPER_SECTION_ANALYSIS,
+    PAPER_SYNTHESIS,
+    paper_model_resource_refs,
+)
+
+from algorithm_core.catalog import CapabilityCatalog
+
+PAPER_CAPABILITY_CHAIN = (
+    "paper.ingest",
+    "paper.structure-parse",
+    "paper.chunk-understand",
+    "paper.section-analyze",
+    "paper.relation-analyze",
+    "paper.extraction-build",
+    "paper.knowledge-build",
+    "paper.graph-build",
+    "paper.synthesize",
+    "paper.export",
+)
+
+
+def build_standard_paper_manifest(
+    catalog: CapabilityCatalog,
+    *,
+    solution_version: str = "1.0.0",
+    config: PaperAnalysisConfig | None = None,
+) -> SolutionManifest:
+    analysis_config = config or PaperAnalysisConfig()
+    nodes: list[ManifestNode] = []
+    resource_by_capability = {
+        "paper.chunk-understand": ("block_classifier", PAPER_BLOCK_CLASSIFIER.ref),
+        "paper.section-analyze": ("section_analysis", PAPER_SECTION_ANALYSIS.ref),
+        "paper.relation-analyze": ("relation_classifier", PAPER_RELATION_CLASSIFIER.ref),
+        "paper.synthesize": ("synthesis", PAPER_SYNTHESIS.ref),
+    }
+    for index, capability_id in enumerate(PAPER_CAPABILITY_CHAIN, start=1):
+        capability = catalog.require(capability_id, "1.0.0")
+        binding = resource_by_capability.get(capability_id)
+        resource_bindings = {binding[0]: binding[1]} if binding else {}
+        nodes.append(
+            ManifestNode(
+                id=f"paper_{index:02d}_{capability_id.rsplit('.', 1)[-1].replace('-', '_')}",
+                capability={
+                    "id": capability.id,
+                    "version": capability.version,
+                    "content_sha256": capability.content_sha256,
+                },
+                config=analysis_config.model_dump(mode="json"),
+                timeout_seconds=capability.execution_profile.hard_timeout_seconds,
+                retry=capability.retry,
+                approval=ApprovalPolicy(required=False),
+                allowed_capabilities=[] if capability.kind is CapabilityKind.AGENT else None,
+                resource_bindings=resource_bindings,
+            )
+        )
+    policy_ref = VersionedResourceRef(
+        id="paper.knowledge-policy",
+        version="1.0.0",
+        content_sha256=content_sha256(
+            {
+                "max_evidence_links": 3,
+                "require_source_reference": True,
+                "low_confidence_requires_review": True,
+            }
+        ),
+    )
+    knowledge_node = next(node for node in nodes if node.capability.id == "paper.knowledge-build")
+    knowledge_node.resource_bindings["knowledge_rules"] = policy_ref
+    return SolutionManifest(
+        id="paper-analysis-standard",
+        version=solution_version,
+        name="Traceable Paper Analysis",
+        description=(
+            "Fixed ten-stage paper analysis chain with versioned model resources, evidence links, "
+            "lineage, deterministic fallback, and workspace-scoped exports."
+        ),
+        entrypoints=[
+            ManifestEntrypoint(
+                name="main",
+                input_schema_ref="inline://paper-analysis/input",
+                output_schema_ref="inline://paper-analysis/output",
+                start_nodes=[nodes[0].id],
+            )
+        ],
+        nodes=nodes,
+        edges=[
+            ManifestEdge(source=source.id, target=target.id) for source, target in pairwise(nodes)
+        ],
+        model_profile_refs=paper_model_resource_refs(),
+        policy_refs=[policy_ref],
+        business_blocks=[
+            BusinessBlockSpec(
+                id="paper_ingestion",
+                display_name="Paper ingestion",
+                goal="Validate and ingest a customer paper while preserving source identity.",
+                description="Secure source ingest and deterministic structure parsing.",
+                node_ids=[node.id for node in nodes[:2]],
+                input_schema_ref="inline://paper-analysis/input",
+                output_schema_ref="inline://paper-analysis/structured-source",
+                configurable_fields=[
+                    "/analysis_goal",
+                    "/output_language",
+                    "/analysis_depth",
+                ],
+                execution_mode="static",
+            ),
+            BusinessBlockSpec(
+                id="semantic_analysis",
+                display_name="Semantic analysis",
+                goal="Understand chunks, sections, and grounded relations.",
+                description="Chunk, section, and relation understanding.",
+                node_ids=[node.id for node in nodes[2:5]],
+                input_schema_ref="inline://paper-analysis/structured-source",
+                output_schema_ref="inline://paper-analysis/semantic-understanding",
+                configurable_fields=[
+                    "/output_language",
+                    "/analysis_depth",
+                    "/enable_block_llm",
+                    "/enable_section_llm",
+                    "/enable_relation_llm",
+                    "/confidence_threshold",
+                ],
+                execution_mode="dynamic",
+            ),
+            BusinessBlockSpec(
+                id="knowledge_evidence",
+                display_name="Knowledge and evidence",
+                goal="Build evidence-bounded knowledge and a complete lineage graph.",
+                description="Extraction, evidence-bounded knowledge, and lineage graph.",
+                node_ids=[node.id for node in nodes[5:8]],
+                input_schema_ref="inline://paper-analysis/semantic-understanding",
+                output_schema_ref="inline://paper-analysis/knowledge-evidence",
+                configurable_fields=[
+                    "/output_language",
+                    "/analysis_depth",
+                    "/enable_knowledge_llm",
+                    "/confidence_threshold",
+                    "/max_evidence_links",
+                ],
+                execution_mode="dynamic",
+            ),
+            BusinessBlockSpec(
+                id="result_delivery",
+                display_name="Result delivery",
+                goal="Synthesize grounded findings and export immutable artifacts.",
+                description="Grounded synthesis and artifact export.",
+                node_ids=[node.id for node in nodes[8:]],
+                input_schema_ref="inline://paper-analysis/knowledge-evidence",
+                output_schema_ref="inline://paper-analysis/output",
+                configurable_fields=[
+                    "/output_language",
+                    "/analysis_depth",
+                    "/enable_knowledge_llm",
+                ],
+                execution_mode="static",
+            ),
+        ],
+    )

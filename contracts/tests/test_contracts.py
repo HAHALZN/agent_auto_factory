@@ -7,6 +7,10 @@ from agent_contracts import (
     CapabilityManifest,
     CapabilityRef,
     CapabilityStatus,
+    CreateBusinessTaskRequest,
+    DesignSolutionPayload,
+    GraphEditProposal,
+    GraphValidationReport,
     RequirementSpec,
     SolutionManifest,
     content_sha256,
@@ -122,3 +126,32 @@ def test_build_state_machine_rejects_publish_before_approval() -> None:
     with pytest.raises(InvalidTransition):
         BUILD_STATE_MACHINE.require_transition(BuildStatus.GENERATED, BuildStatus.PUBLISHED)
     BUILD_STATE_MACHINE.require_transition(BuildStatus.APPROVED, BuildStatus.PUBLISHED)
+
+
+def test_design_payload_is_discriminated_and_bootstrap_revision_is_zero() -> None:
+    spec = RequirementSpec(
+        business_goal="Classify customer complaints",
+        audience_roles=["designer"],
+        input_schema={"type": "object", "properties": {"message": {}}},
+        output_schema={"type": "object", "properties": {"result": {}}},
+    )
+    payload = DesignSolutionPayload(
+        requirement=spec,
+        requirement_version=1,
+        manifest_revision=0,
+        user_message=spec.business_goal,
+    )
+    request = CreateBusinessTaskRequest(
+        task_type="DESIGN_SOLUTION",
+        domain_type="build",
+        domain_id="build-id",
+        payload=payload,
+    )
+    assert request.payload.kind == "DESIGN_SOLUTION"
+    proposal = GraphEditProposal(
+        base_revision=0,
+        commands=[],
+        manifest=manifest(),
+        validation=GraphValidationReport(valid=True),
+    )
+    assert proposal.base_revision == 0

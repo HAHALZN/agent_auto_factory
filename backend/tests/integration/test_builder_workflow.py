@@ -127,9 +127,10 @@ async def test_versioned_builder_review_and_publish_workflow() -> None:
             }.issubset(archive.namelist())
             locked = json.loads(archive.read("solution.lock.json"))
             for resource in locked["resources"]:
-                assert hashlib.sha256(archive.read(resource["id"])).hexdigest() == resource[
-                    "content_sha256"
-                ]
+                assert (
+                    hashlib.sha256(archive.read(resource["id"])).hexdigest()
+                    == resource["content_sha256"]
+                )
         artifact_id = uuid4()
         digest = hashlib.sha256(package.content).hexdigest()
         artifact = await repository.create_release_artifact(

@@ -59,16 +59,8 @@ class BusinessTaskRepository:
         input_payload = request.payload.model_dump(mode="json")
         input_sha256 = content_sha256(input_payload)
         await self.session.execute(
-            text(
-                "SELECT pg_advisory_xact_lock("
-                "hashtextextended(:idempotency_scope, 0)"
-                ")"
-            ),
-            {
-                "idempotency_scope": (
-                    f"business-task:{self.workspace_id}:{client_idempotency_key}"
-                )
-            },
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:idempotency_scope, 0))"),
+            {"idempotency_scope": (f"business-task:{self.workspace_id}:{client_idempotency_key}")},
         )
         existing = await self.session.scalar(
             select(BusinessTask).where(
@@ -357,9 +349,7 @@ class BusinessTaskRepository:
         payload_sha256 = content_sha256(payload)
         event_id = UUID(callback.event_id)
         existing = await self.session.scalar(
-            select(AlgorithmCallbackInbox).where(
-                AlgorithmCallbackInbox.event_id == event_id
-            )
+            select(AlgorithmCallbackInbox).where(AlgorithmCallbackInbox.event_id == event_id)
         )
         if existing is not None:
             if existing.payload_sha256 != payload_sha256:
@@ -386,11 +376,17 @@ class BusinessTaskRepository:
             inbox.processed_at = datetime.now(UTC)
             return task
         attempt.last_event_seq = callback.event_seq
+        result = callback.result
+        if task.domain_type == "build_sandbox" and callback.steps:
+            result = {
+                "output": callback.result or {},
+                "steps": [item.model_dump(mode="json") for item in callback.steps],
+            }
         changed = await self._apply_algorithm_result(
             task=task,
             attempt=attempt,
             status=callback.status,
-            result=callback.result,
+            result=result,
             artifacts=[item.model_dump(mode="json") for item in callback.artifacts],
             error=callback.error,
         )

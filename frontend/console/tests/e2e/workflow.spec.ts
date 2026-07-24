@@ -1,56 +1,46 @@
 import { expect, test } from '@playwright/test'
 
-test('designer can build, revise, review, publish, and run a solution', async ({ page }) => {
+test('designer can clarify, confirm, and sandbox a conversational design', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Agent Auto Factory' })).toBeVisible()
-  await page.getByRole('button', { name: '设计师登录' }).click()
-  await expect(page.getByText(/已使用 designer@example.test/)).toBeVisible()
-  await page.getByRole('button', { name: '创建需求' }).click()
-  await expect(page.getByText('DRAFT', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '分析' }).click()
-  await expect(page.getByText('ANALYZED', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '确认' }).click()
-  await expect(page.getByText('CONFIRMED', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '对话式 Agent 自动工厂' })).toBeVisible()
 
-  const version = `1.2.${Math.floor(Date.now() / 1000) % 1_000_000}`
-  await page.getByLabel('Solution 版本').fill(version)
-  await page.getByRole('button', { name: '生成 Manifest' }).click()
+  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
+  await goal.fill('构建 MRONJ 风险评估 Agent，根据患者描述生成结构化评估结果')
+  await page.getByRole('button', { name: '开始设计' }).click()
+
   await expect(
-    page.getByRole('heading', { name: `mronj.consultation @ ${version}` }),
-  ).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByText('Revision 1')).toBeVisible()
-
-  await page.getByLabel('自然语言修改').fill('profile_extract timeout 30 seconds')
-  await page.getByRole('button', { name: '生成差异' }).click()
-  await expect(page.getByTestId('manifest-diff')).toBeVisible()
-  await expect(page.getByTestId('manifest-diff')).toContainText('/nodes/2/timeout_seconds')
-  await page.getByRole('button', { name: '确认并创建新 Revision' }).click()
-  await expect(page.getByText('Revision 2')).toBeVisible()
-
-  const profileTimeout = page
-    .locator('.node-controls label')
-    .filter({ hasText: 'profile_extract' })
-    .getByRole('spinbutton')
-  await profileTimeout.fill('45')
-  await profileTimeout.blur()
-  await expect(page.getByTestId('manifest-diff')).toContainText('/nodes/2/timeout_seconds')
-  await page.getByRole('button', { name: '确认并创建新 Revision' }).click()
-  await expect(page.getByText('Revision 3')).toBeVisible()
-
-  await page.getByRole('button', { name: '执行确定性评测' }).click()
-  await expect(page.getByText('READY_FOR_REVIEW', { exact: true })).toBeVisible({
+    page.locator('.question-card').getByText('高风险的判断阈值是多少？'),
+  ).toBeVisible({
     timeout: 30_000,
   })
-  await page.getByRole('button', { name: '提交审批' }).click()
-  await expect(page.getByText('IN_REVIEW', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '切换独立 Reviewer、批准并发布' }).click()
-  await expect(page.getByText('PUBLISHED', { exact: true })).toBeVisible()
+  await expect(page.getByText('正在预览候选修改')).toBeVisible()
+  await page.getByRole('button', { name: '确认应用' }).click()
+  await expect(page.getByText(/Manifest Revision 1/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Runtime Lab' }).click()
-  await expect(page.getByRole('heading', { name: '执行已发布的锁定版本' })).toBeVisible()
-  await page.getByLabel('版本').fill(version)
-  await page.getByRole('button', { name: '创建 Run 并订阅 SSE' }).click()
-  await expect(page.getByRole('heading', { name: 'SUCCEEDED' })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText(/mronj\.result\.v1/)).toBeVisible()
-  await expect(page.getByText(/rules_fallback/)).toBeVisible()
+  const composer = page.getByPlaceholder('回答问题，或用自然语言继续调整流程')
+  await composer.fill('风险分数达到 80')
+  await page.getByRole('button', { name: '发送（Ctrl + Enter）' }).click()
+  await expect(
+    page
+      .locator('.question-card')
+      .getByText('原子能力调用失败或超时时，应该重试、降级还是转人工？'),
+  ).toBeVisible({ timeout: 30_000 })
+
+  await composer.fill('能力失败时重试两次，仍失败则转人工')
+  await page.getByRole('button', { name: '发送（Ctrl + Enter）' }).click()
+  await expect(page.getByText('可确认发布')).toHaveClass(/ready/, {
+    timeout: 30_000,
+  })
+
+  const sandbox = page.locator('.readiness-panel .code-input')
+  await sandbox.fill(
+    JSON.stringify({
+      message: '肺癌患者使用贝伐珠单抗，拔牙后创口不愈并有骨暴露。',
+    }),
+  )
+  await page.getByRole('button', { name: '运行当前 Revision' }).click()
+  await expect(page.locator('.readiness-panel pre')).toContainText('risk_assessment', {
+    timeout: 30_000,
+  })
+  await expect(page.locator('.readiness-panel pre')).toContainText('rules_fallback')
 })

@@ -14,6 +14,10 @@ The baseline sources are limited to:
 - Degraded behavior when an LLM is unavailable.
 - Capability planning based on `requires`, `provides`, and worker allowlists.
 - De-identified examples asserted by the reference MRONJ tests.
+- Paper-analysis contracts, parser fallbacks, chunk/section/relation analysis,
+  extraction, evidence-bounded knowledge, lineage DAG, synthesis, and export behavior.
+- The reference planner's allowlist, forbidden-capability, missing-information,
+  and bounded-preview validation semantics.
 
 The pinned Git object was verified directly with:
 
@@ -28,6 +32,17 @@ The reference files used for behavior extraction are `contracts.py`,
 `tests/test_mronj_domain.py` below `PamiAgent/app/domains/mronj`. The current
 working tree of the reference repository is not trusted as evidence; only Git
 objects at the pinned commit are read.
+
+For paper analysis, the reviewed baseline files are
+`PamiAgent/app/domains/paper_analysis/contracts.py`,
+`PamiAgent/app/domains/paper_analysis/tasks.py`,
+`PamiAgent/app/domains/paper_analysis/flow.py`,
+`PamiAgent/app/domains/paper_analysis/planner.py`,
+`PamiAgent/app/domains/paper_analysis/plan_validator.py`,
+`PamiAgent/app/domains/paper_analysis/skill.yaml`, and the corresponding
+`PamiAgent/tests/test_paper_analysis*.py` files. Their behavior was rebuilt
+against the current contracts and execution context; no baseline module,
+Prefect flow, local directory, SQLite database, Redis key, API, or UI is imported.
 
 The independent fixtures and reviewed resources currently have these hashes:
 

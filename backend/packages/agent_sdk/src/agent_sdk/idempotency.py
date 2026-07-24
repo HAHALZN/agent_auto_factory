@@ -63,9 +63,12 @@ class RedisIdempotencyMiddleware:
             )
         ).hexdigest()
         actor = _actor_identity(headers)
-        cache_key = "agent-factory:idempotency:" + hashlib.sha256(
-            f"{self.service}\0{actor}\0{scope['method']}\0{scope['path']}\0{idempotency_key}".encode()
-        ).hexdigest()
+        cache_key = (
+            "agent-factory:idempotency:"
+            + hashlib.sha256(
+                f"{self.service}\0{actor}\0{scope['method']}\0{scope['path']}\0{idempotency_key}".encode()
+            ).hexdigest()
+        )
         processing = json.dumps(
             {"state": "processing", "request_hash": request_hash},
             separators=(",", ":"),
@@ -191,17 +194,14 @@ async def _buffer_body(receive: Receive) -> tuple[bytes, Receive]:
 def _captured_response(messages: list[Message]) -> tuple[int, list[tuple[bytes, bytes]], bytes]:
     start = next(message for message in messages if message["type"] == "http.response.start")
     body = b"".join(
-        message.get("body", b"")
-        for message in messages
-        if message["type"] == "http.response.body"
+        message.get("body", b"") for message in messages if message["type"] == "http.response.body"
     )
     return int(start["status"]), list(start.get("headers", [])), body
 
 
 async def _send_cached(cached: dict[str, Any], send: Send) -> None:
     headers = [
-        (base64.b64decode(name), base64.b64decode(value))
-        for name, value in cached["headers"]
+        (base64.b64decode(name), base64.b64decode(value)) for name, value in cached["headers"]
     ]
     headers.append((b"idempotency-replayed", b"true"))
     await send(
@@ -233,8 +233,7 @@ async def _json_error(
         {"detail": detail},
         status_code=status_code,
         headers={
-            name.decode("latin-1"): value.decode("latin-1")
-            for name, value in (extra_headers or [])
+            name.decode("latin-1"): value.decode("latin-1") for name, value in (extra_headers or [])
         },
     )
     await response(scope, receive, send)

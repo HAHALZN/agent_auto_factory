@@ -158,6 +158,52 @@ export interface components {
              */
             required: boolean;
         };
+        /** AdaptivePlanningPolicy */
+        AdaptivePlanningPolicy: {
+            /** Forbidden Capability Ids */
+            forbidden_capability_ids?: string[];
+            /** Locked Capabilities */
+            locked_capabilities: components["schemas"]["CapabilityRef"][];
+            /**
+             * Max No Progress Steps
+             * @default 2
+             */
+            max_no_progress_steps: number;
+            /**
+             * Max Preview Steps
+             * @default 3
+             */
+            max_preview_steps: number;
+            /**
+             * Max Total Steps
+             * @default 12
+             */
+            max_total_steps: number;
+            /** Preferred Capabilities */
+            preferred_capabilities?: components["schemas"]["CapabilityRef"][];
+            /** Stop Conditions */
+            stop_conditions?: string[];
+        };
+        /** AddDynamicAgentNodeCommand */
+        AddDynamicAgentNodeCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "add_dynamic_agent_node";
+            config: components["schemas"]["DynamicAgentConfig"];
+            /** Node Id */
+            node_id: string;
+        };
+        /** AddNodeCommand */
+        AddNodeCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "add_node";
+            node: components["schemas"]["ManifestNode"];
+        };
         /** AlgorithmArtifactRef */
         AlgorithmArtifactRef: {
             /** Artifact Id */
@@ -213,6 +259,8 @@ export interface components {
              */
             schema_version: "algorithm-task.callback.v1";
             status: components["schemas"]["AlgorithmTaskStatus"];
+            /** Steps */
+            steps?: components["schemas"]["AlgorithmTaskStepView"][];
             /** Trace Id */
             trace_id: string;
             /** Workspace Id */
@@ -239,6 +287,41 @@ export interface components {
          * @enum {string}
          */
         AlgorithmTaskStatus: "QUEUED" | "RUNNING" | "RETRYING" | "SUCCEEDED" | "FAILED" | "TIMEOUT" | "CANCELLED";
+        /** AlgorithmTaskStepView */
+        AlgorithmTaskStepView: {
+            /** Capability Id */
+            capability_id: string;
+            /** Capability Version */
+            capability_version: string;
+            /** Error */
+            error?: {
+                [key: string]: unknown;
+            } | null;
+            /** Input */
+            input?: {
+                [key: string]: unknown;
+            };
+            /** Node Id */
+            node_id: string;
+            /** Output */
+            output?: {
+                [key: string]: unknown;
+            } | null;
+            /** Sequence */
+            sequence: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** ApprovalPolicy */
         ApprovalPolicy: {
             /** Expires After Seconds */
@@ -254,12 +337,61 @@ export interface components {
              */
             role: string;
         };
+        /** BindNodeResourceCommand */
+        BindNodeResourceCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "bind_node_resource";
+            /** Node Id */
+            node_id: string;
+            resource: components["schemas"]["VersionedResourceRef"];
+            /** Slot */
+            slot: string;
+        };
         /** BudgetSpec */
         BudgetSpec: {
             /** Max Cost Usd Per Run */
             max_cost_usd_per_run?: number | null;
             /** Max Latency Seconds */
             max_latency_seconds?: number | null;
+        };
+        /** BusinessBlockSpec */
+        BusinessBlockSpec: {
+            /** Configurable Fields */
+            configurable_fields?: string[];
+            /**
+             * Customer Configurable
+             * @default true
+             */
+            customer_configurable: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Execution Mode
+             * @default static
+             * @enum {string}
+             */
+            execution_mode: "static" | "dynamic";
+            /**
+             * Goal
+             * @default
+             */
+            goal: string;
+            /** Id */
+            id: string;
+            /** Input Schema Ref */
+            input_schema_ref?: string | null;
+            /** Node Ids */
+            node_ids: string[];
+            /** Output Schema Ref */
+            output_schema_ref?: string | null;
         };
         /** BusinessTaskEventView */
         BusinessTaskEventView: {
@@ -300,7 +432,7 @@ export interface components {
          * BusinessTaskType
          * @enum {string}
          */
-        BusinessTaskType: "PLAN_SOLUTION" | "REVISE_SOLUTION" | "EVALUATE_SOLUTION" | "RUN_SOLUTION";
+        BusinessTaskType: "DESIGN_SOLUTION" | "PLAN_SOLUTION" | "REVISE_SOLUTION" | "EVALUATE_SOLUTION" | "RUN_SOLUTION";
         /** BusinessTaskView */
         BusinessTaskView: {
             /** Business Task Id */
@@ -376,7 +508,16 @@ export interface components {
          * ConditionOperator
          * @enum {string}
          */
-        ConditionOperator: "exists" | "eq" | "in" | "and" | "or" | "not";
+        ConditionOperator: "exists" | "eq" | "in" | "gt" | "gte" | "lt" | "lte" | "and" | "or" | "not" | "always";
+        /** ConnectNodesCommand */
+        ConnectNodesCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "connect_nodes";
+            edge: components["schemas"]["ManifestEdge"];
+        };
         /** CreateBusinessTaskRequest */
         CreateBusinessTaskRequest: {
             /** Deadline At */
@@ -386,14 +527,130 @@ export interface components {
             /** Domain Type */
             domain_type: string;
             /** Payload */
-            payload: components["schemas"]["PlanSolutionPayload"] | components["schemas"]["ReviseSolutionPayload"] | components["schemas"]["EvaluateSolutionPayload"] | components["schemas"]["RunSolutionPayload"];
+            payload: components["schemas"]["DesignSolutionPayload"] | components["schemas"]["PlanSolutionPayload"] | components["schemas"]["ReviseSolutionPayload"] | components["schemas"]["EvaluateSolutionPayload"] | components["schemas"]["RunSolutionPayload"];
             task_type: components["schemas"]["BusinessTaskType"];
+        };
+        /** CustomerCustomizationRequest */
+        CustomerCustomizationRequest: {
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[];
+            /** Base Revision */
+            base_revision: number;
+            /** Business Terms */
+            business_terms?: {
+                [key: string]: unknown;
+            };
+            /** Classifications */
+            classifications?: {
+                [key: string]: unknown;
+            };
+            /** Instruction */
+            instruction: string;
+            /**
+             * Scope Expansion Confirmed
+             * @default false
+             */
+            scope_expansion_confirmed: boolean;
+            /** Selected Block Ids */
+            selected_block_ids?: string[];
+            /** Selected Node Ids */
+            selected_node_ids?: string[];
         };
         /**
          * DataSensitivity
          * @enum {string}
          */
         DataSensitivity: "public" | "internal" | "confidential" | "restricted";
+        /** DesignMessageContext */
+        DesignMessageContext: {
+            /** Content */
+            content: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+        };
+        /** DesignSolutionPayload */
+        DesignSolutionPayload: {
+            customization_request?: components["schemas"]["CustomerCustomizationRequest"] | null;
+            /** Customization Request Id */
+            customization_request_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "DESIGN_SOLUTION";
+            manifest?: components["schemas"]["SolutionManifest"] | null;
+            /**
+             * Manifest Revision
+             * @default 0
+             */
+            manifest_revision: number;
+            /** Recent Messages */
+            recent_messages?: components["schemas"]["DesignMessageContext"][];
+            requirement: components["schemas"]["RequirementSpec"];
+            /** Requirement Version */
+            requirement_version: number;
+            /** Selected Node Ids */
+            selected_node_ids?: string[];
+            /**
+             * Solution Version
+             * @default 1.0.0
+             */
+            solution_version: string;
+            /** User Message */
+            user_message: string;
+        };
+        /** DisconnectNodesCommand */
+        DisconnectNodesCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "disconnect_nodes";
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** DynamicAgentConfig */
+        DynamicAgentConfig: {
+            /** Allowed Capabilities */
+            allowed_capabilities: components["schemas"]["CapabilityRef"][];
+            /** Completion Schema */
+            completion_schema: {
+                [key: string]: unknown;
+            };
+            /** Goal */
+            goal: string;
+            /**
+             * Max Calls Per Capability
+             * @default 2
+             */
+            max_calls_per_capability: number;
+            /**
+             * Max Consecutive Failures
+             * @default 3
+             */
+            max_consecutive_failures: number;
+            /**
+             * Max Model Tokens
+             * @default 30000
+             */
+            max_model_tokens: number;
+            /**
+             * Max Steps
+             * @default 12
+             */
+            max_steps: number;
+            /**
+             * Max Total Seconds
+             * @default 300
+             */
+            max_total_seconds: number;
+            planning_policy?: components["schemas"]["AdaptivePlanningPolicy"] | null;
+        };
         /** EvaluateSolutionPayload */
         EvaluateSolutionPayload: {
             /**
@@ -471,6 +728,10 @@ export interface components {
             output_mapping?: {
                 [key: string]: string;
             };
+            /** Resource Bindings */
+            resource_bindings?: {
+                [key: string]: components["schemas"]["VersionedResourceRef"];
+            };
             retry?: components["schemas"]["RetryPolicy"];
             /**
              * Timeout Seconds
@@ -488,6 +749,37 @@ export interface components {
             requirement: components["schemas"]["RequirementSpec"];
             /** Solution Version */
             solution_version: string;
+        };
+        /** RemoveBusinessBlockCommand */
+        RemoveBusinessBlockCommand: {
+            /** Block Id */
+            block_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "remove_business_block";
+        };
+        /** RemoveNodeCommand */
+        RemoveNodeCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "remove_node";
+            /** Node Id */
+            node_id: string;
+        };
+        /** ReplaceCapabilityCommand */
+        ReplaceCapabilityCommand: {
+            capability: components["schemas"]["CapabilityRef"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "replace_capability";
+            /** Node Id */
+            node_id: string;
         };
         /** RequirementSpec */
         RequirementSpec: {
@@ -555,7 +847,14 @@ export interface components {
         };
         /** ReviseSolutionPayload */
         ReviseSolutionPayload: {
-            /** Instruction */
+            /** Base Revision */
+            base_revision: number;
+            /** Commands */
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            /**
+             * Instruction
+             * @default
+             */
             instruction: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -563,6 +862,8 @@ export interface components {
              */
             kind: "REVISE_SOLUTION";
             manifest: components["schemas"]["SolutionManifest"];
+            /** Selected Node Ids */
+            selected_node_ids?: string[];
         };
         /** RunSolutionPayload */
         RunSolutionPayload: {
@@ -580,9 +881,50 @@ export interface components {
              */
             kind: "RUN_SOLUTION";
             manifest: components["schemas"]["SolutionManifest"];
+            /** Resolved Resources */
+            resolved_resources?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /** SetEdgeConditionCommand */
+        SetEdgeConditionCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_edge_condition";
+            condition: components["schemas"]["ConditionExpression"];
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** SetEntrypointCommand */
+        SetEntrypointCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_entrypoint";
+            entrypoint: components["schemas"]["ManifestEntrypoint"];
+        };
+        /** SetNodeApprovalCommand */
+        SetNodeApprovalCommand: {
+            approval: components["schemas"]["ApprovalPolicy"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_node_approval";
+            /** Node Id */
+            node_id: string;
         };
         /** SolutionManifest */
         SolutionManifest: {
+            /** Business Blocks */
+            business_blocks?: components["schemas"]["BusinessBlockSpec"][];
             /**
              * Description
              * @default
@@ -622,6 +964,31 @@ export interface components {
             schema_version: string;
             /** Version */
             version: string;
+        };
+        /** UpdateNodeConfigCommand */
+        UpdateNodeConfigCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "update_node_config";
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Node Id */
+            node_id: string;
+            /** Timeout Seconds */
+            timeout_seconds?: number | null;
+        };
+        /** UpsertBusinessBlockCommand */
+        UpsertBusinessBlockCommand: {
+            block: components["schemas"]["BusinessBlockSpec"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "upsert_business_block";
         };
         /** ValidationError */
         ValidationError: {

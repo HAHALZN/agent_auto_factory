@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "GraphLayoutNode": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "node_id",
+        "x",
+        "y"
+      ],
+      "title": "GraphLayoutNode",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/GraphLayoutNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+    }
+  },
+  "title": "GraphLayout",
+  "type": "object"
+}
