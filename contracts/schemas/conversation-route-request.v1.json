@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "has_active_design": {
+      "default": false,
+      "title": "Has Active Design",
+      "type": "boolean"
+    },
+    "has_pending_proposal": {
+      "default": false,
+      "title": "Has Pending Proposal",
+      "type": "boolean"
+    },
+    "message": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "selected_node_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Selected Node Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "title": "ConversationRouteRequest",
+  "type": "object"
+}

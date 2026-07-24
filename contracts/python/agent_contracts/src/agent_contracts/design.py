@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from agent_contracts.base import StrictModel
-from agent_contracts.capabilities import CapabilityRef
+from agent_contracts.capabilities import CapabilityManifest, CapabilityRef
 from agent_contracts.customization import (
     CustomerCustomizationRequest,
     CustomizationDecision,
@@ -68,6 +68,45 @@ class DesignTurnIntent(StrEnum):
     EDIT_GRAPH = "EDIT_GRAPH"
     UPDATE_REQUIREMENT = "UPDATE_REQUIREMENT"
     GENERAL_QUESTION = "GENERAL_QUESTION"
+
+
+class ConversationIntent(StrEnum):
+    GENERAL_QA = "GENERAL_QA"
+    CAPABILITY_QA = "CAPABILITY_QA"
+    WORKFLOW_BUILD = "WORKFLOW_BUILD"
+    WORKFLOW_EDIT = "WORKFLOW_EDIT"
+
+
+class GeneralQuestionKind(StrEnum):
+    GREETING = "GREETING"
+    PLATFORM_OVERVIEW = "PLATFORM_OVERVIEW"
+    WORKFLOW_EXAMPLES = "WORKFLOW_EXAMPLES"
+    USAGE_HELP = "USAGE_HELP"
+    DOMAIN_EXPLANATION = "DOMAIN_EXPLANATION"
+    OUT_OF_SCOPE = "OUT_OF_SCOPE"
+    CLARIFY = "CLARIFY"
+
+
+class ConversationSuggestedAction(StrictModel):
+    action: Literal["inspect_capability", "start_workflow_build"]
+    label: str = Field(min_length=1, max_length=200)
+    message: str = Field(min_length=1, max_length=20_000)
+
+
+class ConversationRouteRequest(StrictModel):
+    message: str = Field(min_length=1, max_length=20_000)
+    has_active_design: bool = False
+    has_pending_proposal: bool = False
+    selected_node_ids: list[str] = Field(default_factory=list, max_length=5)
+
+
+class ConversationRouteResponse(StrictModel):
+    intent: ConversationIntent
+    question_kind: GeneralQuestionKind | None = None
+    reply: str = Field(min_length=1, max_length=20_000)
+    context_hint: str | None = Field(default=None, max_length=1000)
+    suggested_actions: list[ConversationSuggestedAction] = Field(default_factory=list, max_length=5)
+    capabilities: list[CapabilityManifest] = Field(default_factory=list, max_length=5)
 
 
 class AgentAdvisorFocus(StrEnum):

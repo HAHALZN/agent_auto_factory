@@ -25,6 +25,7 @@ const props = defineProps<{
   candidate?: SolutionManifest | null
   layout?: GraphLayout
   capabilities?: CapabilityManifest[]
+  executionNodeIds?: string[]
 }>()
 const emit = defineEmits<{
   commands: [commands: GraphCommand[]]
@@ -39,6 +40,12 @@ const edges = ref<Edge[]>([])
 const commands = ref<GraphCommand[]>([])
 const selectedNodeIds = ref<string[]>([])
 let restoringSmartDeletion = false
+
+function nodeClass(nodeId: string, baseClass: string): string {
+  return `${baseClass}${selectedNodeIds.value.includes(nodeId) ? ' selected-context' : ''}${
+    props.executionNodeIds?.includes(nodeId) ? ' executed-context' : ''
+  }`
+}
 
 function rebuild(): void {
   const positions = new Map(
@@ -103,9 +110,7 @@ function rebuild(): void {
         change,
         baseClass: `diff-${change}${isAgent ? ' agent-kind' : ''}`,
       },
-      class: `diff-${change}${isAgent ? ' agent-kind' : ''}${
-        selectedNodeIds.value.includes(node.id) ? ' selected-context' : ''
-      }`,
+      class: nodeClass(node.id, `diff-${change}${isAgent ? ' agent-kind' : ''}`),
     })
   })
   nodes.value = nextNodes
@@ -144,7 +149,7 @@ function rebuild(): void {
 }
 
 watch(
-  () => [props.manifest, props.candidate, props.layout, props.capabilities],
+  () => [props.manifest, props.candidate, props.layout, props.capabilities, props.executionNodeIds],
   rebuild,
   { deep: true, immediate: true },
 )
@@ -231,9 +236,7 @@ function onNodeClick(payload: NodeMouseEvent): void {
     selectedNodeIds.value = [node.id]
   }
   for (const item of nodes.value) {
-    item.class = `${String(item.data.baseClass ?? '')}${
-      selectedNodeIds.value.includes(item.id) ? ' selected-context' : ''
-    }`
+    item.class = nodeClass(item.id, String(item.data.baseClass ?? ''))
   }
   emit('selection', [...selectedNodeIds.value])
   const capabilityId = node.data.capabilityId
@@ -246,7 +249,7 @@ function onNodeClick(payload: NodeMouseEvent): void {
 function clearSelection(): void {
   selectedNodeIds.value = []
   for (const node of nodes.value) {
-    node.class = String(node.data.baseClass ?? '')
+    node.class = nodeClass(node.id, String(node.data.baseClass ?? ''))
   }
   emit('selection', [])
 }

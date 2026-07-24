@@ -22,6 +22,7 @@ from agent_sdk.db.models import (
     Build,
     CustomizationRequestRecord,
     DesignMessage,
+    Deployment,
     EditProposalRecord,
     EvaluationRecord,
     ManifestRevisionRecord,
@@ -709,6 +710,117 @@ class BuilderRepository:
         )
         await self.session.flush()
         return release
+
+    async def published_solution_for_build(self, build: Build) -> PublishedSolution:
+        manifest = SolutionManifest.model_validate((await self.current_manifest(build)).manifest)
+        release = await self.session.scalar(
+            select(PublishedSolution).where(
+                PublishedSolution.solution_id == manifest.id,
+                PublishedSolution.version == manifest.version,
+            )
+        )
+        if release is None:
+            raise ResourceNotFound("published solution not found for build")
+        return release
+
+    async def release_artifact(self, artifact_id: UUID) -> Artifact:
+        artifact = await self.session.scalar(select(Artifact).where(Artifact.id == artifact_id))
+        if artifact is None:
+            raise ResourceNotFound("release artifact not found")
+        return artifact
+
+    async def create_deployment(
+        self,
+        *,
+        build: Build,
+        release: PublishedSolution,
+        name: str,
+        exposure: str,
+        endpoint: str,
+        replicas: int,
+        max_concurrency: int,
+        auth_policy: str,
+    ) -> Deployment:
+        deployment = Deployment(
+            workspace_id=self.principal.workspace_id,
+            build_id=build.id,
+            solution_id=release.solution_id,
+            solution_version=release.version,
+            release_artifact_id=release.artifact_id,
+            release_artifact_sha256=release.artifact_sha256,
+            name=name,
+            exposure=exposure,
+            endpoint=endpoint,
+            status="QUEUED",
+            replicas=replicas,
+            max_concurrency=max_concurrency,
+            auth_policy=auth_policy,
+            health_detail={},
+            created_by=self.principal.user_id,
+        )
+        self.session.add(deployment)
+        await self.session.flush()
+        await self.audit(
+            action="deployment.created",
+            resource_type="deployment",
+            resource_id=str(deployment.id),
+            detail={
+                "build_id": str(build.id),
+                "solution_id": release.solution_id,
+                "solution_version": release.version,
+                "release_artifact_sha256": release.artifact_sha256,
+                "endpoint": endpoint,
+            },
+        )
+        return deployment
+
+    async def require_deployment(self, deployment_id: UUID, *, for_update: bool = False) -> Deployment:
+        statement = select(Deployment).where(Deployment.id == deployment_id)
+        if for_update:
+            statement = statement.with_for_update()
+        deployment = await self.session.scalar(statement)
+        if deployment is None:
+            raise ResourceNotFound("deployment not found")
+        return deployment
+
+    async def list_deployments(self, *, build_id: UUID | None = None) -> list[Deployment]:
+        statement = select(Deployment).order_by(Deployment.created_at.desc())
+        if build_id is not None:
+            statement = statement.where(Deployment.build_id == build_id)
+        return list((await self.session.scalars(statement)).all())
+
+    async def set_deployment_state(
+        self,
+        deployment: Deployment,
+        *,
+        status: str,
+        image_ref: str | None = None,
+        image_digest: str | None = None,
+        container_name: str | None = None,
+        health_detail: JsonObject | None = None,
+        failure_detail: str | None = None,
+        endpoint: str | None = None,
+    ) -> Deployment:
+        deployment.status = status
+        if image_ref is not None:
+            deployment.image_ref = image_ref
+        if image_digest is not None:
+            deployment.image_digest = image_digest
+        if container_name is not None:
+            deployment.container_name = container_name
+        if health_detail is not None:
+            deployment.health_detail = health_detail
+        if endpoint is not None:
+            deployment.endpoint = endpoint
+        deployment.failure_detail = failure_detail
+        await self.audit(
+            action="deployment.state_changed",
+            resource_type="deployment",
+            resource_id=str(deployment.id),
+            detail={"status": status, "failure_detail": failure_detail},
+        )
+        await self.session.flush()
+        return deployment
 
     async def build_events(self, build_id: UUID) -> list[AuditLog]:
         await self.require_build(build_id)

@@ -78,6 +78,15 @@ class Settings(BaseSettings):
     allow_self_approval: bool = False
     secret_provider: Literal["disabled", "environment"] = "disabled"  # noqa: S105
     secret_environment_prefix: str = "AGENT_FACTORY_SECRET_"  # noqa: S105
+    deployment_enabled: bool = False
+    deployment_base_image: str = "agent-auto-factory-runtime:latest"
+    deployment_image_repository: str = "agent-auto-factory/agents"
+    deployment_endpoint_base_url: str = "http://127.0.0.1:18002"
+    deployment_docker_binary: str = "docker"
+    deployment_build_timeout_seconds: int = Field(default=600, gt=0, le=3600)
+    deployment_runtime_env_file: str = ""
+    deployment_docker_network: str = ""
+    deployment_publish_host: str = "127.0.0.1"
 
     @property
     def is_production(self) -> bool:

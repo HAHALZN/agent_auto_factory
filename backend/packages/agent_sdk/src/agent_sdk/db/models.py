@@ -290,6 +290,33 @@ class PublishedSolution(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     published_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
 
+class Deployment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "deployments"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name", name="uq_builder_deployments_workspace_name"),
+        {"schema": "builder"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    build_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    solution_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    solution_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    release_artifact_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    release_artifact_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(63), nullable=False)
+    exposure: Mapped[str] = mapped_column(String(20), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(1000), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    image_ref: Mapped[str | None] = mapped_column(String(500))
+    image_digest: Mapped[str | None] = mapped_column(String(200))
+    container_name: Mapped[str | None] = mapped_column(String(200))
+    replicas: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    max_concurrency: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    auth_policy: Mapped[str] = mapped_column(String(40), nullable=False)
+    health_detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    failure_detail: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
 class Thread(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "threads"
     __table_args__ = {"schema": "runtime"}

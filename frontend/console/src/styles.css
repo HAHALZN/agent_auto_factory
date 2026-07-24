@@ -151,6 +151,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.processing-stop {
+  margin-left: auto;
+  padding: 5px 11px;
+  color: var(--clinical-danger);
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--clinical-surface);
+  border: 1px solid #f0c9c6;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
 .processing-spinner {
   width: 16px;
   height: 16px;
@@ -372,6 +384,33 @@ body {
 
 .agent-advisor-card small {
   color: var(--clinical-text-secondary);
+}
+
+.conversation-actions,
+.conversation-capabilities,
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.conversation-context-hint {
+  display: block;
+  margin-top: 7px;
+  color: var(--clinical-text-secondary);
+  font-size: 11px;
+}
+
+.conversation-actions button,
+.conversation-capabilities button {
+  padding: 5px 9px;
+  color: var(--clinical-brand);
+  font-size: 12px;
+  background: var(--clinical-surface);
+  border: 1px solid var(--clinical-border-selected);
+  border-radius: 999px;
+  cursor: pointer;
 }
 
 .capability-answer-facts,
@@ -760,6 +799,11 @@ button.suggestion {
   outline-offset: 3px;
 }
 
+.vue-flow__node.executed-context {
+  outline: 3px solid rgb(47 148 97 / 32%);
+  outline-offset: 3px;
+}
+
 .agent-node span {
   color: var(--clinical-text-secondary);
   font-size: 10px;
@@ -1064,6 +1108,53 @@ button.discard-proposal {
   display: grid;
   gap: 8px;
   margin-top: auto;
+}
+
+.sandbox-field {
+  display: grid;
+  gap: 5px;
+  color: var(--clinical-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sandbox-field input,
+.sandbox-field select {
+  width: 100%;
+}
+
+.sandbox-expectations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  margin: 0;
+  padding: 9px 10px 11px;
+  border: 1px solid var(--clinical-border);
+  border-radius: 9px;
+}
+
+.sandbox-expectations legend {
+  padding: 0 4px;
+  color: var(--clinical-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sandbox-expectations label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--clinical-text-body);
+  font-size: 12px;
+}
+
+.sandbox-hit-summary {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--clinical-success);
+  font-size: 12px;
+  background: var(--clinical-success-soft);
+  border-radius: 8px;
 }
 
 .code-input,
@@ -1918,6 +2009,86 @@ summary {
 
 .release-panel > pre {
   flex: 1 0 100%;
+}
+
+.deployment-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--clinical-surface-quiet);
+  border: 1px solid var(--clinical-border);
+  border-radius: var(--clinical-radius-row);
+}
+
+.deployment-panel h2,
+.deployment-panel p {
+  margin: 0;
+}
+
+.deployment-panel .panel-heading span,
+.deployment-panel small {
+  color: var(--clinical-text-secondary);
+  font-size: 12px;
+}
+
+.deployment-create {
+  display: flex;
+  gap: 9px;
+}
+
+.deployment-create input {
+  min-width: 0;
+  flex: 1;
+}
+
+.deployment-list {
+  display: grid;
+  gap: 9px;
+}
+
+.deployment-item {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  background: var(--clinical-surface);
+  border: 1px solid var(--clinical-border);
+  border-radius: 10px;
+}
+
+.deployment-item > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.deployment-item code {
+  overflow-wrap: anywhere;
+  color: var(--clinical-brand);
+  font-size: 12px;
+}
+
+.deployment-status {
+  padding: 2px 7px;
+  color: var(--clinical-warning);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--clinical-warning-soft);
+  border-radius: 999px;
+}
+
+.deployment-status.ready {
+  color: var(--clinical-success);
+  background: var(--clinical-success-soft);
+}
+
+.deployment-status.failed {
+  color: var(--clinical-danger);
+  background: var(--clinical-danger-soft);
+}
+
+.deployment-error {
+  color: var(--clinical-danger);
+  font-size: 12px;
 }
 
 .runtime-grid {

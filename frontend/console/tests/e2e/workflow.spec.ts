@@ -1,5 +1,24 @@
 import { expect, test } from '@playwright/test'
 
+test('general questions are answered without creating an algorithm task', async ({ page }) => {
+  let designTaskRequests = 0
+  await page.route('**/builder/api/v1/workspaces/*/design-sessions', async (route) => {
+    designTaskRequests += 1
+    await route.abort()
+  })
+  await page.goto('/')
+
+  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
+  await goal.fill('你好，有哪些业务流程？')
+  await goal.press('Enter')
+
+  await expect(page.getByText('当前可以从三类典型场景开始：')).toBeVisible()
+  await expect(page.getByText('当前状态：尚未开始构建流程。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '构建论文分析流程' })).toBeVisible()
+  await expect.poll(() => designTaskRequests).toBe(0)
+  await expect(page.locator('.processing-banner')).toHaveCount(0)
+})
+
 test('page warns when the model API is not configured', async ({ page }) => {
   await page.route('**/builder/api/v1/model-status', async (route) => {
     await route.fulfill({

@@ -448,6 +448,66 @@
         "title": "BusinessBlockSpec",
         "type": "object"
       },
+      "CapabilityExecutionProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_fan_out": {
+            "default": 1,
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Expected Fan Out",
+            "type": "integer"
+          },
+          "hard_timeout_seconds": {
+            "default": 120,
+            "exclusiveMinimum": 0.0,
+            "maximum": 86400.0,
+            "title": "Hard Timeout Seconds",
+            "type": "integer"
+          },
+          "p50_seconds": {
+            "default": 1.0,
+            "minimum": 0.0,
+            "title": "P50 Seconds",
+            "type": "number"
+          },
+          "p95_seconds": {
+            "default": 5.0,
+            "minimum": 0.0,
+            "title": "P95 Seconds",
+            "type": "number"
+          },
+          "requires_interaction": {
+            "default": false,
+            "title": "Requires Interaction",
+            "type": "boolean"
+          },
+          "resource_type": {
+            "default": "cpu",
+            "enum": [
+              "cpu",
+              "gpu",
+              "io",
+              "model",
+              "mixed"
+            ],
+            "title": "Resource Type",
+            "type": "string"
+          },
+          "scheduling": {
+            "default": "either",
+            "enum": [
+              "interactive",
+              "background",
+              "either"
+            ],
+            "title": "Scheduling",
+            "type": "string"
+          }
+        },
+        "title": "CapabilityExecutionProfile",
+        "type": "object"
+      },
       "CapabilityGap": {
         "additionalProperties": false,
         "properties": {
@@ -474,6 +534,235 @@
           "description"
         ],
         "title": "CapabilityGap",
+        "type": "object"
+      },
+      "CapabilityKind": {
+        "enum": [
+          "task",
+          "tool",
+          "agent",
+          "evaluator"
+        ],
+        "title": "CapabilityKind",
+        "type": "string"
+      },
+      "CapabilityManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "business_examples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Business Examples",
+            "type": "array"
+          },
+          "config_schema": {
+            "additionalProperties": true,
+            "title": "Config Schema",
+            "type": "object"
+          },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "customer_overridable_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Customer Overridable Fields",
+            "type": "array"
+          },
+          "dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependencies",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "display_name": {
+            "default": "",
+            "title": "Display Name",
+            "type": "string"
+          },
+          "execution_profile": {
+            "$ref": "#/components/schemas/CapabilityExecutionProfile"
+          },
+          "executor_ref": {
+            "minLength": 1,
+            "title": "Executor Ref",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "idempotency": {
+            "default": "none",
+            "enum": [
+              "none",
+              "keyed",
+              "inherent"
+            ],
+            "title": "Idempotency",
+            "type": "string"
+          },
+          "image_digest": {
+            "anyOf": [
+              {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Digest"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CapabilityKind"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "owner": {
+            "minLength": 1,
+            "title": "Owner",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "provides": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Provides",
+            "type": "array"
+          },
+          "quality_gates": {
+            "items": {
+              "$ref": "#/components/schemas/QualityGate"
+            },
+            "title": "Quality Gates",
+            "type": "array"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          },
+          "resource_slots": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceSlotSpec"
+            },
+            "title": "Resource Slots",
+            "type": "array"
+          },
+          "retry": {
+            "$ref": "#/components/schemas/RetryPolicy"
+          },
+          "runtime_compatibility": {
+            "default": ">=1.0.0,<2.0.0",
+            "title": "Runtime Compatibility",
+            "type": "string"
+          },
+          "secret_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Secret Refs",
+            "type": "array"
+          },
+          "side_effects": {
+            "$ref": "#/components/schemas/SideEffectSpec"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CapabilityStatus",
+            "default": "DRAFT"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "timeout_seconds": {
+            "default": 120,
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          },
+          "version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Version",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility",
+            "default": "platform"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "owner",
+          "kind",
+          "input_schema",
+          "output_schema",
+          "executor_ref"
+        ],
+        "title": "CapabilityManifest",
         "type": "object"
       },
       "CapabilityRef": {
@@ -507,6 +796,17 @@
         ],
         "title": "CapabilityRef",
         "type": "object"
+      },
+      "CapabilityStatus": {
+        "enum": [
+          "DRAFT",
+          "VERIFIED",
+          "STABLE",
+          "DEPRECATED",
+          "RETIRED"
+        ],
+        "title": "CapabilityStatus",
+        "type": "string"
       },
       "ConditionExpression-Input": {
         "additionalProperties": false,
@@ -631,6 +931,140 @@
         "title": "ConnectNodesCommand",
         "type": "object"
       },
+      "ConversationIntent": {
+        "enum": [
+          "GENERAL_QA",
+          "CAPABILITY_QA",
+          "WORKFLOW_BUILD",
+          "WORKFLOW_EDIT"
+        ],
+        "title": "ConversationIntent",
+        "type": "string"
+      },
+      "ConversationRouteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "has_active_design": {
+            "default": false,
+            "title": "Has Active Design",
+            "type": "boolean"
+          },
+          "has_pending_proposal": {
+            "default": false,
+            "title": "Has Pending Proposal",
+            "type": "boolean"
+          },
+          "message": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "selected_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Selected Node Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ConversationRouteRequest",
+        "type": "object"
+      },
+      "ConversationRouteResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityManifest"
+            },
+            "maxItems": 5,
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "context_hint": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Hint"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/ConversationIntent"
+          },
+          "question_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralQuestionKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reply": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          },
+          "suggested_actions": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationSuggestedAction"
+            },
+            "maxItems": 5,
+            "title": "Suggested Actions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "intent",
+          "reply"
+        ],
+        "title": "ConversationRouteResponse",
+        "type": "object"
+      },
+      "ConversationSuggestedAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "inspect_capability",
+              "start_workflow_build"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "message"
+        ],
+        "title": "ConversationSuggestedAction",
+        "type": "object"
+      },
       "CreateBuildRequest": {
         "additionalProperties": false,
         "properties": {
@@ -654,6 +1088,65 @@
           "requirement_version"
         ],
         "title": "CreateBuildRequest",
+        "type": "object"
+      },
+      "CreateDeploymentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "auth_policy": {
+            "default": "jwt_required",
+            "enum": [
+              "jwt_required",
+              "api_key_required"
+            ],
+            "title": "Auth Policy",
+            "type": "string"
+          },
+          "domain_alias": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Alias"
+          },
+          "exposure": {
+            "default": "private",
+            "enum": [
+              "private",
+              "public"
+            ],
+            "title": "Exposure",
+            "type": "string"
+          },
+          "max_concurrency": {
+            "default": 10,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "name": {
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+            "title": "Name",
+            "type": "string"
+          },
+          "replicas": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Replicas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateDeploymentRequest",
         "type": "object"
       },
       "CreateDesignSessionRequest": {
@@ -1246,6 +1739,157 @@
         "title": "DataSensitivity",
         "type": "string"
       },
+      "DeploymentStatus": {
+        "enum": [
+          "QUEUED",
+          "BUILDING",
+          "STARTING",
+          "READY",
+          "FAILED",
+          "STOPPED",
+          "SUPERSEDED"
+        ],
+        "title": "DeploymentStatus",
+        "type": "string"
+      },
+      "DeploymentView": {
+        "additionalProperties": false,
+        "properties": {
+          "auth_policy": {
+            "title": "Auth Policy",
+            "type": "string"
+          },
+          "build_id": {
+            "title": "Build Id",
+            "type": "string"
+          },
+          "chat_endpoint": {
+            "title": "Chat Endpoint",
+            "type": "string"
+          },
+          "container_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Container Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "exposure": {
+            "enum": [
+              "private",
+              "public"
+            ],
+            "title": "Exposure",
+            "type": "string"
+          },
+          "failure_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Detail"
+          },
+          "health_detail": {
+            "additionalProperties": true,
+            "title": "Health Detail",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "image_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Digest"
+          },
+          "image_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Ref"
+          },
+          "max_concurrency": {
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "release_artifact_sha256": {
+            "title": "Release Artifact Sha256",
+            "type": "string"
+          },
+          "replicas": {
+            "title": "Replicas",
+            "type": "integer"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "solution_version": {
+            "title": "Solution Version",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeploymentStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "build_id",
+          "solution_id",
+          "solution_version",
+          "release_artifact_sha256",
+          "name",
+          "exposure",
+          "endpoint",
+          "chat_endpoint",
+          "status",
+          "replicas",
+          "max_concurrency",
+          "auth_policy",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DeploymentView",
+        "type": "object"
+      },
       "DesignMessageView": {
         "additionalProperties": false,
         "properties": {
@@ -1686,6 +2330,19 @@
         ],
         "title": "ExternalIntegration",
         "type": "object"
+      },
+      "GeneralQuestionKind": {
+        "enum": [
+          "GREETING",
+          "PLATFORM_OVERVIEW",
+          "WORKFLOW_EXAMPLES",
+          "USAGE_HELP",
+          "DOMAIN_EXPLANATION",
+          "OUT_OF_SCOPE",
+          "CLARIFY"
+        ],
+        "title": "GeneralQuestionKind",
+        "type": "string"
       },
       "GraphEditProposal": {
         "additionalProperties": false,
@@ -2162,6 +2819,40 @@
         "title": "ModelRuntimeStatus",
         "type": "object"
       },
+      "QualityGate": {
+        "additionalProperties": false,
+        "properties": {
+          "blocking": {
+            "default": true,
+            "title": "Blocking",
+            "type": "boolean"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "eq",
+              "gte",
+              "lte"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "operator",
+          "threshold"
+        ],
+        "title": "QualityGate",
+        "type": "object"
+      },
       "RemoveBusinessBlockCommand": {
         "additionalProperties": false,
         "properties": {
@@ -2615,6 +3306,48 @@
         "title": "ResourceDraftView",
         "type": "object"
       },
+      "ResourceSlotSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_versionable": {
+            "default": false,
+            "title": "Customer Versionable",
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "resource_type": {
+            "enum": [
+              "prompt",
+              "schema",
+              "policy",
+              "knowledge",
+              "model"
+            ],
+            "title": "Resource Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "resource_type"
+        ],
+        "title": "ResourceSlotSpec",
+        "type": "object"
+      },
       "RetryPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -2946,6 +3679,45 @@
         "title": "SetNodeApprovalCommand",
         "type": "object"
       },
+      "SideEffectSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "compensation_capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation Capability"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "mode": {
+            "default": "none",
+            "enum": [
+              "none",
+              "read",
+              "write",
+              "external"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "requires_approval": {
+            "default": false,
+            "title": "Requires Approval",
+            "type": "boolean"
+          }
+        },
+        "title": "SideEffectSpec",
+        "type": "object"
+      },
       "SolutionManifest": {
         "additionalProperties": false,
         "properties": {
@@ -3208,6 +3980,16 @@
         ],
         "title": "VersionedResourceRef",
         "type": "object"
+      },
+      "Visibility": {
+        "enum": [
+          "private",
+          "workspace",
+          "organization",
+          "platform"
+        ],
+        "title": "Visibility",
+        "type": "string"
       }
     }
   },
@@ -3765,6 +4547,120 @@
           }
         },
         "summary": "Retry Customization Request"
+      }
+    },
+    "/api/v1/builds/{build_id}/deployments": {
+      "post": {
+        "operationId": "create_deployment_api_v1_builds__build_id__deployments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Build Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeploymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Deployment"
       }
     },
     "/api/v1/builds/{build_id}/edit-proposals": {
@@ -5193,6 +6089,434 @@
           }
         },
         "summary": "Search Capabilities"
+      }
+    },
+    "/api/v1/conversation/route": {
+      "post": {
+        "description": "Answer general questions synchronously and identify workflow actions.\n\nNo BusinessTask is created here.  The browser creates a task only after a\nWORKFLOW_BUILD or WORKFLOW_EDIT result has been returned.",
+        "operationId": "route_conversation_turn_api_v1_conversation_route_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRouteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Route Conversation Turn"
+      }
+    },
+    "/api/v1/deployments": {
+      "get": {
+        "operationId": "list_deployments_api_v1_deployments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "build_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Build Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeploymentView"
+                  },
+                  "title": "Response List Deployments Api V1 Deployments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Deployments"
+      }
+    },
+    "/api/v1/deployments/{deployment_id}": {
+      "get": {
+        "operationId": "get_deployment_api_v1_deployments__deployment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deployment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deployment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Deployment"
+      }
+    },
+    "/api/v1/deployments/{deployment_id}/stop": {
+      "post": {
+        "operationId": "stop_deployment_api_v1_deployments__deployment_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deployment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deployment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Deployment"
       }
     },
     "/api/v1/design-sessions/{build_id}": {

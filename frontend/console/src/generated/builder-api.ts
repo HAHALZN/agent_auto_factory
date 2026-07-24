@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/builds/{build_id}/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Deployment */
+        post: operations["create_deployment_api_v1_builds__build_id__deployments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/builds/{build_id}/edit-proposals": {
         parameters: {
             query?: never;
@@ -304,6 +321,80 @@ export interface paths {
         put?: never;
         /** Search Capabilities */
         post: operations["search_capabilities_api_v1_capabilities_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversation/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Route Conversation Turn
+         * @description Answer general questions synchronously and identify workflow actions.
+         *
+         *     No BusinessTask is created here.  The browser creates a task only after a
+         *     WORKFLOW_BUILD or WORKFLOW_EDIT result has been returned.
+         */
+        post: operations["route_conversation_turn_api_v1_conversation_route_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Deployments */
+        get: operations["list_deployments_api_v1_deployments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deployments/{deployment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Deployment */
+        get: operations["get_deployment_api_v1_deployments__deployment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deployments/{deployment_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Deployment */
+        post: operations["stop_deployment_api_v1_deployments__deployment_id__stop_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -785,6 +876,46 @@ export interface components {
             /** Output Schema Ref */
             output_schema_ref?: string | null;
         };
+        /** CapabilityExecutionProfile */
+        CapabilityExecutionProfile: {
+            /**
+             * Expected Fan Out
+             * @default 1
+             */
+            expected_fan_out: number;
+            /**
+             * Hard Timeout Seconds
+             * @default 120
+             */
+            hard_timeout_seconds: number;
+            /**
+             * P50 Seconds
+             * @default 1
+             */
+            p50_seconds: number;
+            /**
+             * P95 Seconds
+             * @default 5
+             */
+            p95_seconds: number;
+            /**
+             * Requires Interaction
+             * @default false
+             */
+            requires_interaction: boolean;
+            /**
+             * Resource Type
+             * @default cpu
+             * @enum {string}
+             */
+            resource_type: "cpu" | "gpu" | "io" | "model" | "mixed";
+            /**
+             * Scheduling
+             * @default either
+             * @enum {string}
+             */
+            scheduling: "interactive" | "background" | "either";
+        };
         /** CapabilityGap */
         CapabilityGap: {
             /** Description */
@@ -793,6 +924,96 @@ export interface components {
             expected_output?: string[];
             /** Required Input */
             required_input?: string[];
+        };
+        /**
+         * CapabilityKind
+         * @enum {string}
+         */
+        CapabilityKind: "task" | "tool" | "agent" | "evaluator";
+        /** CapabilityManifest */
+        CapabilityManifest: {
+            /** Business Examples */
+            business_examples?: string[];
+            /** Config Schema */
+            config_schema?: {
+                [key: string]: unknown;
+            };
+            /** Content Sha256 */
+            content_sha256?: string | null;
+            /** Customer Overridable Fields */
+            customer_overridable_fields?: string[];
+            /** Dependencies */
+            dependencies?: string[];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Display Name
+             * @default
+             */
+            display_name: string;
+            execution_profile?: components["schemas"]["CapabilityExecutionProfile"];
+            /** Executor Ref */
+            executor_ref: string;
+            /** Id */
+            id: string;
+            /**
+             * Idempotency
+             * @default none
+             * @enum {string}
+             */
+            idempotency: "none" | "keyed" | "inherent";
+            /** Image Digest */
+            image_digest?: string | null;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            kind: components["schemas"]["CapabilityKind"];
+            /** Organization Id */
+            organization_id?: string | null;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            };
+            /** Owner */
+            owner: string;
+            /** Permissions */
+            permissions?: string[];
+            /** Provides */
+            provides?: string[];
+            /** Quality Gates */
+            quality_gates?: components["schemas"]["QualityGate"][];
+            /** Requires */
+            requires?: string[];
+            /** Resource Slots */
+            resource_slots?: components["schemas"]["ResourceSlotSpec"][];
+            retry?: components["schemas"]["RetryPolicy"];
+            /**
+             * Runtime Compatibility
+             * @default >=1.0.0,<2.0.0
+             */
+            runtime_compatibility: string;
+            /** Secret Refs */
+            secret_refs?: string[];
+            side_effects?: components["schemas"]["SideEffectSpec"];
+            /** @default DRAFT */
+            status: components["schemas"]["CapabilityStatus"];
+            /** Tags */
+            tags?: string[];
+            /**
+             * Timeout Seconds
+             * @default 120
+             */
+            timeout_seconds: number;
+            /** Version */
+            version: string;
+            /** @default platform */
+            visibility: components["schemas"]["Visibility"];
+            /** Workspace Id */
+            workspace_id?: string | null;
         };
         /** CapabilityRef */
         CapabilityRef: {
@@ -803,6 +1024,11 @@ export interface components {
             /** Version */
             version: string;
         };
+        /**
+         * CapabilityStatus
+         * @enum {string}
+         */
+        CapabilityStatus: "DRAFT" | "VERIFIED" | "STABLE" | "DEPRECATED" | "RETIRED";
         /** ConditionExpression */
         "ConditionExpression-Input": {
             /** Operands */
@@ -846,6 +1072,53 @@ export interface components {
             command: "connect_nodes";
             edge: components["schemas"]["ManifestEdge-Output"];
         };
+        /**
+         * ConversationIntent
+         * @enum {string}
+         */
+        ConversationIntent: "GENERAL_QA" | "CAPABILITY_QA" | "WORKFLOW_BUILD" | "WORKFLOW_EDIT";
+        /** ConversationRouteRequest */
+        ConversationRouteRequest: {
+            /**
+             * Has Active Design
+             * @default false
+             */
+            has_active_design: boolean;
+            /**
+             * Has Pending Proposal
+             * @default false
+             */
+            has_pending_proposal: boolean;
+            /** Message */
+            message: string;
+            /** Selected Node Ids */
+            selected_node_ids?: string[];
+        };
+        /** ConversationRouteResponse */
+        ConversationRouteResponse: {
+            /** Capabilities */
+            capabilities?: components["schemas"]["CapabilityManifest"][];
+            /** Context Hint */
+            context_hint?: string | null;
+            intent: components["schemas"]["ConversationIntent"];
+            question_kind?: components["schemas"]["GeneralQuestionKind"] | null;
+            /** Reply */
+            reply: string;
+            /** Suggested Actions */
+            suggested_actions?: components["schemas"]["ConversationSuggestedAction"][];
+        };
+        /** ConversationSuggestedAction */
+        ConversationSuggestedAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "inspect_capability" | "start_workflow_build";
+            /** Label */
+            label: string;
+            /** Message */
+            message: string;
+        };
         /** CreateBuildRequest */
         CreateBuildRequest: {
             /** Requirement Id */
@@ -857,6 +1130,35 @@ export interface components {
              * @default 1.0.0
              */
             solution_version: string;
+        };
+        /** CreateDeploymentRequest */
+        CreateDeploymentRequest: {
+            /**
+             * Auth Policy
+             * @default jwt_required
+             * @enum {string}
+             */
+            auth_policy: "jwt_required" | "api_key_required";
+            /** Domain Alias */
+            domain_alias?: string | null;
+            /**
+             * Exposure
+             * @default private
+             * @enum {string}
+             */
+            exposure: "private" | "public";
+            /**
+             * Max Concurrency
+             * @default 10
+             */
+            max_concurrency: number;
+            /** Name */
+            name: string;
+            /**
+             * Replicas
+             * @default 1
+             */
+            replicas: number;
         };
         /** CreateDesignSessionRequest */
         CreateDesignSessionRequest: {
@@ -1021,6 +1323,64 @@ export interface components {
          * @enum {string}
          */
         DataSensitivity: "public" | "internal" | "confidential" | "restricted";
+        /**
+         * DeploymentStatus
+         * @enum {string}
+         */
+        DeploymentStatus: "QUEUED" | "BUILDING" | "STARTING" | "READY" | "FAILED" | "STOPPED" | "SUPERSEDED";
+        /** DeploymentView */
+        DeploymentView: {
+            /** Auth Policy */
+            auth_policy: string;
+            /** Build Id */
+            build_id: string;
+            /** Chat Endpoint */
+            chat_endpoint: string;
+            /** Container Name */
+            container_name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Endpoint */
+            endpoint: string;
+            /**
+             * Exposure
+             * @enum {string}
+             */
+            exposure: "private" | "public";
+            /** Failure Detail */
+            failure_detail?: string | null;
+            /** Health Detail */
+            health_detail?: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Image Digest */
+            image_digest?: string | null;
+            /** Image Ref */
+            image_ref?: string | null;
+            /** Max Concurrency */
+            max_concurrency: number;
+            /** Name */
+            name: string;
+            /** Release Artifact Sha256 */
+            release_artifact_sha256: string;
+            /** Replicas */
+            replicas: number;
+            /** Solution Id */
+            solution_id: string;
+            /** Solution Version */
+            solution_version: string;
+            status: components["schemas"]["DeploymentStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** DesignMessageView */
         DesignMessageView: {
             /** Build Id */
@@ -1195,6 +1555,11 @@ export interface components {
             /** Purpose */
             purpose: string;
         };
+        /**
+         * GeneralQuestionKind
+         * @enum {string}
+         */
+        GeneralQuestionKind: "GREETING" | "PLATFORM_OVERVIEW" | "WORKFLOW_EXAMPLES" | "USAGE_HELP" | "DOMAIN_EXPLANATION" | "OUT_OF_SCOPE" | "CLARIFY";
         /** GraphEditProposal */
         GraphEditProposal: {
             /** Affected Block Ids */
@@ -1338,6 +1703,23 @@ export interface components {
             mode: "llm" | "deterministic";
             /** Model */
             model?: string | null;
+        };
+        /** QualityGate */
+        QualityGate: {
+            /**
+             * Blocking
+             * @default true
+             */
+            blocking: boolean;
+            /** Metric */
+            metric: string;
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: "eq" | "gte" | "lte";
+            /** Threshold */
+            threshold: number;
         };
         /** RemoveBusinessBlockCommand */
         RemoveBusinessBlockCommand: {
@@ -1536,6 +1918,31 @@ export interface components {
             /** Workspace Id */
             workspace_id: string;
         };
+        /** ResourceSlotSpec */
+        ResourceSlotSpec: {
+            /**
+             * Customer Versionable
+             * @default false
+             */
+            customer_versionable: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+            /**
+             * Resource Type
+             * @enum {string}
+             */
+            resource_type: "prompt" | "schema" | "policy" | "knowledge" | "model";
+        };
         /** RetryPolicy */
         RetryPolicy: {
             /**
@@ -1699,6 +2106,27 @@ export interface components {
             /** Node Id */
             node_id: string;
         };
+        /** SideEffectSpec */
+        SideEffectSpec: {
+            /** Compensation Capability */
+            compensation_capability?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Mode
+             * @default none
+             * @enum {string}
+             */
+            mode: "none" | "read" | "write" | "external";
+            /**
+             * Requires Approval
+             * @default false
+             */
+            requires_approval: boolean;
+        };
         /** SolutionManifest */
         SolutionManifest: {
             /** Business Blocks */
@@ -1801,6 +2229,11 @@ export interface components {
             /** Version */
             version: string;
         };
+        /**
+         * Visibility
+         * @enum {string}
+         */
+        Visibility: "private" | "workspace" | "organization" | "platform";
     };
     responses: never;
     parameters: never;
@@ -1990,6 +2423,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomizationRequestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_deployment_api_v1_builds__build_id__deployments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeploymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentView"];
                 };
             };
             /** @description Validation Error */
@@ -2507,6 +2981,156 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    route_conversation_turn_api_v1_conversation_route_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationRouteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationRouteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deployments_api_v1_deployments_get: {
+        parameters: {
+            query?: {
+                build_id?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_deployment_api_v1_deployments__deployment_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                deployment_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_deployment_api_v1_deployments__deployment_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                deployment_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentView"];
                 };
             };
             /** @description Validation Error */

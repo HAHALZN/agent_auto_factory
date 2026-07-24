@@ -29,7 +29,12 @@ export interface SolutionManifest {
   description?: string
   nodes: ManifestNode[]
   edges: ManifestEdge[]
-  entrypoints: Array<{ name: string; start_nodes?: string[] }>
+  entrypoints: Array<{
+    name: string
+    input_schema_ref?: string
+    output_schema_ref?: string
+    start_nodes?: string[]
+  }>
   business_blocks?: BusinessBlockSpec[]
 }
 
@@ -81,6 +86,36 @@ export interface ModelRuntimeStatus {
 
 export type AgentAdvisorFocus = 'goal' | 'budget' | 'capabilities'
 
+export type ConversationIntent =
+  | 'GENERAL_QA'
+  | 'CAPABILITY_QA'
+  | 'WORKFLOW_BUILD'
+  | 'WORKFLOW_EDIT'
+
+export type GeneralQuestionKind =
+  | 'GREETING'
+  | 'PLATFORM_OVERVIEW'
+  | 'WORKFLOW_EXAMPLES'
+  | 'USAGE_HELP'
+  | 'DOMAIN_EXPLANATION'
+  | 'OUT_OF_SCOPE'
+  | 'CLARIFY'
+
+export interface ConversationSuggestedAction {
+  action: 'inspect_capability' | 'start_workflow_build'
+  label: string
+  message: string
+}
+
+export interface ConversationRouteResponse {
+  intent: ConversationIntent
+  question_kind: GeneralQuestionKind | null
+  reply: string
+  context_hint: string | null
+  suggested_actions: ConversationSuggestedAction[]
+  capabilities: CapabilityManifest[]
+}
+
 export interface GraphLayoutNode {
   node_id: string
   x: number
@@ -107,6 +142,29 @@ export interface BuildView {
   manifest: SolutionManifest | null
   layout?: GraphLayout
   business_task_id?: string | null
+}
+
+export interface DeploymentView {
+  id: string
+  build_id: string
+  solution_id: string
+  solution_version: string
+  release_artifact_sha256: string
+  name: string
+  exposure: 'private' | 'public'
+  endpoint: string
+  chat_endpoint: string
+  status: 'QUEUED' | 'BUILDING' | 'STARTING' | 'READY' | 'FAILED' | 'STOPPED' | 'SUPERSEDED'
+  image_ref: string | null
+  image_digest: string | null
+  container_name: string | null
+  replicas: number
+  max_concurrency: number
+  auth_policy: string
+  health_detail: Record<string, unknown>
+  failure_detail: string | null
+  created_at: string
+  updated_at: string
 }
 
 export interface BusinessTaskView {

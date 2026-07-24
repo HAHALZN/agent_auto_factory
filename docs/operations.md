@@ -73,6 +73,34 @@ Production Registry records must contain the immutable Worker image digest for
 every locked Capability. Production publication rejects missing image digests;
 local source-built Compose images intentionally do not claim a registry digest.
 
+## Agent Release-to-Endpoint deployment
+
+An Agent deployment is created only from a published release. The deployment
+record stores the release ZIP SHA-256, source build, container image digest and
+the returned runtime endpoint; changing a draft cannot change a running Agent.
+
+The Docker deployment engine is disabled by default. Enable it only in a
+dedicated deployment-controller environment that has access to the Docker
+Engine and a runtime environment file. Do not grant the Docker socket to the
+public Builder API process in a shared production environment.
+
+```bash
+DEPLOYMENT_ENABLED=true
+DEPLOYMENT_BASE_IMAGE=registry.example.com/agent-runtime:1.0.0
+DEPLOYMENT_IMAGE_REPOSITORY=registry.example.com/agents
+DEPLOYMENT_ENDPOINT_BASE_URL=https://agents.example.com
+DEPLOYMENT_RUNTIME_ENV_FILE=/etc/agent-factory/deployed-runtime.env
+DEPLOYMENT_DOCKER_NETWORK=agent-auto-factory_default
+DEPLOYMENT_PUBLISH_HOST=127.0.0.1
+```
+
+`DEPLOYMENT_RUNTIME_ENV_FILE` supplies only runtime connectivity and secret
+references such as database URLs, Redis, object storage and OIDC settings. It
+must not contain a release-specific prompt, manifest or user conversation.
+Each started container receives the immutable release archive plus its
+workspace, solution and version identity. The endpoint returned by the API is
+the Docker-published port; production ingress may map it to a stable hostname.
+
 ## Recovery behavior
 
 Runtime Runner scans PostgreSQL on startup for queued, running, and cancelling

@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from agent_contracts.base import JsonObject, StrictModel
-from agent_contracts.enums import BuildStatus, RequirementStatus, ReviewDecision
+from agent_contracts.enums import BuildStatus, DeploymentStatus, RequirementStatus, ReviewDecision
 from agent_contracts.requirements import RequirementSpec
 from agent_contracts.solutions import (
     GraphCommand,
@@ -104,3 +104,38 @@ class ReviewView(StrictModel):
     clinical_signoff: bool
     created_at: datetime
     decided_at: datetime | None = None
+
+
+class CreateDeploymentRequest(StrictModel):
+    name: str = Field(pattern=r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+    exposure: Literal["private", "public"] = "private"
+    domain_alias: str | None = Field(
+        default=None,
+        pattern=r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+    )
+    replicas: int = Field(default=1, ge=1, le=10)
+    max_concurrency: int = Field(default=10, ge=1, le=1000)
+    auth_policy: Literal["jwt_required", "api_key_required"] = "jwt_required"
+
+
+class DeploymentView(StrictModel):
+    id: str
+    build_id: str
+    solution_id: str
+    solution_version: str
+    release_artifact_sha256: str
+    name: str
+    exposure: Literal["private", "public"]
+    endpoint: str
+    chat_endpoint: str
+    status: DeploymentStatus
+    image_ref: str | None = None
+    image_digest: str | None = None
+    container_name: str | None = None
+    replicas: int
+    max_concurrency: int
+    auth_policy: str
+    health_detail: JsonObject = Field(default_factory=dict)
+    failure_detail: str | None = None
+    created_at: datetime
+    updated_at: datetime

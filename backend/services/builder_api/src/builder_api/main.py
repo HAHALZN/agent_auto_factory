@@ -14,8 +14,12 @@ from agent_contracts import (
     BuildStatus,
     BuildView,
     BusinessTaskType,
+    CapabilityManifest,
+    ConversationRouteRequest,
+    ConversationRouteResponse,
     CreateBuildRequest,
     CreateBusinessTaskRequest,
+    CreateDeploymentRequest,
     CreateDesignSessionRequest,
     CreateDesignTurnRequest,
     CreateEditProposalRequest,
@@ -24,6 +28,8 @@ from agent_contracts import (
     CustomerCustomizationRequest,
     CustomizationDecision,
     CustomizationRequestView,
+    DeploymentStatus,
+    DeploymentView,
     DesignMessageContext,
     DesignMessageView,
     DesignSessionView,
@@ -69,6 +75,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from task_api.repository import BusinessTaskRepository, business_task_view
 
+from builder_api.conversation import route_conversation
 from builder_api.dependencies import (
     authenticated_principal,
     database,
@@ -76,6 +83,7 @@ from builder_api.dependencies import (
     settings,
     task_database,
 )
+from builder_api.deployments import DeploymentError, DockerDeploymentEngine
 from builder_api.errors import Conflict, InvalidRequest, ResourceNotFound
 from builder_api.flows import schedule_build_evaluation, schedule_build_plan
 from builder_api.repository import BuilderRepository
@@ -108,6 +116,106 @@ app.add_middleware(
     excluded_paths={"/api/v1/capabilities/search"},
 )
 artifact_store = ArtifactObjectStore(settings)
+
+
+def deployment_view(deployment: object) -> DeploymentView:
+    from agent_sdk.db.models import Deployment
+
+    record = deployment
+    if not isinstance(record, Deployment):
+        raise TypeError("deployment view requires a Deployment")
+    return DeploymentView(
+        id=str(record.id),
+        build_id=str(record.build_id),
+        solution_id=record.solution_id,
+        solution_version=record.solution_version,
+        release_artifact_sha256=record.release_artifact_sha256,
+        name=record.name,
+        exposure=record.exposure,
+        endpoint=record.endpoint,
+        chat_endpoint=f"{record.endpoint.rstrip('/')}/v1/chat",
+        status=DeploymentStatus(record.status),
+        image_ref=record.image_ref,
+        image_digest=record.image_digest,
+        container_name=record.container_name,
+        replicas=record.replicas,
+        max_concurrency=record.max_concurrency,
+        auth_policy=record.auth_policy,
+        health_detail=record.health_detail,
+        failure_detail=record.failure_detail,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+async def _execute_deployment(*, principal: Principal, deployment_id: UUID) -> DeploymentView:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        deployment = await repository.require_deployment(deployment_id, for_update=True)
+        if deployment.status not in {DeploymentStatus.QUEUED, DeploymentStatus.FAILED}:
+            return deployment_view(deployment)
+        await repository.set_deployment_state(deployment, status=DeploymentStatus.BUILDING)
+    try:
+        async with database.session(workspace_id=principal.workspace_id) as session:
+            repository = BuilderRepository(session, principal)
+            deployment = await repository.require_deployment(deployment_id, for_update=True)
+            artifact = await repository.release_artifact(deployment.release_artifact_id)
+            await repository.set_deployment_state(deployment, status=DeploymentStatus.STARTING)
+            result = await DockerDeploymentEngine(settings, artifact_store).deploy(
+                deployment,
+                artifact,
+            )
+        async with database.session(workspace_id=principal.workspace_id) as session:
+            repository = BuilderRepository(session, principal)
+            deployment = await repository.require_deployment(deployment_id, for_update=True)
+            await repository.set_deployment_state(
+                deployment,
+                status=DeploymentStatus.READY,
+                image_ref=result.image_ref,
+                image_digest=result.image_digest,
+                container_name=result.container_name,
+                health_detail=result.health_detail,
+                endpoint=result.endpoint,
+            )
+            return deployment_view(deployment)
+    except DeploymentError as exc:
+        async with database.session(workspace_id=principal.workspace_id) as session:
+            repository = BuilderRepository(session, principal)
+            deployment = await repository.require_deployment(deployment_id, for_update=True)
+            await repository.set_deployment_state(
+                deployment,
+                status=DeploymentStatus.FAILED,
+                failure_detail=str(exc)[:2000],
+            )
+            return deployment_view(deployment)
+
+
+@app.post("/api/v1/conversation/route", response_model=ConversationRouteResponse)
+async def route_conversation_turn(
+    request: ConversationRouteRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> ConversationRouteResponse:
+    """Answer general questions synchronously and identify workflow actions.
+
+    No BusinessTask is created here.  The browser creates a task only after a
+    WORKFLOW_BUILD or WORKFLOW_EDIT result has been returned.
+    """
+
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    try:
+        capabilities = await _algorithm_capabilities(principal=principal, query="")
+    except HTTPException:
+        capabilities = []
+    return route_conversation(
+        request.message,
+        has_active_design=request.has_active_design,
+        has_pending_proposal=request.has_pending_proposal,
+        selected_node_ids=request.selected_node_ids,
+        capabilities=[
+            CapabilityManifest.model_validate(item)
+            for item in capabilities
+        ],
+    )
 
 
 async def _algorithm_capabilities(
@@ -1336,6 +1444,85 @@ async def publish_build(
         await asyncio.to_thread(artifact_store.delete, object_key)
         raise
     return result
+
+
+@app.post(
+    "/api/v1/builds/{build_id}/deployments",
+    response_model=DeploymentView,
+    status_code=201,
+)
+async def create_deployment(
+    build_id: UUID,
+    request: CreateDeploymentRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> DeploymentView:
+    _require_role(principal, Role.OPERATOR, Role.BUSINESS_DESIGNER)
+    if not settings.deployment_enabled:
+        raise HTTPException(status_code=409, detail="Agent deployment is not enabled")
+    alias = request.domain_alias or request.name
+    endpoint = f"{settings.deployment_endpoint_base_url.rstrip('/')}/{alias}"
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        if BuildStatus(build.status) is not BuildStatus.PUBLISHED:
+            raise Conflict("only a published build can be deployed")
+        release = await repository.published_solution_for_build(build)
+        deployment = await repository.create_deployment(
+            build=build,
+            release=release,
+            name=request.name,
+            exposure=request.exposure,
+            endpoint=endpoint,
+            replicas=request.replicas,
+            max_concurrency=request.max_concurrency,
+            auth_policy=request.auth_policy,
+        )
+        deployment_id = deployment.id
+    return await _execute_deployment(principal=principal, deployment_id=deployment_id)
+
+
+@app.get("/api/v1/deployments", response_model=list[DeploymentView])
+async def list_deployments(
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+    build_id: UUID | None = None,
+) -> list[DeploymentView]:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        records = await BuilderRepository(session, principal).list_deployments(build_id=build_id)
+        return [deployment_view(record) for record in records]
+
+
+@app.get("/api/v1/deployments/{deployment_id}", response_model=DeploymentView)
+async def get_deployment(
+    deployment_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> DeploymentView:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        record = await BuilderRepository(session, principal).require_deployment(deployment_id)
+        return deployment_view(record)
+
+
+@app.post("/api/v1/deployments/{deployment_id}/stop", response_model=DeploymentView)
+async def stop_deployment(
+    deployment_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> DeploymentView:
+    _require_role(principal, Role.OPERATOR)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        deployment = await repository.require_deployment(deployment_id, for_update=True)
+        if deployment.status in {DeploymentStatus.STOPPED, DeploymentStatus.SUPERSEDED}:
+            return deployment_view(deployment)
+        container_name = deployment.container_name
+    if container_name:
+        try:
+            await DockerDeploymentEngine(settings, artifact_store).stop(container_name)
+        except DeploymentError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        deployment = await repository.require_deployment(deployment_id, for_update=True)
+        await repository.set_deployment_state(deployment, status=DeploymentStatus.STOPPED)
+        return deployment_view(deployment)
 
 
 @app.get("/api/v1/legacy/capabilities")

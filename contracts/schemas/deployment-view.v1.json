@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "DeploymentStatus": {
+      "enum": [
+        "QUEUED",
+        "BUILDING",
+        "STARTING",
+        "READY",
+        "FAILED",
+        "STOPPED",
+        "SUPERSEDED"
+      ],
+      "title": "DeploymentStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "auth_policy": {
+      "title": "Auth Policy",
+      "type": "string"
+    },
+    "build_id": {
+      "title": "Build Id",
+      "type": "string"
+    },
+    "chat_endpoint": {
+      "title": "Chat Endpoint",
+      "type": "string"
+    },
+    "container_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Container Name"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "endpoint": {
+      "title": "Endpoint",
+      "type": "string"
+    },
+    "exposure": {
+      "enum": [
+        "private",
+        "public"
+      ],
+      "title": "Exposure",
+      "type": "string"
+    },
+    "failure_detail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Failure Detail"
+    },
+    "health_detail": {
+      "additionalProperties": true,
+      "title": "Health Detail",
+      "type": "object"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "image_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Digest"
+    },
+    "image_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Ref"
+    },
+    "max_concurrency": {
+      "title": "Max Concurrency",
+      "type": "integer"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "release_artifact_sha256": {
+      "title": "Release Artifact Sha256",
+      "type": "string"
+    },
+    "replicas": {
+      "title": "Replicas",
+      "type": "integer"
+    },
+    "solution_id": {
+      "title": "Solution Id",
+      "type": "string"
+    },
+    "solution_version": {
+      "title": "Solution Version",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/DeploymentStatus"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "build_id",
+    "solution_id",
+    "solution_version",
+    "release_artifact_sha256",
+    "name",
+    "exposure",
+    "endpoint",
+    "chat_endpoint",
+    "status",
+    "replicas",
+    "max_concurrency",
+    "auth_policy",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "DeploymentView",
+  "type": "object"
+}

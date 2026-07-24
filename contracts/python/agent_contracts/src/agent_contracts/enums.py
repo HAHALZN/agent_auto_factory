@@ -85,6 +85,16 @@ class ReviewDecision(StrEnum):
     REQUEST_CHANGES = "request_changes"
 
 
+class DeploymentStatus(StrEnum):
+    QUEUED = "QUEUED"
+    BUILDING = "BUILDING"
+    STARTING = "STARTING"
+    READY = "READY"
+    FAILED = "FAILED"
+    STOPPED = "STOPPED"
+    SUPERSEDED = "SUPERSEDED"
+
+
 class Role(StrEnum):
     PLATFORM_ADMIN = "PlatformAdmin"
     CAPABILITY_MAINTAINER = "CapabilityMaintainer"
