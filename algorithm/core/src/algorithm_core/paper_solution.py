@@ -28,6 +28,9 @@ from builtin_capabilities.paper_resources import (
 from algorithm_core.catalog import CapabilityCatalog
 
 PAPER_CAPABILITY_CHAIN = (
+    "artifact.bind",
+    "artifact.inspect",
+    "document.extract",
     "paper.ingest",
     "paper.structure-parse",
     "paper.chunk-understand",
@@ -41,6 +44,9 @@ PAPER_CAPABILITY_CHAIN = (
 )
 
 PAPER_SECTION_CAPABILITY_CHAIN = (
+    "artifact.bind",
+    "artifact.inspect",
+    "document.extract",
     "paper.ingest",
     "paper.structure-parse",
     "paper.chunk-understand",
@@ -48,6 +54,26 @@ PAPER_SECTION_CAPABILITY_CHAIN = (
     "paper.section-synthesize",
     "paper.export",
 )
+
+
+def _paper_node_id(index: int, capability_id: str) -> str:
+    """Keep established paper node identifiers stable as shared atoms are introduced."""
+    shared_prefix = {
+        "artifact.bind": "artifact_bind",
+        "artifact.inspect": "artifact_inspect",
+        "document.extract": "document_extract",
+    }
+    if capability_id in shared_prefix:
+        return shared_prefix[capability_id]
+    paper_index = index - 3
+    return f"paper_{paper_index:02d}_{capability_id.rsplit('.', 1)[-1].replace('-', '_')}"
+
+
+def _nodes_for_capabilities(
+    nodes: list[ManifestNode],
+    capability_ids: set[str],
+) -> list[str]:
+    return [node.id for node in nodes if node.capability.id in capability_ids]
 
 
 def paper_scope_excludes_knowledge(text: str) -> bool:
@@ -95,13 +121,17 @@ def build_standard_paper_manifest(
         resource_bindings = {binding[0]: binding[1]} if binding else {}
         nodes.append(
             ManifestNode(
-                id=f"paper_{index:02d}_{capability_id.rsplit('.', 1)[-1].replace('-', '_')}",
+                id=_paper_node_id(index, capability_id),
                 capability={
                     "id": capability.id,
                     "version": capability.version,
                     "content_sha256": capability.content_sha256,
                 },
-                config=analysis_config.model_dump(mode="json"),
+                config=(
+                    analysis_config.model_dump(mode="json")
+                    if capability_id.startswith("paper.")
+                    else {}
+                ),
                 timeout_seconds=capability.execution_profile.hard_timeout_seconds,
                 retry=capability.retry,
                 approval=ApprovalPolicy(required=False),
@@ -150,7 +180,16 @@ def build_standard_paper_manifest(
                 display_name="Paper ingestion",
                 goal="Validate and ingest a customer paper while preserving source identity.",
                 description="Secure source ingest and deterministic structure parsing.",
-                node_ids=[node.id for node in nodes[:2]],
+                node_ids=_nodes_for_capabilities(
+                    nodes,
+                    {
+                        "artifact.bind",
+                        "artifact.inspect",
+                        "document.extract",
+                        "paper.ingest",
+                        "paper.structure-parse",
+                    },
+                ),
                 input_schema_ref="inline://paper-analysis/input",
                 output_schema_ref="inline://paper-analysis/structured-source",
                 configurable_fields=[
@@ -165,7 +204,14 @@ def build_standard_paper_manifest(
                 display_name="Semantic analysis",
                 goal="Understand chunks, sections, and grounded relations.",
                 description="Chunk, section, and relation understanding.",
-                node_ids=[node.id for node in nodes[2:5]],
+                node_ids=_nodes_for_capabilities(
+                    nodes,
+                    {
+                        "paper.chunk-understand",
+                        "paper.section-analyze",
+                        "paper.relation-analyze",
+                    },
+                ),
                 input_schema_ref="inline://paper-analysis/structured-source",
                 output_schema_ref="inline://paper-analysis/semantic-understanding",
                 configurable_fields=[
@@ -183,7 +229,14 @@ def build_standard_paper_manifest(
                 display_name="Knowledge and evidence",
                 goal="Build evidence-bounded knowledge and a complete lineage graph.",
                 description="Extraction, evidence-bounded knowledge, and lineage graph.",
-                node_ids=[node.id for node in nodes[5:8]],
+                node_ids=_nodes_for_capabilities(
+                    nodes,
+                    {
+                        "paper.extraction-build",
+                        "paper.knowledge-build",
+                        "paper.graph-build",
+                    },
+                ),
                 input_schema_ref="inline://paper-analysis/semantic-understanding",
                 output_schema_ref="inline://paper-analysis/knowledge-evidence",
                 configurable_fields=[
@@ -200,7 +253,7 @@ def build_standard_paper_manifest(
                 display_name="Result delivery",
                 goal="Synthesize grounded findings and export immutable artifacts.",
                 description="Grounded synthesis and artifact export.",
-                node_ids=[node.id for node in nodes[8:]],
+                node_ids=_nodes_for_capabilities(nodes, {"paper.synthesize", "paper.export"}),
                 input_schema_ref="inline://paper-analysis/knowledge-evidence",
                 output_schema_ref="inline://paper-analysis/output",
                 configurable_fields=[
@@ -232,13 +285,17 @@ def build_section_paper_manifest(
         binding = resource_by_capability.get(capability_id)
         nodes.append(
             ManifestNode(
-                id=f"paper_{index:02d}_{capability_id.rsplit('.', 1)[-1].replace('-', '_')}",
+                id=_paper_node_id(index, capability_id),
                 capability={
                     "id": capability.id,
                     "version": capability.version,
                     "content_sha256": capability.content_sha256,
                 },
-                config=analysis_config.model_dump(mode="json"),
+                config=(
+                    analysis_config.model_dump(mode="json")
+                    if capability_id.startswith("paper.")
+                    else {}
+                ),
                 timeout_seconds=capability.execution_profile.hard_timeout_seconds,
                 retry=capability.retry,
                 approval=ApprovalPolicy(required=False),
@@ -277,7 +334,16 @@ def build_section_paper_manifest(
                 display_name="Paper ingestion",
                 goal="Validate and ingest a customer paper while preserving source identity.",
                 description="Secure source ingest and deterministic structure parsing.",
-                node_ids=[node.id for node in nodes[:2]],
+                node_ids=_nodes_for_capabilities(
+                    nodes,
+                    {
+                        "artifact.bind",
+                        "artifact.inspect",
+                        "document.extract",
+                        "paper.ingest",
+                        "paper.structure-parse",
+                    },
+                ),
                 input_schema_ref="inline://paper-analysis/input",
                 output_schema_ref="inline://paper-analysis/structured-source",
                 configurable_fields=[
@@ -292,7 +358,10 @@ def build_section_paper_manifest(
                 display_name="Structure and section analysis",
                 goal="Understand paper chunks and analyze each section.",
                 description="Chunk understanding and section-level findings.",
-                node_ids=[node.id for node in nodes[2:4]],
+                node_ids=_nodes_for_capabilities(
+                    nodes,
+                    {"paper.chunk-understand", "paper.section-analyze"},
+                ),
                 input_schema_ref="inline://paper-analysis/structured-source",
                 output_schema_ref="inline://paper-analysis/semantic-understanding",
                 configurable_fields=[
@@ -309,7 +378,10 @@ def build_section_paper_manifest(
                 display_name="Section report delivery",
                 goal="Synthesize section findings and export the report.",
                 description="Section-focused synthesis and artifact export.",
-                node_ids=[node.id for node in nodes[4:]],
+                node_ids=_nodes_for_capabilities(
+                    nodes,
+                    {"paper.section-synthesize", "paper.export"},
+                ),
                 input_schema_ref="inline://paper-analysis/semantic-understanding",
                 output_schema_ref="inline://paper-analysis/output",
                 configurable_fields=[

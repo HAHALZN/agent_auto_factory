@@ -23,6 +23,7 @@ from algorithm_core import (
     build_standard_paper_manifest,
 )
 from algorithm_core.handlers import RunSolutionHandler
+from algorithm_core.validation import AlgorithmManifestValidator
 from algorithm_task_worker.worker import _persisted_output, _step_state_summary
 from builtin_capabilities.catalog import builtin_manifests
 from builtin_capabilities.paper import (
@@ -80,6 +81,23 @@ def _source(text: str = PAPER_TEXT) -> dict[str, object]:
     }
 
 
+@pytest.mark.parametrize(
+    "builder",
+    [build_standard_paper_manifest, build_section_paper_manifest],
+)
+def test_paper_manifests_validate_with_shared_file_capabilities(builder: object) -> None:
+    catalog = CapabilityCatalog(builtin_manifests())
+    manifest = builder(catalog)  # type: ignore[operator]
+    AlgorithmManifestValidator(catalog).validate(manifest)
+    shared_nodes = [
+        node
+        for node in manifest.nodes
+        if node.capability.id in {"artifact.bind", "artifact.inspect", "document.extract"}
+    ]
+    assert shared_nodes
+    assert all(node.config == {} for node in shared_nodes)
+
+
 @pytest.mark.asyncio
 async def test_section_only_paper_manifest_runs_without_knowledge_pipeline() -> None:
     catalog = CapabilityCatalog(builtin_manifests())
@@ -134,6 +152,9 @@ async def test_standard_paper_manifest_runs_in_sandbox_with_traceable_output() -
     )
     analysis = StructuredPaperAnalysis.model_validate(result.output)
     assert [node.capability.id for node in manifest.nodes] == [
+        "artifact.bind",
+        "artifact.inspect",
+        "document.extract",
         "paper.ingest",
         "paper.structure-parse",
         "paper.chunk-understand",

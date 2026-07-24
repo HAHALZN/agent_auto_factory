@@ -16,7 +16,12 @@ from agent_contracts.mronj import (
 from jsonschema import Draft202012Validator
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 
-from builtin_capabilities.files import extract_document_text, inspect_file
+from builtin_capabilities.files import (
+    bind_artifact,
+    extract_document_text,
+    inspect_artifact,
+    inspect_file,
+)
 from builtin_capabilities.mronj.pipeline import _fallback_advice
 from builtin_capabilities.mronj.resources import release_resource_files
 from builtin_capabilities.mronj.rules import build_patient_profile, score_risk, validate_profile
@@ -334,6 +339,9 @@ def create_executor_registry(
     if (model_gateway is None) != (model_profile is None):
         raise ValueError("model_gateway and model_profile must be supplied together")
     registry = ExecutorRegistry()
+    registry.register("artifact.bind", bind_artifact)
+    registry.register("artifact.inspect", inspect_artifact)
+    registry.register("document.extract", extract_document_text)
     registry.register("file.inspect", inspect_file)
     registry.register("document.text-extract", extract_document_text)
     registry.register("mronj.profile-extract", extract_profile_v1_0_0)

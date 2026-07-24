@@ -4,10 +4,14 @@ The paper workflow is a native Agent Auto Factory solution. PamiAgent commit
 `b765f9d9d425f7c0528d5e57b3a254bc378a1371` is a read-only behavior baseline and
 is not copied into the image or imported at runtime.
 
-The standard solution contains exactly these paper capabilities:
+The standard solution starts with three reusable document atoms, then composes
+the paper-specific analysis capabilities:
 
 ```text
-paper.ingest
+artifact.bind
+  -> artifact.inspect
+  -> document.extract
+  -> paper.ingest
   -> paper.structure-parse
   -> paper.chunk-understand
   -> paper.section-analyze
@@ -19,7 +23,11 @@ paper.ingest
   -> paper.export
 ```
 
-`paper_ingestion` and `result_delivery` are fixed boundary blocks.
+`artifact.bind` creates an execution-scoped reference with a SHA-256 digest;
+`artifact.inspect` validates the file signature and supported type; and
+`document.extract` emits reusable text, tables, warnings, and extraction
+metadata. Any future document workflow can compose the same three atoms without
+copying paper-specific code. `paper_ingestion` and `result_delivery` are fixed boundary blocks.
 `semantic_analysis` and `knowledge_evidence` can be customized or used inside a
 bounded adaptive block. Parsing and export cannot be placed inside a dynamic
 planner. Every model-dependent stage has a deterministic fallback; invalid
@@ -49,7 +57,10 @@ rule-version proposal, and cross-block second confirmation.
 
 With Compose running, create a paper-oriented design whose input schema requires
 `paper_source` and whose output requires `result`, apply the generated proposal,
-then submit:
+then either paste a source payload for a lightweight text test, or upload one
+`.pdf`, `.docx`, `.txt`, `.md`, or `.json` file in the sandbox. Upload mode
+stores the object in Runtime, sends only its `ArtifactRef` to Builder, and
+hydrates bytes only inside the Algorithm Worker. The text form is:
 
 ```json
 {

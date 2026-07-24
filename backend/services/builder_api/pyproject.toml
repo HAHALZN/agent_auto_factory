@@ -6,6 +6,7 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
   "agent-sdk",
+  "algorithm-core",
   "builtin-capabilities",
   "capability-registry",
   "evaluation-engine",
@@ -31,6 +32,7 @@ packages = ["src/builder_api"]
 [tool.uv.sources]
 agent-contracts = { workspace = true }
 agent-sdk = { workspace = true }
+algorithm-core = { workspace = true }
 builtin-capabilities = { workspace = true }
 capability-registry = { workspace = true }
 evaluation-engine = { workspace = true }

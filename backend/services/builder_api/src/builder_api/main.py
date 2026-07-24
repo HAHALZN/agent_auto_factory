@@ -14,7 +14,6 @@ from agent_contracts import (
     BuildStatus,
     BuildView,
     BusinessTaskType,
-    CapabilityManifest,
     ConversationRouteRequest,
     ConversationRouteResponse,
     CreateBuildRequest,
@@ -75,7 +74,6 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from task_api.repository import BusinessTaskRepository, business_task_view
 
-from builder_api.conversation import route_conversation
 from builder_api.dependencies import (
     authenticated_principal,
     database,
@@ -87,6 +85,7 @@ from builder_api.deployments import DeploymentError, DockerDeploymentEngine
 from builder_api.errors import Conflict, InvalidRequest, ResourceNotFound
 from builder_api.flows import schedule_build_evaluation, schedule_build_plan
 from builder_api.repository import BuilderRepository
+from builder_api.requirement_context import requirement_from_conversation
 from builder_api.service import (
     BuilderService,
     build_view,
@@ -195,27 +194,47 @@ async def route_conversation_turn(
     request: ConversationRouteRequest,
     principal: Annotated[Principal, Depends(authenticated_principal)],
 ) -> ConversationRouteResponse:
-    """Answer general questions synchronously and identify workflow actions.
-
-    No BusinessTask is created here.  The browser creates a task only after a
-    WORKFLOW_BUILD or WORKFLOW_EDIT result has been returned.
-    """
-
     _require_role(principal, Role.BUSINESS_DESIGNER)
-    try:
-        capabilities = await _algorithm_capabilities(principal=principal, query="")
-    except HTTPException:
-        capabilities = []
-    return route_conversation(
-        request.message,
-        has_active_design=request.has_active_design,
-        has_pending_proposal=request.has_pending_proposal,
-        selected_node_ids=request.selected_node_ids,
-        capabilities=[
-            CapabilityManifest.model_validate(item)
-            for item in capabilities
-        ],
+    return await _requirement_agent_turn(
+        principal=principal,
+        request=request,
     )
+
+
+async def _requirement_agent_turn(
+    *,
+    principal: Principal,
+    request: ConversationRouteRequest,
+) -> ConversationRouteResponse:
+    request_id = str(uuid4())
+    token = issue_service_token(
+        subject=settings.business_service_name,
+        audience=settings.algorithm_service_audience,
+        request_id=request_id,
+        business_task_id="requirement-agent",
+        workspace_id=str(principal.workspace_id),
+        settings=settings,
+    )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=3.0)) as client:
+            response = await client.post(
+                f"{settings.algorithm_service_base_url.rstrip('/')}/internal/v1/requirement-agent/turn",
+                params={
+                    "workspace_id": str(principal.workspace_id),
+                    "request_id": request_id,
+                },
+                headers={"Authorization": f"Bearer {token}"},
+                json=request.model_dump(mode="json"),
+            )
+        response.raise_for_status()
+        return ConversationRouteResponse.model_validate(response.json())
+    except (httpx.HTTPError, ValueError) as exc:
+        detail = "需求理解 Agent 不可用，请检查模型服务配置。"
+        if isinstance(exc, httpx.HTTPStatusError):
+            payload = exc.response.json() if exc.response.content else {}
+            if isinstance(payload, dict) and isinstance(payload.get("detail"), str):
+                detail = payload["detail"]
+        raise HTTPException(status_code=503, detail=detail) from exc
 
 
 async def _algorithm_capabilities(
@@ -473,21 +492,9 @@ async def create_design_session(
     _require_role(principal, Role.BUSINESS_DESIGNER)
     if not settings.algorithm_task_design_enabled:
         raise HTTPException(status_code=503, detail="conversational design is disabled")
-    initial_spec = RequirementSpec(
-        business_goal=request.message,
-        audience_roles=["业务设计人员"],
-        input_schema={
-            "type": "object",
-            "properties": {"message": {"type": "string"}},
-            "required": ["message"],
-            "additionalProperties": True,
-        },
-        output_schema={
-            "type": "object",
-            "properties": {"result": {}},
-            "required": ["result"],
-            "additionalProperties": True,
-        },
+    initial_spec, planning_context = requirement_from_conversation(
+        message=request.message,
+        confirmed_facts=request.confirmed_facts,
     )
     async with database.session(workspace_id=principal.workspace_id) as session:
         repository = BuilderRepository(session, principal)
@@ -510,8 +517,8 @@ async def create_design_session(
         requirement=initial_spec,
         requirement_version=1,
         manifest_revision=0,
-        user_message=request.message,
-        recent_messages=[DesignMessageContext(role="user", content=request.message)],
+        user_message=planning_context,
+        recent_messages=[DesignMessageContext(role="user", content=planning_context)],
         solution_version=request.solution_version,
     )
     try:
@@ -655,7 +662,10 @@ async def create_design_turn(
             manifest = SolutionManifest.model_validate(candidate_manifest)
         if request.selected_node_ids:
             if manifest is None:
-                raise InvalidRequest("selected nodes require a current or candidate manifest")
+                raise InvalidRequest(
+                    "选中的节点尚未写入当前流程版本，请先点击“应用为新版本”，"
+                    "再进行智能删除或关联流程分析。"
+                )
             known_node_ids = {node.id for node in manifest.nodes}
             unknown_node_ids = set(request.selected_node_ids) - known_node_ids
             if unknown_node_ids:

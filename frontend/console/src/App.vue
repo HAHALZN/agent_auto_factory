@@ -22,6 +22,7 @@ import type {
   CapabilityAnswer,
   CapabilityManifest,
   ConversationRouteResponse,
+  RequirementAgentMode,
   ConversationSuggestedAction,
   DesignMessageView,
   DesignSessionView,
@@ -47,6 +48,12 @@ type SandboxMessage = {
   task?: BusinessTaskView
 }
 
+type UploadedArtifact = {
+  id: string
+  filename: string
+  content_type: string
+}
+
 type GeneralConversationMessage = {
   id: string
   role: 'user' | 'assistant'
@@ -56,17 +63,26 @@ type GeneralConversationMessage = {
   capabilities?: CapabilityManifest[]
 }
 
+type RequirementConversationTab = {
+  id: string
+  title: string
+  draft: string
+  messages: GeneralConversationMessage[]
+  pendingBuildMessage: string
+  mode: RequirementAgentMode
+  facts: Record<string, unknown>
+  missingFacts: string[]
+}
+
 const auth = useSessionStore()
 const busy = ref(false)
 const processingLabel = ref('')
 const processingElapsedSeconds = ref(0)
 const error = ref('')
 const notice = ref('')
-const goal = ref('')
 const turnMessage = ref('')
 const designSession = ref<DesignSessionView | null>(null)
 const messages = ref<DesignMessageView[]>([])
-const generalMessages = ref<GeneralConversationMessage[]>([])
 const build = ref<BuildView | null>(null)
 const proposal = ref<ProposalState | null>(null)
 const proposalDetailsOpen = ref(false)
@@ -90,8 +106,56 @@ const sandboxMessages = ref<SandboxMessage[]>([])
 const sandboxEntrypoint = ref('')
 const sandboxPaperFilename = ref('sandbox-paper.txt')
 const sandboxPaperText = ref('')
+const sandboxFile = ref<File | null>(null)
 const sandboxExpectedNodeIds = ref<string[]>([])
 const sandboxExecutedNodeIds = ref<string[]>([])
+let requirementConversationSequence = 0
+
+function createRequirementConversationTab(): RequirementConversationTab {
+  requirementConversationSequence += 1
+  return {
+    id: `requirement-${newIdempotencyKey()}`,
+    title: `对话 ${requirementConversationSequence}`,
+    draft: '',
+    messages: [],
+    pendingBuildMessage: '',
+    mode: 'general',
+    facts: {},
+    missingFacts: [],
+  }
+}
+
+const initialRequirementConversation = createRequirementConversationTab()
+const requirementConversationTabs = ref<RequirementConversationTab[]>([
+  initialRequirementConversation,
+])
+const activeRequirementConversationId = ref(initialRequirementConversation.id)
+const activeRequirementConversation = computed(() => {
+  return (
+    requirementConversationTabs.value.find(
+      (item) => item.id === activeRequirementConversationId.value,
+    ) ?? requirementConversationTabs.value[0]
+  )
+})
+const goal = computed<string>({
+  get: () => activeRequirementConversation.value.draft,
+  set: (value) => {
+    activeRequirementConversation.value.draft = value
+  },
+})
+const generalMessages = computed(() => activeRequirementConversation.value.messages)
+const pendingBuildMessage = computed<string>({
+  get: () => activeRequirementConversation.value.pendingBuildMessage,
+  set: (value) => {
+    activeRequirementConversation.value.pendingBuildMessage = value
+  },
+})
+const requirementFacts = computed<Record<string, unknown>>({
+  get: () => activeRequirementConversation.value.facts,
+  set: (value) => {
+    activeRequirementConversation.value.facts = value
+  },
+})
 const deployments = ref<DeploymentView[]>([])
 const deploymentName = ref('')
 let processingStartedAt = 0
@@ -103,6 +167,15 @@ const candidateManifest = computed(
   () => proposal.value?.manifest ?? selectedDeleteOption.value?.manifest ?? null,
 )
 const canvasManifest = computed(() => currentManifest.value ?? candidateManifest.value)
+const smartDeleteUnavailableReason = computed(() => {
+  if (proposal.value || selectedDeleteOption.value) {
+    return '当前候选流程尚未应用，请先点击“应用为新版本”，再进行智能删除或关联流程分析。'
+  }
+  if (!build.value?.current_manifest_revision) {
+    return '当前流程尚无已应用版本，请先生成候选流程并点击“应用为新版本”。'
+  }
+  return ''
+})
 const activeSandboxEntrypoint = computed(() => {
   const entrypoints = build.value?.manifest?.entrypoints ?? []
   return entrypoints.find((item) => item.name === sandboxEntrypoint.value) ?? entrypoints[0] ?? null
@@ -116,7 +189,9 @@ const sandboxInputMode = computed<'message' | 'paper' | 'artifact'>(() => {
 const sandboxInputReady = computed(() => {
   if (!activeSandboxEntrypoint.value) return false
   if (sandboxInputMode.value === 'message') return Boolean(sandboxMessage.value.trim())
-  return Boolean(sandboxPaperFilename.value.trim() && sandboxPaperText.value.trim())
+  return Boolean(
+    sandboxPaperFilename.value.trim() && (sandboxFile.value || sandboxPaperText.value.trim()),
+  )
 })
 const selectedAgentNodeIds = computed(() => {
   const manifest = candidateManifest.value ?? currentManifest.value
@@ -319,18 +394,61 @@ async function stopDeployment(deployment: DeploymentView): Promise<void> {
   }, '正在停止 Agent 服务')
 }
 
+function addRequirementConversation(): void {
+  if (designSession.value) return
+  const conversation = createRequirementConversationTab()
+  requirementConversationTabs.value.push(conversation)
+  activeRequirementConversationId.value = conversation.id
+}
+
+function selectRequirementConversation(conversationId: string): void {
+  if (busy.value || designSession.value) return
+  activeRequirementConversationId.value = conversationId
+}
+
+function closeRequirementConversation(conversationId: string): void {
+  if (
+    busy.value
+    || designSession.value
+    || requirementConversationTabs.value.length === 1
+  ) return
+  const index = requirementConversationTabs.value.findIndex(
+    (item) => item.id === conversationId,
+  )
+  if (index < 0) return
+  requirementConversationTabs.value.splice(index, 1)
+  if (activeRequirementConversationId.value === conversationId) {
+    const nextIndex = Math.min(index, requirementConversationTabs.value.length - 1)
+    activeRequirementConversationId.value = requirementConversationTabs.value[nextIndex].id
+  }
+}
+
+function requirementConversationTitle(message: string): string {
+  const normalized = message.replace(/\s+/g, ' ').trim()
+  const characters = [...normalized]
+  return characters.length > 12
+    ? `${characters.slice(0, 12).join('')}…`
+    : normalized
+}
+
 async function createDesignSession(message = goal.value.trim()): Promise<void> {
   if (!message) return
   await perform(async () => {
     await ensureLogin()
     const accepted = await post<DesignTurnAccepted>(
       `/builder/api/v1/workspaces/${auth.workspaceId}/design-sessions`,
-      { message, solution_version: '1.0.0' },
+      {
+        message,
+        confirmed_facts: requirementFacts.value,
+        solution_version: '1.0.0',
+      },
       { 'Idempotency-Key': newIdempotencyKey() },
     )
     const task = await waitForTask(accepted.business_task_id)
     consumeDesignResult(task)
     await refreshSession(accepted.build_id)
+    pendingBuildMessage.value = ''
+    goal.value = ''
     notice.value = proposal.value
       ? '候选流程已生成，确认后才会成为 Manifest Revision 1'
       : '需求已记录，请继续回答澄清问题'
@@ -377,11 +495,33 @@ async function submitDesignTurn(
 }
 
 async function routeInitialMessage(): Promise<void> {
+  const conversation = activeRequirementConversation.value
   const message = goal.value.trim()
   if (!message) return
+  if (!conversation.messages.length) {
+    conversation.title = requirementConversationTitle(message)
+  }
   const route = await routeConversation(message, false)
-  if (route.intent === 'WORKFLOW_BUILD') {
-    await createDesignSession(message)
+  conversation.draft = ''
+  const canStartBuild =
+    route.intent === 'WORKFLOW_BUILD'
+    && route.mode === 'build_confirmation'
+    && route.build_ready
+  conversation.pendingBuildMessage = canStartBuild ? message : ''
+  if (route.intent !== 'GENERAL_QA' && route.intent !== 'CAPABILITY_QA') {
+    conversation.messages.push(
+      { id: `user-${Date.now()}`, role: 'user', content: message },
+      {
+        id: `assistant-${Date.now() + 1}`,
+        role: 'assistant',
+        content: route.reply,
+        contextHint: canStartBuild
+          ? '需求信息已达到候选流程构建条件；Enter 仅发送需求，不会直接启动构建。'
+          : null,
+        suggestedActions: route.suggested_actions,
+        capabilities: route.capabilities,
+      },
+    )
   }
 }
 
@@ -394,14 +534,21 @@ async function routeConversation(
   error.value = ''
   notice.value = ''
   try {
+    const conversation = activeRequirementConversation.value
     const route = await post<ConversationRouteResponse>('/builder/api/v1/conversation/route', {
       message,
+      client_session_id: conversation.id,
+      build_id: build.value?.id ?? null,
+      manifest_revision: build.value?.current_manifest_revision ?? null,
       has_active_design: hasActiveDesign,
       has_pending_proposal: Boolean(proposal.value || selectedDeleteOption.value),
       selected_node_ids: selectedNodeIds.value,
     }, { 'Idempotency-Key': newIdempotencyKey() })
+    conversation.mode = route.mode
+    conversation.facts = route.confirmed_facts
+    conversation.missingFacts = route.missing_facts
     if (route.intent === 'GENERAL_QA' || route.intent === 'CAPABILITY_QA') {
-      generalMessages.value.push(
+      conversation.messages.push(
         { id: `user-${Date.now()}`, role: 'user', content: message },
         {
           id: `assistant-${Date.now()}`,
@@ -552,6 +699,11 @@ function consumeRevisionProposal(task: BusinessTaskView): void {
 
 async function requestSmartDelete(nodeIds: string[]): Promise<void> {
   if (!designSession.value || !nodeIds.length) return
+  if (smartDeleteUnavailableReason.value) {
+    notice.value = ''
+    error.value = smartDeleteUnavailableReason.value
+    return
+  }
   selectedNodeIds.value = nodeIds
   const names = nodeIds.map(nodeBusinessName).join('、')
   await perform(async () => {
@@ -722,6 +874,38 @@ function sandboxRequestInput(): Record<string, unknown> {
   return { message: sandboxMessage.value.trim() }
 }
 
+function sandboxFileSelected(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  sandboxFile.value = file
+  if (file) {
+    sandboxPaperFilename.value = file.name
+    sandboxPaperText.value = ''
+  }
+}
+
+async function uploadSandboxArtifact(): Promise<UploadedArtifact | null> {
+  const file = sandboxFile.value
+  if (!file) return null
+  const form = new FormData()
+  form.set('file', file)
+  return api<UploadedArtifact>('/runtime/api/v1/artifacts', {
+    method: 'POST',
+    body: form,
+  })
+}
+
+function sandboxArtifactInput(artifact: UploadedArtifact): Record<string, unknown> {
+  const source = {
+    artifact_id: artifact.id,
+    filename: artifact.filename,
+    content_type: artifact.content_type,
+  }
+  return sandboxInputMode.value === 'paper'
+    ? { paper_source: source }
+    : { artifact_payload: source }
+}
+
 function sandboxDisplayInput(): string {
   if (sandboxInputMode.value === 'message') return sandboxMessage.value.trim()
   return `${sandboxInputMode.value === 'paper' ? '论文' : '文件'}输入：${sandboxPaperFilename.value.trim()}`
@@ -767,7 +951,6 @@ async function waitForSandboxTask(taskId: string, messageId: string): Promise<Bu
 async function runSandbox(): Promise<void> {
   if (!build.value?.manifest || !sandboxInputReady.value || !activeSandboxEntrypoint.value) return
   const input = sandboxDisplayInput()
-  const requestInput = sandboxRequestInput()
   const assistantMessageId = newIdempotencyKey()
   sandboxMessages.value.push({
     id: newIdempotencyKey(),
@@ -786,11 +969,16 @@ async function runSandbox(): Promise<void> {
   error.value = ''
   notice.value = ''
   try {
+    const uploadedArtifact = await uploadSandboxArtifact()
+    const requestInput = uploadedArtifact
+      ? sandboxArtifactInput(uploadedArtifact)
+      : sandboxRequestInput()
     const accepted = await post<BusinessTaskView>(
       `/builder/api/v1/builds/${build.value.id}/sandbox-runs`,
       {
         entrypoint: activeSandboxEntrypoint.value.name,
         input: requestInput,
+        artifact_refs: uploadedArtifact ? [uploadedArtifact.id] : [],
       },
       { 'Idempotency-Key': newIdempotencyKey() },
     )
@@ -887,6 +1075,45 @@ onUnmounted(stopProcessing)
             </span>
           </div>
         </div>
+
+        <nav class="requirement-conversation-tabs" aria-label="业务需求对话列表">
+          <div
+            v-for="conversation in requirementConversationTabs"
+            :key="conversation.id"
+            class="requirement-conversation-tab"
+            :class="{ active: conversation.id === activeRequirementConversationId }"
+          >
+            <button
+              type="button"
+              class="requirement-conversation-select"
+              :aria-current="
+                conversation.id === activeRequirementConversationId ? 'page' : undefined
+              "
+              :disabled="busy || Boolean(designSession)"
+              @click="selectRequirementConversation(conversation.id)"
+            >
+              {{ conversation.title }}
+            </button>
+            <button
+              v-if="requirementConversationTabs.length > 1"
+              type="button"
+              class="requirement-conversation-close"
+              :disabled="busy || Boolean(designSession)"
+              :aria-label="`关闭${conversation.title}`"
+              @click.stop="closeRequirementConversation(conversation.id)"
+            >
+              ×
+            </button>
+          </div>
+          <button
+            type="button"
+            class="requirement-conversation-add"
+            :disabled="busy || Boolean(designSession)"
+            @click="addRequirementConversation"
+          >
+            ＋ 新对话
+          </button>
+        </nav>
 
         <div v-if="generalMessages.length || messages.length" class="chat-messages">
           <article
@@ -1031,9 +1258,6 @@ onUnmounted(stopProcessing)
           <div class="composer-actions">
             <button :disabled="busy || !goal.trim()" @click="routeInitialMessage">
               发送（Enter）
-            </button>
-            <button class="primary" :disabled="busy || !goal.trim()" @click="createDesignSession()">
-              {{ busy ? `处理中 ${formatElapsed(processingElapsedSeconds)}` : '开始构建' }}
             </button>
           </div>
         </div>
@@ -1230,10 +1454,17 @@ onUnmounted(stopProcessing)
             <button
               class="smart-delete-trigger"
               :disabled="busy"
+              :title="smartDeleteUnavailableReason || '分析删除当前节点对关联流程的影响'"
               @click="requestSmartDelete(selectedNodeIds)"
             >
               智能删除并分析关联流程
             </button>
+            <small
+              v-if="smartDeleteUnavailableReason"
+              class="smart-delete-unavailable-hint"
+            >
+              {{ smartDeleteUnavailableReason }}
+            </small>
           </div>
             <p>{{ inspectedCapabilityPresentation.summary }}</p>
             <div v-if="inspectedCapabilityPresentation.businessUses.length" class="business-use-list">
@@ -1278,6 +1509,23 @@ onUnmounted(stopProcessing)
           </div>
         </section>
 
+        <section v-if="!designSession" class="build-start-card">
+          <span>流程构建</span>
+          <strong>确认后生成候选流程</strong>
+          <p v-if="pendingBuildMessage">
+            已收到构建需求，可生成流程草稿。这里确认的是流程结构；实际论文或其他业务文件
+            在候选流程生成后，于沙箱测试或正式调用时上传。
+          </p>
+          <p v-else>先在左侧发送业务需求；系统识别为流程构建后，会在这里提供确认操作。</p>
+          <button
+            class="primary"
+            :disabled="busy || !pendingBuildMessage"
+            @click="createDesignSession(pendingBuildMessage)"
+          >
+            {{ busy ? `处理中 ${formatElapsed(processingElapsedSeconds)}` : '开始构建候选流程' }}
+          </button>
+        </section>
+
         <section class="sandbox-panel">
           <div class="panel-heading">
             <div>
@@ -1317,7 +1565,14 @@ onUnmounted(stopProcessing)
                 </span>
               </div>
               <p>{{ message.content }}</p>
-              <details v-if="message.task" class="sandbox-details">
+              <div
+                v-if="message.task && message.status === 'running'"
+                class="sandbox-progress-note"
+              >
+                <span class="processing-spinner" aria-hidden="true"></span>
+                <span>算法正在执行，节点明细和结构化结果将在完成后回传。</span>
+              </div>
+              <details v-else-if="message.task" class="sandbox-details">
                 <summary>
                   执行详情 · {{ taskSteps(message.task).length }} 个节点
                 </summary>
@@ -1358,6 +1613,17 @@ onUnmounted(stopProcessing)
                 placeholder="输入测试消息，例如：患者使用药物后拔牙创口不愈。"
                 @keydown.enter.exact.prevent="runSandbox"
               />
+              <label class="sandbox-field">
+                <span>或上传文件</span>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md,.json"
+                  @change="sandboxFileSelected"
+                />
+              </label>
+              <p v-if="sandboxFile" class="sandbox-upload-note">
+                已选择 {{ sandboxFile.name }}；执行时将上传并以 ArtifactRef 注入沙箱。
+              </p>
             </template>
             <template v-else>
               <label class="sandbox-field">

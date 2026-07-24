@@ -393,6 +393,18 @@
       "title": "QualityGate",
       "type": "object"
     },
+    "RequirementAgentMode": {
+      "enum": [
+        "general",
+        "requirement_discovery",
+        "build_confirmation",
+        "designing",
+        "agent_configuration",
+        "sandbox_diagnosis"
+      ],
+      "title": "RequirementAgentMode",
+      "type": "string"
+    },
     "ResourceSlotSpec": {
       "additionalProperties": false,
       "properties": {
@@ -525,6 +537,11 @@
   },
   "additionalProperties": false,
   "properties": {
+    "build_ready": {
+      "default": false,
+      "title": "Build Ready",
+      "type": "boolean"
+    },
     "capabilities": {
       "items": {
         "$ref": "#/$defs/CapabilityManifest"
@@ -532,6 +549,11 @@
       "maxItems": 5,
       "title": "Capabilities",
       "type": "array"
+    },
+    "confirmed_facts": {
+      "additionalProperties": true,
+      "title": "Confirmed Facts",
+      "type": "object"
     },
     "context_hint": {
       "anyOf": [
@@ -548,6 +570,18 @@
     },
     "intent": {
       "$ref": "#/$defs/ConversationIntent"
+    },
+    "missing_facts": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Missing Facts",
+      "type": "array"
+    },
+    "mode": {
+      "$ref": "#/$defs/RequirementAgentMode",
+      "default": "general"
     },
     "question_kind": {
       "anyOf": [

@@ -336,13 +336,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Route Conversation Turn
-         * @description Answer general questions synchronously and identify workflow actions.
-         *
-         *     No BusinessTask is created here.  The browser creates a task only after a
-         *     WORKFLOW_BUILD or WORKFLOW_EDIT result has been returned.
-         */
+        /** Route Conversation Turn */
         post: operations["route_conversation_turn_api_v1_conversation_route_post"];
         delete?: never;
         options?: never;
@@ -1079,6 +1073,10 @@ export interface components {
         ConversationIntent: "GENERAL_QA" | "CAPABILITY_QA" | "WORKFLOW_BUILD" | "WORKFLOW_EDIT";
         /** ConversationRouteRequest */
         ConversationRouteRequest: {
+            /** Build Id */
+            build_id?: string | null;
+            /** Client Session Id */
+            client_session_id: string;
             /**
              * Has Active Design
              * @default false
@@ -1089,6 +1087,8 @@ export interface components {
              * @default false
              */
             has_pending_proposal: boolean;
+            /** Manifest Revision */
+            manifest_revision?: number | null;
             /** Message */
             message: string;
             /** Selected Node Ids */
@@ -1096,11 +1096,24 @@ export interface components {
         };
         /** ConversationRouteResponse */
         ConversationRouteResponse: {
+            /**
+             * Build Ready
+             * @default false
+             */
+            build_ready: boolean;
             /** Capabilities */
             capabilities?: components["schemas"]["CapabilityManifest"][];
+            /** Confirmed Facts */
+            confirmed_facts?: {
+                [key: string]: unknown;
+            };
             /** Context Hint */
             context_hint?: string | null;
             intent: components["schemas"]["ConversationIntent"];
+            /** Missing Facts */
+            missing_facts?: string[];
+            /** @default general */
+            mode: components["schemas"]["RequirementAgentMode"];
             question_kind?: components["schemas"]["GeneralQuestionKind"] | null;
             /** Reply */
             reply: string;
@@ -1162,6 +1175,10 @@ export interface components {
         };
         /** CreateDesignSessionRequest */
         CreateDesignSessionRequest: {
+            /** Confirmed Facts */
+            confirmed_facts?: {
+                [key: string]: unknown;
+            };
             /** Message */
             message: string;
             /**
@@ -1752,6 +1769,11 @@ export interface components {
             /** Node Id */
             node_id: string;
         };
+        /**
+         * RequirementAgentMode
+         * @enum {string}
+         */
+        RequirementAgentMode: "general" | "requirement_discovery" | "build_confirmation" | "designing" | "agent_configuration" | "sandbox_diagnosis";
         /** RequirementReadinessReport */
         RequirementReadinessReport: {
             /** Draft Gaps */

@@ -13,6 +13,7 @@ class ModelProfile(StrictModel):
     base_url: str
     model: str
     api_key_secret_ref: str
+    api_style: Literal["chat_completions", "responses"] = "chat_completions"
     timeout_seconds: float = Field(default=120, gt=0, le=600)
     max_retries: int = Field(default=1, ge=0, le=5)
     supports_json_schema: bool = True

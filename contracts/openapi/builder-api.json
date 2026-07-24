@@ -944,6 +944,23 @@
       "ConversationRouteRequest": {
         "additionalProperties": false,
         "properties": {
+          "build_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Id"
+          },
+          "client_session_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Client Session Id",
+            "type": "string"
+          },
           "has_active_design": {
             "default": false,
             "title": "Has Active Design",
@@ -953,6 +970,18 @@
             "default": false,
             "title": "Has Pending Proposal",
             "type": "boolean"
+          },
+          "manifest_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest Revision"
           },
           "message": {
             "maxLength": 20000,
@@ -970,7 +999,8 @@
           }
         },
         "required": [
-          "message"
+          "message",
+          "client_session_id"
         ],
         "title": "ConversationRouteRequest",
         "type": "object"
@@ -978,6 +1008,11 @@
       "ConversationRouteResponse": {
         "additionalProperties": false,
         "properties": {
+          "build_ready": {
+            "default": false,
+            "title": "Build Ready",
+            "type": "boolean"
+          },
           "capabilities": {
             "items": {
               "$ref": "#/components/schemas/CapabilityManifest"
@@ -985,6 +1020,11 @@
             "maxItems": 5,
             "title": "Capabilities",
             "type": "array"
+          },
+          "confirmed_facts": {
+            "additionalProperties": true,
+            "title": "Confirmed Facts",
+            "type": "object"
           },
           "context_hint": {
             "anyOf": [
@@ -1000,6 +1040,18 @@
           },
           "intent": {
             "$ref": "#/components/schemas/ConversationIntent"
+          },
+          "missing_facts": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Missing Facts",
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RequirementAgentMode",
+            "default": "general"
           },
           "question_kind": {
             "anyOf": [
@@ -1152,6 +1204,11 @@
       "CreateDesignSessionRequest": {
         "additionalProperties": false,
         "properties": {
+          "confirmed_facts": {
+            "additionalProperties": true,
+            "title": "Confirmed Facts",
+            "type": "object"
+          },
           "message": {
             "maxLength": 20000,
             "minLength": 1,
@@ -2916,6 +2973,18 @@
         ],
         "title": "ReplaceCapabilityCommand",
         "type": "object"
+      },
+      "RequirementAgentMode": {
+        "enum": [
+          "general",
+          "requirement_discovery",
+          "build_confirmation",
+          "designing",
+          "agent_configuration",
+          "sandbox_diagnosis"
+        ],
+        "title": "RequirementAgentMode",
+        "type": "string"
       },
       "RequirementReadinessReport": {
         "additionalProperties": false,
@@ -6093,7 +6162,6 @@
     },
     "/api/v1/conversation/route": {
       "post": {
-        "description": "Answer general questions synchronously and identify workflow actions.\n\nNo BusinessTask is created here.  The browser creates a task only after a\nWORKFLOW_BUILD or WORKFLOW_EDIT result has been returned.",
         "operationId": "route_conversation_turn_api_v1_conversation_route_post",
         "parameters": [
           {

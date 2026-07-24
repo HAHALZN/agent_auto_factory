@@ -92,6 +92,14 @@ export type ConversationIntent =
   | 'WORKFLOW_BUILD'
   | 'WORKFLOW_EDIT'
 
+export type RequirementAgentMode =
+  | 'general'
+  | 'requirement_discovery'
+  | 'build_confirmation'
+  | 'designing'
+  | 'agent_configuration'
+  | 'sandbox_diagnosis'
+
 export type GeneralQuestionKind =
   | 'GREETING'
   | 'PLATFORM_OVERVIEW'
@@ -114,6 +122,10 @@ export interface ConversationRouteResponse {
   context_hint: string | null
   suggested_actions: ConversationSuggestedAction[]
   capabilities: CapabilityManifest[]
+  mode: RequirementAgentMode
+  confirmed_facts: Record<string, unknown>
+  missing_facts: string[]
+  build_ready: boolean
 }
 
 export interface GraphLayoutNode {

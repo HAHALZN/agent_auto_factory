@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 from pathlib import PurePath
@@ -33,6 +34,29 @@ async def inspect_file(state: JsonObject) -> JsonObject:
             "supported": True,
         },
     }
+
+
+async def bind_artifact(state: JsonObject) -> JsonObject:
+    """Create a stable, execution-scoped ArtifactRef from an uploaded payload."""
+    payload = _payload(state)
+    content = _decode(payload)
+    filename = str(payload["filename"])
+    return {
+        **state,
+        "artifact_payload": payload,
+        "artifact_ref": {
+            "artifact_id": str(payload.get("artifact_id") or ""),
+            "filename": filename,
+            "content_type": str(payload.get("content_type") or "application/octet-stream"),
+            "size_bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+        },
+    }
+
+
+async def inspect_artifact(state: JsonObject) -> JsonObject:
+    inspected = await inspect_file(state)
+    return {**inspected, "artifact_profile": inspected["file_profile"]}
 
 
 async def extract_document_text(state: JsonObject) -> JsonObject:
@@ -78,28 +102,38 @@ async def extract_document_text(state: JsonObject) -> JsonObject:
             "sha256": str(artifact_ref.get("sha256") or ""),
             "extraction_method": method,
         }
+    document_content = {
+        "filename": filename,
+        "content_type": str(payload.get("content_type") or "application/octet-stream"),
+        "text": text[:24_000],
+        "tables": tables[:8],
+        "warnings": warnings,
+        "extraction_method": method,
+        "degraded": bool(warnings),
+    }
     return {
         **state,
-        "extracted_content": {
-            "filename": filename,
-            "content_type": str(payload.get("content_type") or "application/octet-stream"),
-            "text": text[:24_000],
-            "tables": tables[:8],
-            "warnings": warnings,
-            "extraction_method": method,
-            "degraded": bool(warnings),
-        },
+        "extracted_content": document_content,
+        "document_content": document_content,
         "record_source": record_source,
     }
 
 
 def _payload(state: JsonObject) -> JsonObject:
-    payload = state.get("artifact_payload")
+    payload = state.get("artifact_payload", state.get("paper_source"))
     if not isinstance(payload, dict):
-        raise ValueError("artifact_payload must be an object")
-    if not payload.get("filename") or not payload.get("content_base64"):
-        raise ValueError("artifact_payload requires filename and content_base64")
-    return payload
+        raise ValueError("artifact_payload or paper_source must be an object")
+    if not payload.get("filename"):
+        raise ValueError("artifact payload requires filename")
+    if payload.get("content_base64"):
+        return payload
+    text = payload.get("text")
+    if not isinstance(text, str):
+        raise ValueError("artifact payload requires content_base64 or text")
+    return {
+        **payload,
+        "content_base64": base64.b64encode(text.encode("utf-8")).decode("ascii"),
+    }
 
 
 def _decode(payload: JsonObject) -> bytes:

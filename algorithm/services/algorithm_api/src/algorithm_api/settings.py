@@ -44,6 +44,10 @@ class AlgorithmSettings(BaseSettings):
     artifact_store_backend: Literal["memory", "s3"] = "memory"
 
     @property
+    def requirement_agent_checkpoint_url(self) -> str:
+        return self.algorithm_database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
+
+    @property
     def is_production(self) -> bool:
         return self.app_env == "production"
 

@@ -84,6 +84,7 @@ function rebuild(): void {
     )
     const isAgent =
       capability?.kind === 'agent' || node.capability.id === 'control.dynamic-agent'
+    const executed = props.executionNodeIds?.includes(node.id) ?? false
     const editability = nodeEditability(
       node,
       visibleManifest,
@@ -104,6 +105,7 @@ function rebuild(): void {
         capabilityVersion: node.capability.version,
         capability: `${node.capability.id}@${node.capability.version}`,
         isAgent,
+        executed,
         canConfigure: editability.canConfigure,
         canEditStructure: editability.canEditStructure,
         canDeleteDirectly: editability.canDeleteDirectly,
@@ -344,7 +346,10 @@ function onDrop(event: DragEvent): void {
         <div class="agent-node">
           <div class="node-title">
             <strong>{{ data.businessName }}</strong>
-            <span v-if="data.isAgent" class="agent-badge">Agent</span>
+            <div class="node-title-badges">
+              <span v-if="data.executed" class="execution-badge">✓ 已命中</span>
+              <span v-if="data.isAgent" class="agent-badge">Agent</span>
+            </div>
           </div>
           <span>{{ data.capability }}</span>
           <small>{{ data.label }}</small>

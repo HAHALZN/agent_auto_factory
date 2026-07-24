@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from agent_contracts.base import StrictModel
+from agent_contracts.base import JsonObject, StrictModel
 from agent_contracts.capabilities import CapabilityManifest, CapabilityRef
 from agent_contracts.customization import (
     CustomerCustomizationRequest,
@@ -77,6 +77,15 @@ class ConversationIntent(StrEnum):
     WORKFLOW_EDIT = "WORKFLOW_EDIT"
 
 
+class RequirementAgentMode(StrEnum):
+    GENERAL = "general"
+    REQUIREMENT_DISCOVERY = "requirement_discovery"
+    BUILD_CONFIRMATION = "build_confirmation"
+    DESIGNING = "designing"
+    AGENT_CONFIGURATION = "agent_configuration"
+    SANDBOX_DIAGNOSIS = "sandbox_diagnosis"
+
+
 class GeneralQuestionKind(StrEnum):
     GREETING = "GREETING"
     PLATFORM_OVERVIEW = "PLATFORM_OVERVIEW"
@@ -95,6 +104,9 @@ class ConversationSuggestedAction(StrictModel):
 
 class ConversationRouteRequest(StrictModel):
     message: str = Field(min_length=1, max_length=20_000)
+    client_session_id: str = Field(min_length=1, max_length=100)
+    build_id: str | None = None
+    manifest_revision: int | None = Field(default=None, ge=0)
     has_active_design: bool = False
     has_pending_proposal: bool = False
     selected_node_ids: list[str] = Field(default_factory=list, max_length=5)
@@ -107,6 +119,10 @@ class ConversationRouteResponse(StrictModel):
     context_hint: str | None = Field(default=None, max_length=1000)
     suggested_actions: list[ConversationSuggestedAction] = Field(default_factory=list, max_length=5)
     capabilities: list[CapabilityManifest] = Field(default_factory=list, max_length=5)
+    mode: RequirementAgentMode = RequirementAgentMode.GENERAL
+    confirmed_facts: JsonObject = Field(default_factory=dict)
+    missing_facts: list[str] = Field(default_factory=list, max_length=10)
+    build_ready: bool = False
 
 
 class AgentAdvisorFocus(StrEnum):
@@ -251,6 +267,7 @@ class DesignTurnResult(StrictModel):
 
 class CreateDesignSessionRequest(StrictModel):
     message: str = Field(min_length=1, max_length=20_000)
+    confirmed_facts: JsonObject = Field(default_factory=dict)
     solution_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
 
 

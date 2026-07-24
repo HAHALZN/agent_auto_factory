@@ -1,6 +1,11 @@
 {
   "additionalProperties": false,
   "properties": {
+    "confirmed_facts": {
+      "additionalProperties": true,
+      "title": "Confirmed Facts",
+      "type": "object"
+    },
     "message": {
       "maxLength": 20000,
       "minLength": 1,

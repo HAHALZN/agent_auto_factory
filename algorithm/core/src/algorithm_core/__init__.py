@@ -22,6 +22,7 @@ from algorithm_core.paper_solution import (
     build_standard_paper_manifest,
 )
 from algorithm_core.planning import StructuredPlanningModel, WorkflowPlanner
+from algorithm_core.requirement_agent import RequirementUnderstandingAgent, RequirementAgentUnavailable
 from algorithm_core.validation import AlgorithmManifestValidator, ManifestValidationError
 
 __all__ = [
@@ -41,6 +42,8 @@ __all__ = [
     "GraphCommandCompiler",
     "ManifestValidationError",
     "RuntimeClassifier",
+    "RequirementUnderstandingAgent",
+    "RequirementAgentUnavailable",
     "StructuredPlanningModel",
     "WorkflowPlanner",
     "build_section_paper_manifest",

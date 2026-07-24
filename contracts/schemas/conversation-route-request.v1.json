@@ -1,6 +1,24 @@
 {
   "additionalProperties": false,
   "properties": {
+    "build_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Build Id"
+    },
+    "client_session_id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Client Session Id",
+      "type": "string"
+    },
     "has_active_design": {
       "default": false,
       "title": "Has Active Design",
@@ -10,6 +28,19 @@
       "default": false,
       "title": "Has Pending Proposal",
       "type": "boolean"
+    },
+    "manifest_revision": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Manifest Revision"
     },
     "message": {
       "maxLength": 20000,
@@ -27,7 +58,8 @@
     }
   },
   "required": [
-    "message"
+    "message",
+    "client_session_id"
   ],
   "title": "ConversationRouteRequest",
   "type": "object"

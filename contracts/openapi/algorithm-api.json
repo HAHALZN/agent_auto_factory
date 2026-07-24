@@ -573,6 +573,295 @@
         "title": "CancelAlgorithmTaskRequest",
         "type": "object"
       },
+      "CapabilityExecutionProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_fan_out": {
+            "default": 1,
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Expected Fan Out",
+            "type": "integer"
+          },
+          "hard_timeout_seconds": {
+            "default": 120,
+            "exclusiveMinimum": 0.0,
+            "maximum": 86400.0,
+            "title": "Hard Timeout Seconds",
+            "type": "integer"
+          },
+          "p50_seconds": {
+            "default": 1.0,
+            "minimum": 0.0,
+            "title": "P50 Seconds",
+            "type": "number"
+          },
+          "p95_seconds": {
+            "default": 5.0,
+            "minimum": 0.0,
+            "title": "P95 Seconds",
+            "type": "number"
+          },
+          "requires_interaction": {
+            "default": false,
+            "title": "Requires Interaction",
+            "type": "boolean"
+          },
+          "resource_type": {
+            "default": "cpu",
+            "enum": [
+              "cpu",
+              "gpu",
+              "io",
+              "model",
+              "mixed"
+            ],
+            "title": "Resource Type",
+            "type": "string"
+          },
+          "scheduling": {
+            "default": "either",
+            "enum": [
+              "interactive",
+              "background",
+              "either"
+            ],
+            "title": "Scheduling",
+            "type": "string"
+          }
+        },
+        "title": "CapabilityExecutionProfile",
+        "type": "object"
+      },
+      "CapabilityKind": {
+        "enum": [
+          "task",
+          "tool",
+          "agent",
+          "evaluator"
+        ],
+        "title": "CapabilityKind",
+        "type": "string"
+      },
+      "CapabilityManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "business_examples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Business Examples",
+            "type": "array"
+          },
+          "config_schema": {
+            "additionalProperties": true,
+            "title": "Config Schema",
+            "type": "object"
+          },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "customer_overridable_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Customer Overridable Fields",
+            "type": "array"
+          },
+          "dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependencies",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "display_name": {
+            "default": "",
+            "title": "Display Name",
+            "type": "string"
+          },
+          "execution_profile": {
+            "$ref": "#/components/schemas/CapabilityExecutionProfile"
+          },
+          "executor_ref": {
+            "minLength": 1,
+            "title": "Executor Ref",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "idempotency": {
+            "default": "none",
+            "enum": [
+              "none",
+              "keyed",
+              "inherent"
+            ],
+            "title": "Idempotency",
+            "type": "string"
+          },
+          "image_digest": {
+            "anyOf": [
+              {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Digest"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CapabilityKind"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "owner": {
+            "minLength": 1,
+            "title": "Owner",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "provides": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Provides",
+            "type": "array"
+          },
+          "quality_gates": {
+            "items": {
+              "$ref": "#/components/schemas/QualityGate"
+            },
+            "title": "Quality Gates",
+            "type": "array"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          },
+          "resource_slots": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceSlotSpec"
+            },
+            "title": "Resource Slots",
+            "type": "array"
+          },
+          "retry": {
+            "$ref": "#/components/schemas/RetryPolicy"
+          },
+          "runtime_compatibility": {
+            "default": ">=1.0.0,<2.0.0",
+            "title": "Runtime Compatibility",
+            "type": "string"
+          },
+          "secret_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Secret Refs",
+            "type": "array"
+          },
+          "side_effects": {
+            "$ref": "#/components/schemas/SideEffectSpec"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CapabilityStatus",
+            "default": "DRAFT"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "timeout_seconds": {
+            "default": 120,
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          },
+          "version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Version",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility",
+            "default": "platform"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "owner",
+          "kind",
+          "input_schema",
+          "output_schema",
+          "executor_ref"
+        ],
+        "title": "CapabilityManifest",
+        "type": "object"
+      },
       "CapabilityRef": {
         "additionalProperties": false,
         "properties": {
@@ -604,6 +893,17 @@
         ],
         "title": "CapabilityRef",
         "type": "object"
+      },
+      "CapabilityStatus": {
+        "enum": [
+          "DRAFT",
+          "VERIFIED",
+          "STABLE",
+          "DEPRECATED",
+          "RETIRED"
+        ],
+        "title": "CapabilityStatus",
+        "type": "string"
       },
       "ConditionExpression": {
         "additionalProperties": false,
@@ -673,6 +973,192 @@
           "edge"
         ],
         "title": "ConnectNodesCommand",
+        "type": "object"
+      },
+      "ConversationIntent": {
+        "enum": [
+          "GENERAL_QA",
+          "CAPABILITY_QA",
+          "WORKFLOW_BUILD",
+          "WORKFLOW_EDIT"
+        ],
+        "title": "ConversationIntent",
+        "type": "string"
+      },
+      "ConversationRouteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "build_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Id"
+          },
+          "client_session_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Client Session Id",
+            "type": "string"
+          },
+          "has_active_design": {
+            "default": false,
+            "title": "Has Active Design",
+            "type": "boolean"
+          },
+          "has_pending_proposal": {
+            "default": false,
+            "title": "Has Pending Proposal",
+            "type": "boolean"
+          },
+          "manifest_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest Revision"
+          },
+          "message": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "selected_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Selected Node Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "client_session_id"
+        ],
+        "title": "ConversationRouteRequest",
+        "type": "object"
+      },
+      "ConversationRouteResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "build_ready": {
+            "default": false,
+            "title": "Build Ready",
+            "type": "boolean"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityManifest"
+            },
+            "maxItems": 5,
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "confirmed_facts": {
+            "additionalProperties": true,
+            "title": "Confirmed Facts",
+            "type": "object"
+          },
+          "context_hint": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Hint"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/ConversationIntent"
+          },
+          "missing_facts": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Missing Facts",
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RequirementAgentMode",
+            "default": "general"
+          },
+          "question_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneralQuestionKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reply": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          },
+          "suggested_actions": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationSuggestedAction"
+            },
+            "maxItems": 5,
+            "title": "Suggested Actions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "intent",
+          "reply"
+        ],
+        "title": "ConversationRouteResponse",
+        "type": "object"
+      },
+      "ConversationSuggestedAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "inspect_capability",
+              "start_workflow_build"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "message"
+        ],
+        "title": "ConversationSuggestedAction",
         "type": "object"
       },
       "CreateParallelGroupCommand": {
@@ -1047,6 +1533,19 @@
         "title": "ExternalIntegration",
         "type": "object"
       },
+      "GeneralQuestionKind": {
+        "enum": [
+          "GREETING",
+          "PLATFORM_OVERVIEW",
+          "WORKFLOW_EXAMPLES",
+          "USAGE_HELP",
+          "DOMAIN_EXPLANATION",
+          "OUT_OF_SCOPE",
+          "CLARIFY"
+        ],
+        "title": "GeneralQuestionKind",
+        "type": "string"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1264,6 +1763,40 @@
         "title": "PlanSolutionPayload",
         "type": "object"
       },
+      "QualityGate": {
+        "additionalProperties": false,
+        "properties": {
+          "blocking": {
+            "default": true,
+            "title": "Blocking",
+            "type": "boolean"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "eq",
+              "gte",
+              "lte"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "operator",
+          "threshold"
+        ],
+        "title": "QualityGate",
+        "type": "object"
+      },
       "RemoveBusinessBlockCommand": {
         "additionalProperties": false,
         "properties": {
@@ -1327,6 +1860,18 @@
         ],
         "title": "ReplaceCapabilityCommand",
         "type": "object"
+      },
+      "RequirementAgentMode": {
+        "enum": [
+          "general",
+          "requirement_discovery",
+          "build_confirmation",
+          "designing",
+          "agent_configuration",
+          "sandbox_diagnosis"
+        ],
+        "title": "RequirementAgentMode",
+        "type": "string"
       },
       "RequirementSpec": {
         "additionalProperties": false,
@@ -1428,6 +1973,48 @@
           "output_schema"
         ],
         "title": "RequirementSpec",
+        "type": "object"
+      },
+      "ResourceSlotSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_versionable": {
+            "default": false,
+            "title": "Customer Versionable",
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "resource_type": {
+            "enum": [
+              "prompt",
+              "schema",
+              "policy",
+              "knowledge",
+              "model"
+            ],
+            "title": "Resource Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "resource_type"
+        ],
+        "title": "ResourceSlotSpec",
         "type": "object"
       },
       "RetryPolicy": {
@@ -1726,6 +2313,45 @@
           "approval"
         ],
         "title": "SetNodeApprovalCommand",
+        "type": "object"
+      },
+      "SideEffectSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "compensation_capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compensation Capability"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "mode": {
+            "default": "none",
+            "enum": [
+              "none",
+              "read",
+              "write",
+              "external"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "requires_approval": {
+            "default": false,
+            "title": "Requires Approval",
+            "type": "boolean"
+          }
+        },
+        "title": "SideEffectSpec",
         "type": "object"
       },
       "SolutionManifest": {
@@ -2109,6 +2735,16 @@
         ],
         "title": "VersionedResourceRef",
         "type": "object"
+      },
+      "Visibility": {
+        "enum": [
+          "private",
+          "workspace",
+          "organization",
+          "platform"
+        ],
+        "title": "Visibility",
+        "type": "string"
       }
     }
   },
@@ -2526,6 +3162,80 @@
           }
         },
         "summary": "Get Model Status"
+      }
+    },
+    "/internal/v1/requirement-agent/turn": {
+      "post": {
+        "operationId": "requirement_agent_turn_internal_v1_requirement_agent_turn_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRouteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Requirement Agent Turn"
       }
     }
   }

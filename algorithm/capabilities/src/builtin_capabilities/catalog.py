@@ -15,6 +15,30 @@ from agent_contracts.capabilities import CapabilityExecutionProfile
 def builtin_manifests() -> list[CapabilityManifest]:
     manifests = [
         _manifest(
+            "artifact.bind",
+            CapabilityKind.TOOL,
+            requires=["artifact_payload"],
+            provides=["artifact_ref"],
+            description="Bind an uploaded file to a stable, hash-verified artifact reference.",
+            tags=["artifact", "upload", "security"],
+        ),
+        _manifest(
+            "artifact.inspect",
+            CapabilityKind.TOOL,
+            requires=["artifact_ref", "artifact_payload"],
+            provides=["artifact_profile"],
+            description="Inspect artifact type, size and content signature before processing.",
+            tags=["artifact", "inspection"],
+        ),
+        _manifest(
+            "document.extract",
+            CapabilityKind.TOOL,
+            requires=["artifact_ref", "artifact_payload"],
+            provides=["document_content"],
+            description="Extract text, tables and metadata from supported document formats.",
+            tags=["document", "extraction"],
+        ),
+        _manifest(
             "file.inspect",
             CapabilityKind.TOOL,
             requires=["message", "artifact_payload"],
@@ -177,7 +201,7 @@ def _paper_manifests() -> list[CapabilityManifest]:
         (
             "paper.ingest",
             CapabilityKind.TOOL,
-            ["paper_source"],
+            ["artifact_payload"],
             ["paper_config", "paper_identity", "raw_content_units"],
             "Ingest an uploaded paper into traceable raw content units.",
             [],

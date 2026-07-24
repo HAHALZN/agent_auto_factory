@@ -4,7 +4,12 @@ import base64
 from io import BytesIO
 
 import pytest
-from builtin_capabilities.files import extract_document_text, inspect_file
+from builtin_capabilities.files import (
+    bind_artifact,
+    extract_document_text,
+    inspect_artifact,
+    inspect_file,
+)
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, StreamObject
 
@@ -23,6 +28,27 @@ async def test_text_document_is_inspected_and_extracted() -> None:
     state = await extract_document_text(state)
     assert state["file_profile"]["detected_content_type"] == "text/plain"
     assert "地舒单抗" in state["extracted_content"]["text"]
+
+
+@pytest.mark.asyncio
+async def test_shared_artifact_chain_normalizes_paper_source() -> None:
+    state = await bind_artifact(
+        {
+            "paper_source": {
+                "artifact_id": "uploaded-paper-1",
+                "filename": "paper.md",
+                "content_type": "text/markdown",
+                "text": "# Paper\n\nTraceable generic capabilities.",
+            }
+        }
+    )
+    state = await inspect_artifact(state)
+    state = await extract_document_text(state)
+
+    assert state["artifact_ref"]["artifact_id"] == "uploaded-paper-1"
+    assert state["artifact_profile"]["extension"] == ".md"
+    assert state["document_content"] == state["extracted_content"]
+    assert "generic capabilities" in state["document_content"]["text"]
 
 
 @pytest.mark.asyncio

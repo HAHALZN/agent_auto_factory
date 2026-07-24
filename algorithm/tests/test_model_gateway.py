@@ -64,6 +64,52 @@ async def test_invalid_model_json_is_structured_failure() -> None:
         )
 
 
+@pytest.mark.asyncio
+async def test_responses_api_uses_text_format_and_output_items() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/responses"
+        body = json.loads(request.content)
+        assert body["text"]["format"]["type"] == "json_schema"
+        schema = body["text"]["format"]["schema"]
+        assert schema["required"] == ["answer", "metadata"]
+        assert schema["additionalProperties"] is False
+        assert schema["properties"]["metadata"]["required"] == ["source"]
+        assert schema["properties"]["metadata"]["additionalProperties"] is False
+        assert "default" not in schema["properties"]["metadata"]["properties"]["source"]
+        assert body["input"][0]["content"][0]["type"] == "input_text"
+        return httpx.Response(
+            200,
+            json={
+                "model": "structured-model-2026",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": '{"answer":"ok"}'}],
+                    }
+                ],
+                "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12},
+            },
+        )
+
+    gateway = ModelGateway(StaticSecretResolver(), transport=httpx.MockTransport(handler))
+    response = await gateway.structured_generate(
+        profile=profile().model_copy(update={"api_style": "responses"}),
+        messages=[{"role": "user", "content": "return json"}],
+        output_schema={
+            "type": "object",
+            "properties": {
+                "answer": {"type": "string"},
+                "metadata": {
+                    "type": "object",
+                    "properties": {"source": {"type": "string", "default": "model"}},
+                },
+            },
+        },
+    )
+    assert response.output == {"answer": "ok"}
+    assert response.usage.total_tokens == 12
+
+
 def consultation_payload() -> dict[str, object]:
     return {
         "summary": "模型生成的会诊摘要",

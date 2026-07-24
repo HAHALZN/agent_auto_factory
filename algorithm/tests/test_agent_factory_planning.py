@@ -362,6 +362,9 @@ async def test_paper_design_does_not_inherit_mronj_risk_only_semantics() -> None
     assert proposal is not None
     assert proposal["validation"]["valid"] is True
     assert [node["capability"]["id"] for node in proposal["manifest"]["nodes"]] == [
+        "artifact.bind",
+        "artifact.inspect",
+        "document.extract",
         "paper.ingest",
         "paper.structure-parse",
         "paper.chunk-understand",
@@ -402,6 +405,9 @@ async def test_paper_design_excludes_knowledge_pipeline_when_business_user_reque
     proposal = designed.output["proposal"]
     assert proposal["validation"]["valid"] is True
     assert [node["capability"]["id"] for node in proposal["manifest"]["nodes"]] == [
+        "artifact.bind",
+        "artifact.inspect",
+        "document.extract",
         "paper.ingest",
         "paper.structure-parse",
         "paper.chunk-understand",
@@ -449,6 +455,9 @@ async def test_paper_qa_replaces_full_pipeline_with_section_only_candidate() -> 
         node["capability"]["id"] for node in proposal["manifest"]["nodes"]
     ]
     assert capabilities == [
+        "artifact.bind",
+        "artifact.inspect",
+        "document.extract",
         "paper.ingest",
         "paper.structure-parse",
         "paper.chunk-understand",
@@ -505,6 +514,9 @@ async def test_smart_delete_analyzes_knowledge_dependencies_and_offers_valid_rep
         node["capability"]["id"] for node in recommended["manifest"]["nodes"]
     ]
     assert capabilities == [
+        "artifact.bind",
+        "artifact.inspect",
+        "document.extract",
         "paper.ingest",
         "paper.structure-parse",
         "paper.chunk-understand",
@@ -570,6 +582,9 @@ async def test_smart_delete_commands_pass_existing_revision_pipeline() -> None:
     assert {
         node["capability"]["id"] for node in revised.output["manifest"]["nodes"]
     } == {
+        "artifact.bind",
+        "artifact.inspect",
+        "document.extract",
         "paper.ingest",
         "paper.structure-parse",
         "paper.chunk-understand",

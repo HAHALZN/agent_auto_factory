@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import logging
 import socket
 from contextlib import suppress
@@ -12,6 +14,7 @@ from agent_contracts import (
     AlgorithmArtifactRef,
     AlgorithmTaskError,
     BusinessTaskType,
+    RunSolutionPayload,
     content_sha256,
 )
 from agent_contracts.base import JsonObject
@@ -235,6 +238,11 @@ class AlgorithmTaskWorker:
             model_gateway=(getattr(self, "_model_gateway", None)),
         )
         try:
+            payload = await self._hydrate_run_artifact(
+                payload,
+                task_type=task_type,
+                workspace_id=str(task.workspace_id or "default"),
+            )
             remaining = max((deadline_at - datetime.now(UTC)).total_seconds(), 0.001)
             async with asyncio.timeout(remaining):
                 result = await self._execute_with_heartbeat(
@@ -348,6 +356,65 @@ class AlgorithmTaskWorker:
         finally:
             if not execution.done():
                 execution.cancel()
+
+    async def _hydrate_run_artifact(
+        self,
+        payload: dict[str, object],
+        *,
+        task_type: BusinessTaskType,
+        workspace_id: str,
+    ) -> dict[str, object]:
+        """Resolve sandbox artifact IDs only inside the execution worker.
+
+        The business-task record keeps an immutable reference, never the uploaded bytes.  The
+        resulting base64 payload exists only in the in-memory capability state for this run.
+        """
+        if task_type is not BusinessTaskType.RUN_SOLUTION:
+            return payload
+        request = RunSolutionPayload.model_validate(payload)
+        if not request.artifact_refs:
+            return payload
+        if len(request.artifact_refs) != 1:
+            raise ValueError("sandbox document workflows accept exactly one uploaded artifact")
+        if self._artifact_client is None:
+            raise RuntimeError("sandbox artifact storage is not configured")
+
+        artifact_id = str(UUID(request.artifact_refs[0]))
+        state = dict(request.input)
+        source_key = (
+            "paper_source"
+            if isinstance(state.get("paper_source"), dict)
+            else "artifact_payload"
+        )
+        source = state.get(source_key)
+        if not isinstance(source, dict):
+            raise ValueError("uploaded artifact requires paper_source or artifact_payload metadata")
+        if str(source.get("artifact_id") or "") != artifact_id:
+            raise ValueError("uploaded artifact metadata does not match artifact_refs")
+        filename = str(source.get("filename") or "").strip()
+        content_type = str(source.get("content_type") or "application/octet-stream")
+        if not filename:
+            raise ValueError("uploaded artifact requires filename metadata")
+
+        object_key = f"workspaces/{workspace_id}/artifacts/{artifact_id}"
+        try:
+            response = await asyncio.to_thread(
+                self._artifact_client.get_object,
+                Bucket=self.settings.artifact_s3_bucket,
+                Key=object_key,
+            )
+            content = bytes(response["Body"].read())
+        except Exception as exc:
+            raise ValueError("uploaded artifact is unavailable in this workspace") from exc
+        state[source_key] = {
+            "artifact_id": artifact_id,
+            "filename": filename,
+            "content_type": content_type,
+            "content_base64": base64.b64encode(content).decode("ascii"),
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+        updated = request.model_copy(update={"input": state})
+        return updated.model_dump(mode="json")
 
     async def _record_failure(
         self,

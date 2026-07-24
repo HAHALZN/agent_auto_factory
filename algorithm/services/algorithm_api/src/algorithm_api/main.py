@@ -10,14 +10,22 @@ from agent_contracts import (
     AlgorithmTaskSignal,
     AlgorithmTaskView,
     CancelAlgorithmTaskRequest,
+    ConversationRouteRequest,
+    ConversationRouteResponse,
     ModelRuntimeStatus,
     SubmitAlgorithmTaskRequest,
     SubmitAlgorithmTaskResponse,
 )
-from algorithm_core import CapabilityCatalog
+from algorithm_core import (
+    CapabilityCatalog,
+    RequirementAgentUnavailable,
+    RequirementUnderstandingAgent,
+)
 from builtin_capabilities.catalog import builtin_manifests
 from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from model_gateway import ModelGateway, ModelProfile
 from redis.asyncio import Redis
 from sqlalchemy import text
 
@@ -47,8 +55,17 @@ outbox_dispatcher = AlgorithmOutboxDispatcher(
 capability_catalog = CapabilityCatalog(builtin_manifests())
 
 
+class _SettingsSecretResolver:
+    async def resolve(self, _: str) -> str:
+        return settings.llm_api_key.get_secret_value()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async with AsyncPostgresSaver.from_conn_string(
+        settings.requirement_agent_checkpoint_url
+    ) as checkpointer:
+        await checkpointer.setup()
     stop = asyncio.Event()
     dispatcher_task = asyncio.create_task(
         outbox_dispatcher.run(stop),
@@ -160,6 +177,58 @@ async def get_model_status(
         mode="llm" if configured else "deterministic",
         model=settings.llm_model if configured else None,
     )
+
+
+@app.post("/internal/v1/requirement-agent/turn", response_model=ConversationRouteResponse)
+async def requirement_agent_turn(
+    request: ConversationRouteRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> ConversationRouteResponse:
+    claims = authenticate(authorization)
+    require_scope(
+        claims,
+        workspace_id=workspace_id,
+        business_task_id="requirement-agent",
+        request_id=request_id,
+    )
+    if not (
+        settings.llm_base_url.strip()
+        and settings.llm_model.strip()
+        and settings.llm_api_key.get_secret_value().strip()
+    ):
+        raise HTTPException(status_code=503, detail="需求理解 Agent 不可用，请配置模型服务")
+    profile = ModelProfile(
+        id="requirement-understanding-agent",
+        version="1.0.0",
+        base_url=settings.llm_base_url,
+        model=settings.llm_model,
+        api_key_secret_ref="settings://llm-api-key",  # noqa: S106 - secret reference
+        api_style="responses",
+        timeout_seconds=settings.llm_timeout_seconds,
+    )
+    thread_id = (
+        f"design-session:{request.build_id}"
+        if request.build_id
+        else f"requirement-session:{workspace_id}:{claims.sub}:{request.client_session_id}"
+    )
+    try:
+        async with AsyncPostgresSaver.from_conn_string(
+            settings.requirement_agent_checkpoint_url
+        ) as checkpointer:
+            agent = RequirementUnderstandingAgent(
+                gateway=ModelGateway(_SettingsSecretResolver()),
+                profile=profile,
+                checkpointer=checkpointer,
+            )
+            return await agent.turn(
+                request,
+                capabilities=capability_catalog.retrieve(query="", workspace_id=workspace_id),
+                thread_id=thread_id,
+            )
+    except RequirementAgentUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.post(
