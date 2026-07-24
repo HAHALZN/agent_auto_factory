@@ -942,6 +942,14 @@
       "title": "Schema Version",
       "type": "string"
     },
+    "section_analyses": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Section Analyses",
+      "type": "array"
+    },
     "sections": {
       "items": {
         "$ref": "#/$defs/PaperSection"

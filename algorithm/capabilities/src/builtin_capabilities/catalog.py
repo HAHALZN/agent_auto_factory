@@ -225,6 +225,29 @@ def _paper_manifests() -> list[CapabilityManifest]:
             model,
         ),
         (
+            "paper.section-synthesize",
+            CapabilityKind.AGENT,
+            [
+                "paper_identity",
+                "paper_sections",
+                "paper_chunks",
+                "chunk_understandings",
+                "section_analyses",
+                "paper_config",
+            ],
+            ["structured_paper_analysis"],
+            "Synthesize a section-focused paper report without knowledge extraction or lineage.",
+            [
+                ResourceSlotSpec(
+                    name="synthesis",
+                    resource_type="model",
+                    description="Versioned section-focused synthesis prompt and schema",
+                    customer_versionable=True,
+                )
+            ],
+            model,
+        ),
+        (
             "paper.relation-analyze",
             CapabilityKind.AGENT,
             ["paper_chunks", "paper_config"],

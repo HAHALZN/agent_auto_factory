@@ -6,6 +6,7 @@ from typing import Any, Literal, TypedDict
 from agent_contracts import (
     ClarificationQuestion,
     DesignSolutionPayload,
+    DesignTurnResponseKind,
     DesignTurnResult,
     GraphEditProposal,
     RequirementReadinessReport,
@@ -26,6 +27,10 @@ from langgraph.graph import END, START, StateGraph
 from algorithm_core.catalog import CapabilityCatalog
 from algorithm_core.delivery import RuntimeClassifier
 from algorithm_core.editing import GraphCommandCompiler, commands_from_instruction
+from algorithm_core.paper_solution import (
+    build_section_paper_manifest,
+    paper_scope_excludes_knowledge,
+)
 from algorithm_core.planning import PlanningModel, WorkflowPlanner
 from algorithm_core.validation import AlgorithmManifestValidator, ManifestValidationError
 
@@ -87,6 +92,15 @@ class DesignSolutionGraph:
             )
         plan = state.get("execution_plan")
         return DesignTurnResult(
+            response_kind=(
+                DesignTurnResponseKind.GRAPH_EDIT_PROPOSAL
+                if proposal is not None
+                else (
+                    DesignTurnResponseKind.REQUIREMENT_CLARIFICATION
+                    if state.get("questions")
+                    else DesignTurnResponseKind.GENERAL_ANSWER
+                )
+            ),
             assistant_message=state["response"],
             requirement=state["requirement"],
             questions=state.get("questions", []),
@@ -214,6 +228,17 @@ class DesignSolutionGraph:
                 "required": ["result"],
                 "additionalProperties": True,
             }
+            if paper_scope_excludes_knowledge(request.user_message):
+                facts["excluded_outputs"] = [
+                    "knowledge_statements",
+                    "evidence_links",
+                    "lineage_dag",
+                ]
+                scope_rule = (
+                    "不生成知识解析、证据链或知识溯源图，仅输出论文结构和章节分析"
+                )
+                if scope_rule not in business_rules:
+                    business_rules.append(scope_rule)
         elif _is_mronj_requirement(current, request.user_message) and (
             _requests_risk_assessment_only(request.user_message)
         ):
@@ -302,6 +327,37 @@ class DesignSolutionGraph:
     async def _edit_graph(self, state: DesignGraphState) -> JsonObject:
         request = state["request"]
         assert request.manifest is not None
+        if _is_paper_requirement(state["requirement"], request.user_message) and (
+            paper_scope_excludes_knowledge(request.user_message)
+        ):
+            candidate = build_section_paper_manifest(
+                self.catalog,
+                solution_version=request.solution_version,
+            )
+            if candidate == request.manifest:
+                return {
+                    "commands": [],
+                    "patch": [],
+                    "candidate_manifest": request.manifest,
+                    "affected_nodes": [],
+                }
+            return {
+                "commands": [],
+                "patch": [
+                    {
+                        "op": "replace",
+                        "path": "",
+                        "value": candidate.model_dump(mode="json"),
+                    }
+                ],
+                "candidate_manifest": candidate,
+                "affected_nodes": sorted(
+                    {
+                        *(node.id for node in request.manifest.nodes),
+                        *(node.id for node in candidate.nodes),
+                    }
+                ),
+            }
         candidates = self.catalog.retrieve(
             query=request.user_message,
             limit=20,
@@ -314,6 +370,8 @@ class DesignSolutionGraph:
                         request.manifest,
                         request.user_message,
                         selected_node_ids=request.selected_node_ids,
+                        catalog=self.catalog,
+                        agent_advisor_focus=request.agent_advisor_focus,
                     )
                 except ValueError:
                     deterministic_commands = None

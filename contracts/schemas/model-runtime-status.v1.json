@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "configured": {
+      "title": "Configured",
+      "type": "boolean"
+    },
+    "mode": {
+      "enum": [
+        "llm",
+        "deterministic"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    }
+  },
+  "required": [
+    "configured",
+    "mode"
+  ],
+  "title": "ModelRuntimeStatus",
+  "type": "object"
+}

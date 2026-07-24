@@ -7,6 +7,7 @@ from agent_contracts import (
     BusinessTaskStatus,
     BusinessTaskType,
     DesignSolutionPayload,
+    DesignTurnResponseKind,
     DesignTurnResult,
     ReviseSolutionPayload,
     RunStatus,
@@ -217,6 +218,38 @@ class BusinessDomainProjector:
                 "projection_error": (
                     "设计结果基于过期的 Requirement version 或 Manifest revision，未写入当前设计"
                 ),
+            }
+            return
+        if result.response_kind in {
+            DesignTurnResponseKind.CAPABILITY_ANSWER,
+            DesignTurnResponseKind.AGENT_ANSWER,
+            DesignTurnResponseKind.SMART_DELETE_ANALYSIS,
+        }:
+            next_sequence = (
+                await self.session.scalar(
+                    select(func.coalesce(func.max(DesignMessage.sequence), 0) + 1).where(
+                        DesignMessage.build_id == build.id
+                    )
+                )
+                or 1
+            )
+            self.session.add(
+                DesignMessage(
+                    workspace_id=task.workspace_id,
+                    build_id=build.id,
+                    sequence=next_sequence,
+                    role="assistant",
+                    content=result.assistant_message,
+                    business_task_id=task.id,
+                    requirement_version=requirement.current_version,
+                    manifest_revision=payload.manifest_revision,
+                    created_by=task.created_by,
+                )
+            )
+            task.result = {
+                **result.model_dump(mode="json"),
+                "proposal_id": None,
+                "requirement_version": requirement.current_version,
             }
             return
         next_version = requirement.current_version + 1

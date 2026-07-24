@@ -29,6 +29,7 @@ from builtin_capabilities.paper import (
     paper_knowledge_build,
     paper_relation_analyze,
     paper_section_analyze,
+    paper_section_synthesize,
     paper_structure_parse,
     paper_synthesize,
 )
@@ -403,6 +404,17 @@ def create_executor_registry(
                 profile=model_profile,
             )
 
+        async def configured_section_synthesize(
+            context: CapabilityExecutionContext,
+            state: JsonObject,
+        ) -> CapabilityExecutionResult:
+            return await paper_section_synthesize(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
+            )
+
         async def configured_knowledge_build(
             context: CapabilityExecutionContext,
             state: JsonObject,
@@ -427,12 +439,14 @@ def create_executor_registry(
 
         registry.register("paper.chunk-understand", configured_chunk_understand)
         registry.register("paper.section-analyze", configured_section_analyze)
+        registry.register("paper.section-synthesize", configured_section_synthesize)
         registry.register("paper.relation-analyze", configured_relation_analyze)
         registry.register("paper.knowledge-build", configured_knowledge_build)
         registry.register("paper.synthesize", configured_synthesize)
     else:
         registry.register("paper.chunk-understand", paper_chunk_understand)
         registry.register("paper.section-analyze", paper_section_analyze)
+        registry.register("paper.section-synthesize", paper_section_synthesize)
         registry.register("paper.relation-analyze", paper_relation_analyze)
         registry.register("paper.knowledge-build", paper_knowledge_build)
         registry.register("paper.synthesize", paper_synthesize)

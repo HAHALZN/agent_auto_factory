@@ -204,6 +204,11 @@ export interface components {
             command: "add_node";
             node: components["schemas"]["ManifestNode"];
         };
+        /**
+         * AgentAdvisorFocus
+         * @enum {string}
+         */
+        AgentAdvisorFocus: "goal" | "budget" | "capabilities";
         /** AlgorithmArtifactRef */
         AlgorithmArtifactRef: {
             /** Artifact Id */
@@ -530,6 +535,16 @@ export interface components {
             payload: components["schemas"]["DesignSolutionPayload"] | components["schemas"]["PlanSolutionPayload"] | components["schemas"]["ReviseSolutionPayload"] | components["schemas"]["EvaluateSolutionPayload"] | components["schemas"]["RunSolutionPayload"];
             task_type: components["schemas"]["BusinessTaskType"];
         };
+        /** CreateParallelGroupCommand */
+        CreateParallelGroupCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "create_parallel_group";
+            /** Node Ids */
+            node_ids: string[];
+        };
         /** CustomerCustomizationRequest */
         CustomerCustomizationRequest: {
             /** Acceptance Criteria */
@@ -573,6 +588,7 @@ export interface components {
         };
         /** DesignSolutionPayload */
         DesignSolutionPayload: {
+            agent_advisor_focus?: components["schemas"]["AgentAdvisorFocus"] | null;
             customization_request?: components["schemas"]["CustomerCustomizationRequest"] | null;
             /** Customization Request Id */
             customization_request_id?: string | null;
@@ -850,7 +866,7 @@ export interface components {
             /** Base Revision */
             base_revision: number;
             /** Commands */
-            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             /**
              * Instruction
              * @default
@@ -887,6 +903,18 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+        };
+        /** SetAgentCapabilitiesCommand */
+        SetAgentCapabilitiesCommand: {
+            /** Allowed Capabilities */
+            allowed_capabilities: components["schemas"]["CapabilityRef"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_agent_capabilities";
+            /** Node Id */
+            node_id: string;
         };
         /** SetEdgeConditionCommand */
         SetEdgeConditionCommand: {
@@ -964,6 +992,17 @@ export interface components {
             schema_version: string;
             /** Version */
             version: string;
+        };
+        /** UpdateAgentConfigCommand */
+        UpdateAgentConfigCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "update_agent_config";
+            config: components["schemas"]["DynamicAgentConfig"];
+            /** Node Id */
+            node_id: string;
         };
         /** UpdateNodeConfigCommand */
         UpdateNodeConfigCommand: {

@@ -142,6 +142,15 @@
         "title": "AddNodeCommand",
         "type": "object"
       },
+      "AgentAdvisorFocus": {
+        "enum": [
+          "goal",
+          "budget",
+          "capabilities"
+        ],
+        "title": "AgentAdvisorFocus",
+        "type": "string"
+      },
       "AlgorithmArtifactRef": {
         "additionalProperties": false,
         "properties": {
@@ -959,6 +968,31 @@
         "title": "CreateBusinessTaskRequest",
         "type": "object"
       },
+      "CreateParallelGroupCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "create_parallel_group",
+            "default": "create_parallel_group",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "title": "Node Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "node_ids"
+        ],
+        "title": "CreateParallelGroupCommand",
+        "type": "object"
+      },
       "CustomerCustomizationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1056,6 +1090,16 @@
       "DesignSolutionPayload": {
         "additionalProperties": false,
         "properties": {
+          "agent_advisor_focus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentAdvisorFocus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "customization_request": {
             "anyOf": [
               {
@@ -1119,6 +1163,7 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 5,
             "title": "Selected Node Ids",
             "type": "array"
           },
@@ -1697,13 +1742,16 @@
                   "add_node": "#/components/schemas/AddNodeCommand",
                   "bind_node_resource": "#/components/schemas/BindNodeResourceCommand",
                   "connect_nodes": "#/components/schemas/ConnectNodesCommand",
+                  "create_parallel_group": "#/components/schemas/CreateParallelGroupCommand",
                   "disconnect_nodes": "#/components/schemas/DisconnectNodesCommand",
                   "remove_business_block": "#/components/schemas/RemoveBusinessBlockCommand",
                   "remove_node": "#/components/schemas/RemoveNodeCommand",
                   "replace_capability": "#/components/schemas/ReplaceCapabilityCommand",
+                  "set_agent_capabilities": "#/components/schemas/SetAgentCapabilitiesCommand",
                   "set_edge_condition": "#/components/schemas/SetEdgeConditionCommand",
                   "set_entrypoint": "#/components/schemas/SetEntrypointCommand",
                   "set_node_approval": "#/components/schemas/SetNodeApprovalCommand",
+                  "update_agent_config": "#/components/schemas/UpdateAgentConfigCommand",
                   "update_node_config": "#/components/schemas/UpdateNodeConfigCommand",
                   "upsert_business_block": "#/components/schemas/UpsertBusinessBlockCommand"
                 },
@@ -1739,6 +1787,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/AddDynamicAgentNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateAgentConfigCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetAgentCapabilitiesCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/CreateParallelGroupCommand"
                 },
                 {
                   "$ref": "#/components/schemas/UpsertBusinessBlockCommand"
@@ -1828,6 +1885,34 @@
           "entrypoint"
         ],
         "title": "RunSolutionPayload",
+        "type": "object"
+      },
+      "SetAgentCapabilitiesCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRef"
+            },
+            "title": "Allowed Capabilities",
+            "type": "array"
+          },
+          "command": {
+            "const": "set_agent_capabilities",
+            "default": "set_agent_capabilities",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "allowed_capabilities"
+        ],
+        "title": "SetAgentCapabilitiesCommand",
         "type": "object"
       },
       "SetEdgeConditionCommand": {
@@ -2016,6 +2101,30 @@
           "nodes"
         ],
         "title": "SolutionManifest",
+        "type": "object"
+      },
+      "UpdateAgentConfigCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "update_agent_config",
+            "default": "update_agent_config",
+            "title": "Command",
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/DynamicAgentConfig"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "config"
+        ],
+        "title": "UpdateAgentConfigCommand",
         "type": "object"
       },
       "UpdateNodeConfigCommand": {

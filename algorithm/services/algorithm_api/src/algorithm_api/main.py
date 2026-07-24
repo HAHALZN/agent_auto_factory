@@ -10,6 +10,7 @@ from agent_contracts import (
     AlgorithmTaskSignal,
     AlgorithmTaskView,
     CancelAlgorithmTaskRequest,
+    ModelRuntimeStatus,
     SubmitAlgorithmTaskRequest,
     SubmitAlgorithmTaskResponse,
 )
@@ -139,6 +140,26 @@ async def list_capabilities(
         workspace_id=workspace_id,
     )
     return {"capabilities": [item.model_dump(mode="json") for item in capabilities]}
+
+
+@app.get("/internal/v1/model-status", response_model=ModelRuntimeStatus)
+async def get_model_status(
+    workspace_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> ModelRuntimeStatus:
+    claims = authenticate(authorization)
+    if claims.workspace_id != workspace_id:
+        raise HTTPException(status_code=403, detail="service token workspace mismatch")
+    configured = bool(
+        settings.llm_base_url.strip()
+        and settings.llm_model.strip()
+        and settings.llm_api_key.get_secret_value().strip()
+    )
+    return ModelRuntimeStatus(
+        configured=configured,
+        mode="llm" if configured else "deterministic",
+        model=settings.llm_model if configured else None,
+    )
 
 
 @app.post(

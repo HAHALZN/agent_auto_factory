@@ -2,15 +2,21 @@ from __future__ import annotations
 
 import pytest
 from agent_contracts import (
+    AgentAnswer,
     BuildStatus,
+    CapabilityAnswer,
     CapabilityKind,
     CapabilityManifest,
     CapabilityRef,
     CapabilityStatus,
     CreateBusinessTaskRequest,
     DesignSolutionPayload,
+    DesignTurnResponseKind,
+    DesignTurnResult,
     GraphEditProposal,
     GraphValidationReport,
+    ModelRuntimeStatus,
+    RequirementReadinessReport,
     RequirementSpec,
     SolutionManifest,
     content_sha256,
@@ -57,6 +63,22 @@ def test_contracts_reject_unknown_fields() -> None:
                 "output_schema": {"type": "object"},
                 "unknown": "must not be silently accepted",
             }
+        )
+
+
+def test_model_runtime_status_keeps_mode_consistent() -> None:
+    configured = ModelRuntimeStatus(
+        configured=True,
+        mode="llm",
+        model="structured-model",
+    )
+    assert configured.model == "structured-model"
+
+    with pytest.raises(ValidationError, match="requires llm mode and model"):
+        ModelRuntimeStatus(
+            configured=True,
+            mode="deterministic",
+            model=None,
         )
 
 
@@ -155,3 +177,81 @@ def test_design_payload_is_discriminated_and_bootstrap_revision_is_zero() -> Non
         validation=GraphValidationReport(valid=True),
     )
     assert proposal.base_revision == 0
+
+
+def test_capability_answer_contract_cannot_carry_graph_mutations() -> None:
+    spec = RequirementSpec(
+        business_goal="Assess MRONJ risk",
+        audience_roles=["designer"],
+        input_schema={"type": "object", "properties": {"message": {}}},
+        output_schema={"type": "object", "properties": {"result": {}}},
+    )
+    answer = CapabilityAnswer(
+        selected_node_ids=["score"],
+        capability_refs=[capability_ref("mronj.risk-score")],
+        answer="The selected capability scores risk.",
+        purpose="Calculate a risk assessment from a validated profile.",
+        required_inputs=["patient_profile"],
+        produced_outputs=["risk_assessment"],
+        uses_model=False,
+        execution_mode="deterministic",
+    )
+    result = DesignTurnResult(
+        response_kind=DesignTurnResponseKind.CAPABILITY_ANSWER,
+        assistant_message=answer.answer,
+        requirement=spec,
+        readiness=RequirementReadinessReport(
+            ready_for_draft=True,
+            ready_for_test=True,
+            ready_for_release=False,
+        ),
+        capability_answer=answer,
+    )
+    assert result.proposal is None
+
+    with pytest.raises(ValidationError, match="cannot include a graph proposal"):
+        DesignTurnResult(
+            response_kind=DesignTurnResponseKind.CAPABILITY_ANSWER,
+            assistant_message=answer.answer,
+            requirement=spec,
+            readiness=result.readiness,
+            capability_answer=answer,
+            proposal=GraphEditProposal(
+                base_revision=1,
+                commands=[],
+                manifest=manifest(),
+                validation=GraphValidationReport(valid=True),
+            ),
+        )
+
+
+def test_agent_answer_contract_is_read_only() -> None:
+    spec = RequirementSpec(
+        business_goal="Coordinate an adaptive workflow",
+        audience_roles=["designer"],
+        input_schema={"type": "object", "properties": {"message": {}}},
+        output_schema={"type": "object", "properties": {"result": {}}},
+    )
+    answer = AgentAnswer(
+        selected_node_ids=["dynamic_agent"],
+        answer="The Agent selects the next allowed capability.",
+        goals=["Complete the requested analysis"],
+        allowed_capabilities=[capability_ref("mronj.risk-score")],
+        max_steps=12,
+        max_total_seconds=300,
+        max_model_tokens=30_000,
+        editable=True,
+    )
+    result = DesignTurnResult(
+        response_kind=DesignTurnResponseKind.AGENT_ANSWER,
+        assistant_message=answer.answer,
+        requirement=spec,
+        readiness=RequirementReadinessReport(
+            ready_for_draft=True,
+            ready_for_test=True,
+            ready_for_release=False,
+        ),
+        agent_answer=answer,
+    )
+
+    assert result.proposal is None

@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Sequence
 from itertools import pairwise
-from typing import Protocol
+from typing import Literal, Protocol
 
 from agent_contracts import (
     AdaptivePlanningPolicy,
@@ -31,7 +31,11 @@ from pydantic import Field
 from algorithm_core.catalog import CapabilityCatalog
 from algorithm_core.editing import GRAPH_COMMANDS
 from algorithm_core.errors import CapabilityGapError
-from algorithm_core.paper_solution import build_standard_paper_manifest
+from algorithm_core.paper_solution import (
+    build_section_paper_manifest,
+    build_standard_paper_manifest,
+    paper_scope_excludes_knowledge,
+)
 from algorithm_core.validation import AlgorithmManifestValidator
 
 
@@ -53,6 +57,19 @@ class GraphPlanDraft(StrictModel):
 
 class GraphCommandEnvelope(StrictModel):
     commands: list[GraphCommand]
+
+
+class DeletePreference(StrictModel):
+    preferred_strategy: Literal[
+        "BYPASS",
+        "REPLACE",
+        "CASCADE_REMOVE",
+        "RELAX_OUTPUT",
+    ] | None = None
+    preserve_outputs: list[str] = Field(default_factory=list)
+    allow_output_relaxation: bool = False
+    remove_related_nodes: bool = True
+    rationale: str = ""
 
 
 class PlanningModel(Protocol):
@@ -179,6 +196,40 @@ class StructuredPlanningModel:
         )
         return GRAPH_COMMANDS.validate_python(response.output.get("commands", []))
 
+    async def classify_delete_preference(
+        self,
+        *,
+        instruction: str,
+        selected_nodes: list[JsonObject],
+        impact: JsonObject,
+    ) -> DeletePreference:
+        response = await self.gateway.structured_generate(
+            profile=self.profile,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Classify the business preference for a workflow node deletion. "
+                        "Do not generate graph commands. Preserve required business outputs "
+                        "unless the user explicitly accepts a reduced output scope."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "instruction": instruction,
+                            "selected_nodes": selected_nodes,
+                            "deterministic_impact": impact,
+                        },
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+            output_schema=DeletePreference.model_json_schema(),
+        )
+        return DeletePreference.model_validate(response.output)
+
 
 class WorkflowPlanner:
     def __init__(
@@ -199,21 +250,31 @@ class WorkflowPlanner:
         solution_version: str,
         workspace_id: str | None = None,
     ) -> tuple[SolutionManifest, WorkflowIntent]:
-        intent = (
-            await self.model.normalize(requirement)
-            if self.model is not None
-            else _normalize_without_model(requirement)
-        )
-        if _is_paper_requirement(requirement, intent):
-            manifest = build_standard_paper_manifest(
-                self.catalog,
-                solution_version=solution_version,
+        deterministic_intent = _normalize_without_model(requirement)
+        if _is_paper_requirement(requirement, deterministic_intent):
+            scope_text = " ".join(
+                [
+                    requirement.business_goal,
+                    *requirement.business_rules,
+                    *deterministic_intent.constraints,
+                ]
             )
+            builder = (
+                build_section_paper_manifest
+                if paper_scope_excludes_knowledge(scope_text)
+                else build_standard_paper_manifest
+            )
+            manifest = builder(self.catalog, solution_version=solution_version)
             AlgorithmManifestValidator(self.catalog).validate(
                 manifest,
                 required_outputs=["result"],
             )
-            return manifest, intent
+            return manifest, deterministic_intent
+        intent = (
+            await self.model.normalize(requirement)
+            if self.model is not None
+            else deterministic_intent
+        )
         candidates = self.catalog.retrieve(
             query=" ".join(
                 [
@@ -302,7 +363,7 @@ class WorkflowPlanner:
             allowed = [
                 _ref(item)
                 for item in candidates
-                if item.id != "control.dynamic-agent" and item.kind is not CapabilityKind.EVALUATOR
+                if _eligible_dynamic_capability(item)
             ]
             allowed = allowed[:8]
             if not allowed:
@@ -495,6 +556,20 @@ def _compact_capability(item: CapabilityManifest) -> JsonObject:
         "provides": item.provides,
         "side_effects": item.side_effects.model_dump(mode="json"),
     }
+
+
+def _eligible_dynamic_capability(capability: CapabilityManifest) -> bool:
+    return (
+        capability.kind is not CapabilityKind.EVALUATOR
+        and capability.id
+        not in {
+            "control.dynamic-agent",
+            "paper.ingest",
+            "paper.structure-parse",
+            "paper.export",
+        }
+        and capability.execution_profile.scheduling != "background"
+    )
 
 
 def _is_paper_requirement(

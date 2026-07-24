@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from agent_contracts.base import StrictModel
+from agent_contracts.capabilities import CapabilityRef
 from agent_contracts.customization import (
     CustomerCustomizationRequest,
     CustomizationDecision,
@@ -14,7 +16,9 @@ from agent_contracts.enums import BusinessTaskType
 from agent_contracts.requirements import RequirementSpec
 from agent_contracts.solutions import (
     ExecutionPlan,
+    GraphCommand,
     GraphEditProposal,
+    GraphValidationReport,
     SolutionManifest,
 )
 
@@ -49,6 +53,107 @@ class DesignMessageContext(StrictModel):
     content: str = Field(min_length=1, max_length=20_000)
 
 
+class DesignTurnResponseKind(StrEnum):
+    CAPABILITY_ANSWER = "CAPABILITY_ANSWER"
+    AGENT_ANSWER = "AGENT_ANSWER"
+    SMART_DELETE_ANALYSIS = "SMART_DELETE_ANALYSIS"
+    GRAPH_EDIT_PROPOSAL = "GRAPH_EDIT_PROPOSAL"
+    REQUIREMENT_CLARIFICATION = "REQUIREMENT_CLARIFICATION"
+    GENERAL_ANSWER = "GENERAL_ANSWER"
+
+
+class DesignTurnIntent(StrEnum):
+    ASK_CAPABILITY = "ASK_CAPABILITY"
+    ASK_AGENT = "ASK_AGENT"
+    EDIT_GRAPH = "EDIT_GRAPH"
+    UPDATE_REQUIREMENT = "UPDATE_REQUIREMENT"
+    GENERAL_QUESTION = "GENERAL_QUESTION"
+
+
+class AgentAdvisorFocus(StrEnum):
+    GOAL = "goal"
+    BUDGET = "budget"
+    CAPABILITIES = "capabilities"
+
+
+class ClassifiedDesignTurn(StrictModel):
+    intent: DesignTurnIntent
+    confidence: float = Field(ge=0, le=1)
+    reason: str = Field(min_length=1, max_length=1000)
+    requested_operations: list[str] = Field(default_factory=list)
+
+
+class CapabilityAnswer(StrictModel):
+    selected_node_ids: list[str] = Field(min_length=1, max_length=5)
+    capability_refs: list[CapabilityRef] = Field(min_length=1, max_length=5)
+    answer: str = Field(min_length=1, max_length=20_000)
+    purpose: str = Field(min_length=1, max_length=4000)
+    business_value: list[str] = Field(default_factory=list)
+    required_inputs: list[str] = Field(default_factory=list)
+    produced_outputs: list[str] = Field(default_factory=list)
+    upstream_nodes: list[str] = Field(default_factory=list)
+    downstream_nodes: list[str] = Field(default_factory=list)
+    removal_impact: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    uses_model: bool
+    execution_mode: Literal["deterministic", "model", "mixed"]
+
+
+class AgentAnswer(StrictModel):
+    selected_node_ids: list[str] = Field(min_length=1, max_length=5)
+    answer: str = Field(min_length=1, max_length=20_000)
+    goals: list[str] = Field(default_factory=list)
+    allowed_capabilities: list[CapabilityRef] = Field(default_factory=list)
+    upstream_nodes: list[str] = Field(default_factory=list)
+    downstream_nodes: list[str] = Field(default_factory=list)
+    removal_impact: list[str] = Field(default_factory=list)
+    max_steps: int | None = Field(default=None, ge=1)
+    max_total_seconds: int | None = Field(default=None, ge=1)
+    max_model_tokens: int | None = Field(default=None, ge=1)
+    editable: bool
+
+
+class SmartDeleteStrategy(StrEnum):
+    BYPASS = "BYPASS"
+    REPLACE = "REPLACE"
+    CASCADE_REMOVE = "CASCADE_REMOVE"
+    RELAX_OUTPUT = "RELAX_OUTPUT"
+
+
+class SmartDeleteImpact(StrictModel):
+    selected_node_ids: list[str] = Field(min_length=1, max_length=5)
+    directly_affected_nodes: list[str] = Field(default_factory=list)
+    transitively_affected_nodes: list[str] = Field(default_factory=list)
+    missing_inputs: dict[str, list[str]] = Field(default_factory=dict)
+    disconnected_nodes: list[str] = Field(default_factory=list)
+    lost_outputs: list[str] = Field(default_factory=list)
+    protected_reasons: list[str] = Field(default_factory=list)
+    summary: list[str] = Field(default_factory=list)
+
+
+class SmartDeleteOption(StrictModel):
+    option_id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    title: str = Field(min_length=1, max_length=200)
+    strategy: SmartDeleteStrategy
+    commands: list[GraphCommand] = Field(min_length=1)
+    manifest: SolutionManifest
+    removed_nodes: list[str] = Field(default_factory=list)
+    replacement_nodes: list[str] = Field(default_factory=list)
+    changed_edges: list[str] = Field(default_factory=list)
+    preserved_outputs: list[str] = Field(default_factory=list)
+    lost_outputs: list[str] = Field(default_factory=list)
+    business_summary: str = Field(min_length=1, max_length=4000)
+    validation: GraphValidationReport
+    score: float = Field(ge=0, le=100)
+    recommended: bool = False
+
+
+class SmartDeleteAnalysis(StrictModel):
+    instruction: str = Field(min_length=1, max_length=20_000)
+    impact: SmartDeleteImpact
+    options: list[SmartDeleteOption] = Field(default_factory=list, max_length=3)
+
+
 class DesignSolutionPayload(StrictModel):
     kind: Literal[BusinessTaskType.DESIGN_SOLUTION] = BusinessTaskType.DESIGN_SOLUTION
     requirement: RequirementSpec
@@ -56,7 +161,8 @@ class DesignSolutionPayload(StrictModel):
     manifest: SolutionManifest | None = None
     manifest_revision: int = Field(default=0, ge=0)
     user_message: str = Field(min_length=1, max_length=20_000)
-    selected_node_ids: list[str] = Field(default_factory=list)
+    selected_node_ids: list[str] = Field(default_factory=list, max_length=5)
+    agent_advisor_focus: AgentAdvisorFocus | None = None
     recent_messages: list[DesignMessageContext] = Field(default_factory=list, max_length=20)
     solution_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
     customization_request_id: str | None = None
@@ -64,13 +170,44 @@ class DesignSolutionPayload(StrictModel):
 
 
 class DesignTurnResult(StrictModel):
+    response_kind: DesignTurnResponseKind = DesignTurnResponseKind.GENERAL_ANSWER
     assistant_message: str = Field(min_length=1, max_length=20_000)
     requirement: RequirementSpec
     questions: list[ClarificationQuestion] = Field(default_factory=list, max_length=3)
     readiness: RequirementReadinessReport
+    capability_answer: CapabilityAnswer | None = None
+    agent_answer: AgentAnswer | None = None
+    smart_delete_analysis: SmartDeleteAnalysis | None = None
     proposal: GraphEditProposal | None = None
     execution_plan: ExecutionPlan | None = None
     customization_decision: CustomizationDecision | None = None
+
+    @model_validator(mode="after")
+    def response_matches_payload(self) -> DesignTurnResult:
+        if self.response_kind is DesignTurnResponseKind.CAPABILITY_ANSWER:
+            if self.capability_answer is None:
+                raise ValueError("capability answers require capability_answer")
+            if self.proposal is not None:
+                raise ValueError("capability answers cannot include a graph proposal")
+        elif self.capability_answer is not None:
+            raise ValueError("capability_answer requires CAPABILITY_ANSWER response kind")
+        if self.response_kind is DesignTurnResponseKind.AGENT_ANSWER:
+            if self.agent_answer is None:
+                raise ValueError("agent answers require agent_answer")
+            if self.proposal is not None:
+                raise ValueError("agent answers cannot include a graph proposal")
+        elif self.agent_answer is not None:
+            raise ValueError("agent_answer requires AGENT_ANSWER response kind")
+        if self.response_kind is DesignTurnResponseKind.SMART_DELETE_ANALYSIS:
+            if self.smart_delete_analysis is None:
+                raise ValueError("smart delete responses require smart_delete_analysis")
+            if self.proposal is not None:
+                raise ValueError("smart delete responses cannot include a graph proposal")
+        elif self.smart_delete_analysis is not None:
+            raise ValueError(
+                "smart_delete_analysis requires SMART_DELETE_ANALYSIS response kind"
+            )
+        return self
 
 
 class CreateDesignSessionRequest(StrictModel):
@@ -82,7 +219,9 @@ class CreateDesignTurnRequest(StrictModel):
     message: str = Field(min_length=1, max_length=20_000)
     requirement_base_version: int = Field(ge=1)
     manifest_base_revision: int = Field(default=0, ge=0)
-    selected_node_ids: list[str] = Field(default_factory=list)
+    selected_node_ids: list[str] = Field(default_factory=list, max_length=5)
+    agent_advisor_focus: AgentAdvisorFocus | None = None
+    proposal_id: str | None = None
 
 
 class DesignMessageView(StrictModel):

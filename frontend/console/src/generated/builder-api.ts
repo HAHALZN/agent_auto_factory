@@ -395,6 +395,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/model-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Algorithm Model Status */
+        get: operations["get_algorithm_model_status_api_v1_model_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requirements/{requirement_id}": {
         parameters: {
             query?: never;
@@ -646,6 +663,11 @@ export interface components {
             command: "add_node";
             node: components["schemas"]["ManifestNode"];
         };
+        /**
+         * AgentAdvisorFocus
+         * @enum {string}
+         */
+        AgentAdvisorFocus: "goal" | "budget" | "capabilities";
         /** ApprovalPolicy */
         ApprovalPolicy: {
             /** Expires After Seconds */
@@ -848,6 +870,7 @@ export interface components {
         };
         /** CreateDesignTurnRequest */
         CreateDesignTurnRequest: {
+            agent_advisor_focus?: components["schemas"]["AgentAdvisorFocus"] | null;
             /**
              * Manifest Base Revision
              * @default 0
@@ -855,6 +878,8 @@ export interface components {
             manifest_base_revision: number;
             /** Message */
             message: string;
+            /** Proposal Id */
+            proposal_id?: string | null;
             /** Requirement Base Version */
             requirement_base_version: number;
             /** Selected Node Ids */
@@ -865,7 +890,7 @@ export interface components {
             /** Base Revision */
             base_revision: number;
             /** Commands */
-            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Input"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Input"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Input"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Input"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             /**
              * Instruction
              * @default
@@ -882,6 +907,16 @@ export interface components {
             }[];
             /** Selected Node Ids */
             selected_node_ids?: string[];
+        };
+        /** CreateParallelGroupCommand */
+        CreateParallelGroupCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "create_parallel_group";
+            /** Node Ids */
+            node_ids: string[];
         };
         /** CreateRequirementRequest */
         CreateRequirementRequest: {
@@ -929,7 +964,7 @@ export interface components {
             affected_nodes?: string[];
             capability_gap?: components["schemas"]["CapabilityGap"] | null;
             /** Commands */
-            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             mode: components["schemas"]["CustomizationMode"];
             /** Rationale */
             rationale: string;
@@ -1172,7 +1207,7 @@ export interface components {
             /** Change Summary */
             change_summary?: string[];
             /** Commands */
-            commands: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             manifest: components["schemas"]["SolutionManifest"];
             mode?: components["schemas"]["CustomizationMode"] | null;
             /** Patch */
@@ -1291,6 +1326,18 @@ export interface components {
              * @default 120
              */
             timeout_seconds: number;
+        };
+        /** ModelRuntimeStatus */
+        ModelRuntimeStatus: {
+            /** Configured */
+            configured: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "llm" | "deterministic";
+            /** Model */
+            model?: string | null;
         };
         /** RemoveBusinessBlockCommand */
         RemoveBusinessBlockCommand: {
@@ -1594,6 +1641,18 @@ export interface components {
             /** To Block Ids */
             to_block_ids?: string[];
         };
+        /** SetAgentCapabilitiesCommand */
+        SetAgentCapabilitiesCommand: {
+            /** Allowed Capabilities */
+            allowed_capabilities: components["schemas"]["CapabilityRef"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "set_agent_capabilities";
+            /** Node Id */
+            node_id: string;
+        };
         /** SetEdgeConditionCommand */
         "SetEdgeConditionCommand-Input": {
             /**
@@ -1683,6 +1742,17 @@ export interface components {
             schema_version: string;
             /** Version */
             version: string;
+        };
+        /** UpdateAgentConfigCommand */
+        UpdateAgentConfigCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "update_agent_config";
+            config: components["schemas"]["DynamicAgentConfig"];
+            /** Node Id */
+            node_id: string;
         };
         /** UpdateNodeConfigCommand */
         UpdateNodeConfigCommand: {
@@ -2628,6 +2698,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_algorithm_model_status_api_v1_model_status_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRuntimeStatus"];
                 };
             };
             /** @description Validation Error */

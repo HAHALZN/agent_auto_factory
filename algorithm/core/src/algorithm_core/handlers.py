@@ -8,6 +8,9 @@ from agent_contracts import (
     AlgorithmArtifactRef,
     BusinessTaskType,
     DesignSolutionPayload,
+    DesignTurnIntent,
+    DesignTurnResponseKind,
+    DesignTurnResult,
     EvaluateSolutionPayload,
     PlanSolutionPayload,
     ReviseSolutionPayload,
@@ -30,6 +33,7 @@ from builtin_capabilities.runtime import (
 from evaluation_engine import EvaluationEngine, EvaluationKind, EvaluationOutcome, Severity
 
 from algorithm_core.adaptive import AdaptiveAgentExecutor, DecisionProvider
+from algorithm_core.capability_qa import CapabilityQuestionService
 from algorithm_core.catalog import CapabilityCatalog
 from algorithm_core.customization import CustomerCustomizationEngine
 from algorithm_core.delivery import DeliveryClosureResolver, RuntimeClassifier
@@ -40,6 +44,7 @@ from algorithm_core.design import (
 from algorithm_core.editing import GraphCommandCompiler, commands_from_instruction
 from algorithm_core.errors import ApprovalRequired
 from algorithm_core.planning import PlanningModel, WorkflowPlanner
+from algorithm_core.smart_deletion import SmartDeletionPlanner
 from algorithm_core.validation import ManifestValidationError
 
 
@@ -129,6 +134,11 @@ class DesignSolutionHandler:
             planning_model=planning_model,
         )
         self.customization = CustomerCustomizationEngine(catalog)
+        self.capability_questions = CapabilityQuestionService(catalog)
+        self.smart_deletion = SmartDeletionPlanner(
+            catalog,
+            preference_model=planning_model,
+        )
 
     async def execute(
         self,
@@ -154,6 +164,7 @@ class DesignSolutionHandler:
             )
             return AlgorithmTaskResult(
                 output={
+                    "response_kind": DesignTurnResponseKind.GRAPH_EDIT_PROPOSAL,
                     "assistant_message": decision.rationale,
                     "requirement": request.requirement.model_dump(mode="json"),
                     "questions": [],
@@ -163,8 +174,141 @@ class DesignSolutionHandler:
                     "customization_decision": decision.model_dump(mode="json"),
                 }
             )
+        classified = self.capability_questions.classify(
+            request.user_message,
+            selected_node_ids=request.selected_node_ids,
+        )
+        if (
+            request.agent_advisor_focus is None
+            and classified.intent is DesignTurnIntent.EDIT_GRAPH
+            and request.manifest is not None
+            and request.selected_node_ids
+            and _requests_node_deletion(request.user_message)
+        ):
+            analysis = await self.smart_deletion.analyze(
+                manifest=request.manifest,
+                requirement=request.requirement,
+                selected_node_ids=request.selected_node_ids,
+                instruction=request.user_message,
+            )
+            readiness = evaluate_requirement_readiness(
+                request.requirement,
+                request.manifest,
+                self.design_graph.validator,
+            )
+            execution_plan = (
+                self.design_graph.classifier.classify(request.manifest)
+                if readiness.ready_for_test
+                else None
+            )
+            if analysis.options:
+                assistant_message = (
+                    f"已分析删除影响并生成 {len(analysis.options)} 个可执行方案。"
+                    "系统不会立即修改画布，请确认其中一个方案。"
+                )
+            else:
+                assistant_message = (
+                    "该节点当前不能安全删除。请先查看平台边界或输出依赖限制。"
+                )
+            result = DesignTurnResult(
+                response_kind=DesignTurnResponseKind.SMART_DELETE_ANALYSIS,
+                assistant_message=assistant_message,
+                requirement=request.requirement,
+                questions=[],
+                readiness=readiness,
+                smart_delete_analysis=analysis,
+                proposal=None,
+                execution_plan=execution_plan,
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+        if (
+            request.agent_advisor_focus is None
+            and classified.intent is DesignTurnIntent.ASK_CAPABILITY
+            and request.manifest is not None
+        ):
+            selected_agents = self.capability_questions.selected_nodes_are_agents(
+                manifest=request.manifest,
+                selected_node_ids=request.selected_node_ids,
+            )
+            if selected_agents:
+                agent_answer = self.capability_questions.answer_agent(
+                    manifest=request.manifest,
+                    requirement=request.requirement,
+                    selected_node_ids=request.selected_node_ids,
+                    question=request.user_message,
+                )
+                readiness = evaluate_requirement_readiness(
+                    request.requirement,
+                    request.manifest,
+                    self.design_graph.validator,
+                )
+                execution_plan = (
+                    self.design_graph.classifier.classify(request.manifest)
+                    if readiness.ready_for_test
+                    else None
+                )
+                result = DesignTurnResult(
+                    response_kind=DesignTurnResponseKind.AGENT_ANSWER,
+                    assistant_message=agent_answer.answer,
+                    requirement=request.requirement,
+                    questions=[],
+                    readiness=readiness,
+                    agent_answer=agent_answer,
+                    proposal=None,
+                    execution_plan=execution_plan,
+                )
+                return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+            capability_answer = self.capability_questions.answer(
+                manifest=request.manifest,
+                requirement=request.requirement,
+                selected_node_ids=request.selected_node_ids,
+                question=request.user_message,
+            )
+            readiness = evaluate_requirement_readiness(
+                request.requirement,
+                request.manifest,
+                self.design_graph.validator,
+            )
+            execution_plan = (
+                self.design_graph.classifier.classify(request.manifest)
+                if readiness.ready_for_test
+                else None
+            )
+            result = DesignTurnResult(
+                response_kind=DesignTurnResponseKind.CAPABILITY_ANSWER,
+                assistant_message=capability_answer.answer,
+                requirement=request.requirement,
+                questions=[],
+                readiness=readiness,
+                capability_answer=capability_answer,
+                proposal=None,
+                execution_plan=execution_plan,
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
         result = await self.design_graph.execute(request)
         return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+
+
+def _requests_node_deletion(message: str) -> bool:
+    normalized = "".join(message.lower().split())
+    return any(
+        marker in normalized
+        for marker in (
+            "智能删除",
+            "请删除",
+            "直接删除",
+            "确认删除",
+            "删除",
+            "移除",
+            "去掉",
+            "移除这个",
+            "删除这个",
+            "删除该",
+            "移除该",
+            "去掉这个",
+            "去掉该",
+        )
+    )
 
 
 class ReviseSolutionHandler:
@@ -207,6 +351,7 @@ class ReviseSolutionHandler:
                         request.manifest,
                         request.instruction,
                         selected_node_ids=request.selected_node_ids,
+                        catalog=self.catalog,
                     )
                 )
             try:

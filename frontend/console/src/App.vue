@@ -1,107 +1,165 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import { api, newIdempotencyKey, post } from './api'
+import {
+  capabilityPresentation,
+  capabilityPresentationFor,
+  stateFieldName,
+  type CapabilityPresentation,
+} from './capability-presentation'
 import ManifestDag from './components/ManifestDag.vue'
+import {
+  configurationFieldName,
+  nodeEditability,
+} from './node-editability'
 import { useSessionStore } from './stores/session'
 import type {
+  AgentAnswer,
+  AgentAdvisorFocus,
   BuildView,
   BusinessTaskView,
+  CapabilityAnswer,
   CapabilityManifest,
-  ClarificationQuestion,
-  CustomizationRequestView,
   DesignMessageView,
   DesignSessionView,
   DesignTurnAccepted,
   DesignTurnResult,
-  ExecutionPlan,
   GraphCommand,
   GraphLayout,
+  ModelRuntimeStatus,
   RequirementReadinessReport,
+  SmartDeleteAnalysis,
+  SmartDeleteOption,
   SolutionManifest,
 } from './types'
 
 type ProposalState = DesignTurnResult['proposal'] & { id?: string | null }
 
+type SandboxMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  status?: 'running' | 'succeeded' | 'failed' | 'cancelled'
+  task?: BusinessTaskView
+}
+
 const auth = useSessionStore()
 const busy = ref(false)
+const processingLabel = ref('')
+const processingElapsedSeconds = ref(0)
 const error = ref('')
 const notice = ref('')
-const goal = ref('读取客户投诉并分类；高风险投诉转人工，普通投诉生成回复草稿')
+const goal = ref('')
 const turnMessage = ref('')
 const designSession = ref<DesignSessionView | null>(null)
 const messages = ref<DesignMessageView[]>([])
 const build = ref<BuildView | null>(null)
 const proposal = ref<ProposalState | null>(null)
+const proposalDetailsOpen = ref(false)
 const readiness = ref<RequirementReadinessReport | null>(null)
-const questions = ref<ClarificationQuestion[]>([])
-const executionPlan = ref<ExecutionPlan | null>(null)
+const capabilityAnswer = ref<CapabilityAnswer | null>(null)
+const agentAnswer = ref<AgentAnswer | null>(null)
+const smartDeleteAnalysis = ref<SmartDeleteAnalysis | null>(null)
+const selectedDeleteOption = ref<SmartDeleteOption | null>(null)
 const capabilities = ref<CapabilityManifest[]>([])
+const modelRuntimeStatus = ref<ModelRuntimeStatus | null>(null)
 const capabilityQuery = ref('')
+const inspectedCapability = ref<CapabilityManifest | null>(null)
 const selectedNodeIds = ref<string[]>([])
+const agentAdvisorFocus = ref<AgentAdvisorFocus | null>(null)
+const advisorProposalFocus = ref<AgentAdvisorFocus | null>(null)
 const pendingCommands = ref<GraphCommand[]>([])
 const pendingLayout = ref<GraphLayout>({ nodes: [] })
-const sandboxInput = ref('{"message":"订单延误且用户情绪激动，要求立即退款。"}')
+const sandboxMessage = ref('')
 const sandboxTask = ref<BusinessTaskView | null>(null)
-const selectedBlockIds = ref<string[]>([])
-const customizationInstruction = ref(
-  '针对特定论文类型使用客户专属提取规则，并在提取置信度低于 65% 时进入人工复核。',
-)
-const customizationAcceptance = ref('低置信度结果必须标记 review_required；每条知识不超过 3 条证据')
-const customizationClassifications = ref('{"paper_type":"customer-specific"}')
-const customizationTerms = ref('{"human_review":"人工复核"}')
-const customization = ref<CustomizationRequestView | null>(null)
-const customConfigValues = ref<Record<string, string | number>>({
-  confidence_threshold: 0.65,
-  depth: 'standard',
-  language: 'en',
-})
+const sandboxMessages = ref<SandboxMessage[]>([])
+let processingStartedAt = 0
+let processingTimer: number | null = null
 
 const currentManifest = computed(() => build.value?.manifest ?? designSession.value?.manifest ?? null)
-const candidateManifest = computed(() => proposal.value?.manifest ?? null)
+const candidateManifest = computed(
+  () => proposal.value?.manifest ?? selectedDeleteOption.value?.manifest ?? null,
+)
 const canvasManifest = computed(() => currentManifest.value ?? candidateManifest.value)
-const sandboxOutput = computed(() => sandboxTask.value?.result ?? sandboxTask.value?.error ?? null)
-const sandboxSteps = computed(() => {
-  const steps = sandboxTask.value?.result?.steps
-  return Array.isArray(steps) ? (steps as Array<Record<string, unknown>>) : []
-})
-const businessBlocks = computed(() => currentManifest.value?.business_blocks ?? [])
-const customizationSchemaFields = computed(() => {
-  const selectedNodes = new Set(
-    businessBlocks.value
-      .filter((block) => selectedBlockIds.value.includes(block.id))
-      .flatMap((block) => block.node_ids),
-  )
-  const fields = new Map<
-    string,
-    { name: string; type: string; enum?: string[]; minimum?: number; maximum?: number }
-  >()
-  for (const node of currentManifest.value?.nodes ?? []) {
-    if (selectedNodes.size && !selectedNodes.has(node.id)) continue
+const selectedAgentNodeIds = computed(() => {
+  const manifest = candidateManifest.value ?? currentManifest.value
+  if (!manifest) return []
+  return selectedNodeIds.value.filter((nodeId) => {
+    const node = manifest.nodes.find((item) => item.id === nodeId)
+    if (!node) return false
     const capability = capabilities.value.find(
       (item) =>
         item.id === node.capability.id && item.version === node.capability.version,
     )
-    const properties = capability?.config_schema?.properties
-    if (!properties || typeof properties !== 'object') continue
-    for (const pointer of capability?.customer_overridable_fields ?? []) {
-      const name = pointer.replace(/^\//, '')
-      const schema = (properties as Record<string, Record<string, unknown>>)[name]
-      if (!schema || fields.has(name)) continue
-      fields.set(name, {
-        name,
-        type: String(schema.type ?? 'string'),
-        enum: Array.isArray(schema.enum) ? schema.enum.map(String) : undefined,
-        minimum: typeof schema.minimum === 'number' ? schema.minimum : undefined,
-        maximum: typeof schema.maximum === 'number' ? schema.maximum : undefined,
-      })
-    }
-  }
-  return [...fields.values()]
+    return capability?.kind === 'agent' || node.capability.id === 'control.dynamic-agent'
+  })
+})
+const selectedDynamicAgent = computed(() => {
+  if (selectedNodeIds.value.length !== 1 || !canvasManifest.value) return null
+  const node = canvasManifest.value.nodes.find(
+    (item) => item.id === selectedNodeIds.value[0],
+  )
+  return node?.capability.id === 'control.dynamic-agent' ? node : null
+})
+const agentAdvisorQuestion = computed(() => {
+  if (!selectedDynamicAgent.value || !agentAdvisorFocus.value) return null
+  return {
+    goal: '你希望这个 Agent 最终负责什么业务目标？请直接用业务语言描述。',
+    budget: '为了控制执行成本，它最多可以执行多少步，或最多运行多久？',
+    capabilities: '它只允许调用哪些原子能力？直接写业务名称即可。',
+  }[agentAdvisorFocus.value]
+})
+const agentAdvisorStepName = computed(() => {
+  if (!agentAdvisorFocus.value) return ''
+  return {
+    goal: '职责范围',
+    budget: '执行预算',
+    capabilities: '能力范围',
+  }[agentAdvisorFocus.value]
+})
+const inspectedCapabilityPresentation = computed<CapabilityPresentation | null>(() =>
+  inspectedCapability.value ? capabilityPresentationFor(inspectedCapability.value) : null,
+)
+const selectedNodePermission = computed(() => {
+  if (selectedNodeIds.value.length !== 1 || !canvasManifest.value) return null
+  const node = canvasManifest.value.nodes.find(
+    (item) => item.id === selectedNodeIds.value[0],
+  )
+  if (!node) return null
+  return nodeEditability(node, canvasManifest.value, capabilities.value)
 })
 
-async function perform(action: () => Promise<void>): Promise<void> {
+function startProcessing(label: string): void {
+  if (processingTimer !== null) window.clearInterval(processingTimer)
+  processingLabel.value = label
+  processingElapsedSeconds.value = 0
+  processingStartedAt = Date.now()
+  processingTimer = window.setInterval(() => {
+    processingElapsedSeconds.value = Math.floor(
+      (Date.now() - processingStartedAt) / 1000,
+    )
+  }, 250)
+}
+
+function stopProcessing(): void {
+  if (processingTimer !== null) window.clearInterval(processingTimer)
+  processingTimer = null
+  processingLabel.value = ''
+}
+
+function formatElapsed(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const remainder = seconds % 60
+  return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
+}
+
+async function perform(
+  action: () => Promise<void>,
+  label = '正在处理请求',
+): Promise<void> {
   busy.value = true
+  startProcessing(label)
   error.value = ''
   notice.value = ''
   try {
@@ -110,6 +168,7 @@ async function perform(action: () => Promise<void>): Promise<void> {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
     busy.value = false
+    stopProcessing()
   }
 }
 
@@ -133,11 +192,26 @@ function consumeDesignResult(task: BusinessTaskView): void {
   }
   const result = task.result as unknown as DesignTurnResult
   readiness.value = result.readiness
-  questions.value = result.questions ?? []
-  executionPlan.value = result.execution_plan
+  capabilityAnswer.value = result.capability_answer ?? null
+  agentAnswer.value = result.agent_answer ?? null
+  smartDeleteAnalysis.value = result.smart_delete_analysis ?? null
+  selectedDeleteOption.value =
+    result.smart_delete_analysis?.options.find((item) => item.recommended) ??
+    result.smart_delete_analysis?.options[0] ??
+    null
+  if (result.response_kind === 'SMART_DELETE_ANALYSIS') {
+    proposal.value = null
+    proposalDetailsOpen.value = false
+  }
+  if (
+    result.response_kind === 'CAPABILITY_ANSWER' ||
+    result.response_kind === 'AGENT_ANSWER' ||
+    result.response_kind === 'SMART_DELETE_ANALYSIS'
+  ) return
   proposal.value = result.proposal
     ? { ...result.proposal, id: result.proposal_id }
     : null
+  proposalDetailsOpen.value = false
 }
 
 async function refreshSession(buildId: string): Promise<void> {
@@ -150,7 +224,6 @@ async function refreshSession(buildId: string): Promise<void> {
   build.value = await api<BuildView>(`/builder/api/v1/builds/${buildId}`)
   pendingLayout.value = build.value.layout ?? { nodes: [] }
   readiness.value = readiness.value ?? designSession.value.latest_readiness
-  executionPlan.value = executionPlan.value ?? designSession.value.latest_execution_plan
 }
 
 async function createDesignSession(): Promise<void> {
@@ -167,12 +240,13 @@ async function createDesignSession(): Promise<void> {
     notice.value = proposal.value
       ? '候选流程已生成，确认后才会成为 Manifest Revision 1'
       : '需求已记录，请继续回答澄清问题'
-  })
+  }, '正在理解需求并生成候选流程')
 }
 
 async function sendDesignTurn(): Promise<void> {
   if (!designSession.value || !turnMessage.value.trim()) return
   const message = turnMessage.value.trim()
+  const activeAdvisorFocus = selectedDynamicAgent.value ? agentAdvisorFocus.value : null
   turnMessage.value = ''
   await perform(async () => {
     const accepted = await post<DesignTurnAccepted>(
@@ -182,14 +256,19 @@ async function sendDesignTurn(): Promise<void> {
         requirement_base_version: designSession.value?.requirement_version,
         manifest_base_revision: designSession.value?.manifest_revision ?? 0,
         selected_node_ids: selectedNodeIds.value,
+        agent_advisor_focus: activeAdvisorFocus,
+        proposal_id: proposal.value?.id ?? null,
       },
       { 'Idempotency-Key': newIdempotencyKey() },
     )
     await refreshSession(accepted.build_id)
     const task = await waitForTask(accepted.business_task_id)
     consumeDesignResult(task)
+    if (proposal.value && activeAdvisorFocus) {
+      advisorProposalFocus.value = activeAdvisorFocus
+    }
     await refreshSession(accepted.build_id)
-  })
+  }, '正在理解对话并计算流程修改')
 }
 
 async function loadCapabilities(): Promise<void> {
@@ -200,25 +279,65 @@ async function loadCapabilities(): Promise<void> {
   capabilities.value = response.capabilities
 }
 
+async function loadModelRuntimeStatus(): Promise<void> {
+  modelRuntimeStatus.value = await api<ModelRuntimeStatus>(
+    '/builder/api/v1/model-status',
+  )
+}
+
 function startCapabilityDrag(event: DragEvent, capability: CapabilityManifest): void {
   event.dataTransfer?.setData('application/agent-capability', JSON.stringify(capability))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
 }
 
-function queueTimeout(index: number, value: number): void {
-  const node = currentManifest.value?.nodes[index]
-  if (!node) return
-  pendingCommands.value = [
-    ...pendingCommands.value.filter(
-      (command) => !(command.command === 'update_node_config' && command.node_id === node.id),
-    ),
-    {
-      command: 'update_node_config',
-      node_id: node.id,
-      config: node.config,
-      timeout_seconds: value,
-    },
-  ]
+function inspectCapability(capability: CapabilityManifest): void {
+  inspectedCapability.value = capability
+}
+
+function selectCanvasNodes(nodeIds: string[]): void {
+  selectedNodeIds.value = nodeIds
+  if (!nodeIds.length) inspectedCapability.value = null
+  capabilityAnswer.value = null
+  agentAnswer.value = null
+  agentAdvisorFocus.value = null
+  advisorProposalFocus.value = null
+  const selected = canvasManifest.value?.nodes.find((item) => item.id === nodeIds[0])
+  if (nodeIds.length === 1 && selected?.capability.id === 'control.dynamic-agent') {
+    agentAdvisorFocus.value = 'goal'
+  }
+}
+
+function closeInspectedCapability(): void {
+  inspectedCapability.value = null
+}
+
+function nodeBusinessName(nodeId: string): string {
+  const node =
+    currentManifest.value?.nodes.find((item) => item.id === nodeId) ??
+    candidateManifest.value?.nodes.find((item) => item.id === nodeId)
+  return node ? capabilityPresentation(node.capability.id).name : nodeId
+}
+
+function inspectCapabilityReference(capabilityId: string, version: string): void {
+  const capability = capabilities.value.find(
+    (item) => item.id === capabilityId && item.version === version,
+  )
+  if (capability) {
+    inspectCapability(capability)
+    return
+  }
+  const presentation = capabilityPresentation(capabilityId)
+  inspectCapability({
+    id: capabilityId,
+    version,
+    display_name: presentation.name,
+    description: presentation.summary,
+    tags: [],
+    requires: [],
+    provides: [],
+    kind: 'task',
+    business_examples: presentation.businessUses,
+  })
 }
 
 async function saveCanvasCommands(): Promise<void> {
@@ -234,20 +353,85 @@ async function saveCanvasCommands(): Promise<void> {
       { 'Idempotency-Key': newIdempotencyKey() },
     )
     const task = await waitForTask(accepted.business_task_id)
-    if (task.status !== 'SUCCEEDED' || !task.result) {
-      throw new Error(String(task.error?.message ?? '画布修改校验失败'))
-    }
-    proposal.value = {
-      base_revision: Number(task.result.base_revision),
-      commands: (task.result.commands ?? []) as GraphCommand[],
-      patch: (task.result.patch ?? []) as Array<Record<string, unknown>>,
-      manifest: task.result.manifest as unknown as SolutionManifest,
-      affected_nodes: (task.result.affected_nodes ?? []) as string[],
-      change_summary: (task.result.change_summary ?? []) as string[],
-      validation: task.result.validation as ProposalState['validation'],
-      id: String(task.result.proposal_id),
-    }
+    consumeRevisionProposal(task)
   })
+}
+
+function consumeRevisionProposal(task: BusinessTaskView): void {
+  if (task.status !== 'SUCCEEDED' || !task.result) {
+    throw new Error(String(task.error?.message ?? '画布修改校验失败'))
+  }
+  proposal.value = {
+    base_revision: Number(task.result.base_revision),
+    commands: (task.result.commands ?? []) as GraphCommand[],
+    patch: (task.result.patch ?? []) as Array<Record<string, unknown>>,
+    manifest: task.result.manifest as unknown as SolutionManifest,
+    affected_nodes: (task.result.affected_nodes ?? []) as string[],
+    change_summary: (task.result.change_summary ?? []) as string[],
+    validation: task.result.validation as ProposalState['validation'],
+    id: String(task.result.proposal_id),
+  }
+  proposalDetailsOpen.value = false
+}
+
+async function requestSmartDelete(nodeIds: string[]): Promise<void> {
+  if (!designSession.value || !nodeIds.length) return
+  selectedNodeIds.value = nodeIds
+  const names = nodeIds.map(nodeBusinessName).join('、')
+  await perform(async () => {
+    const accepted = await post<DesignTurnAccepted>(
+      `/builder/api/v1/design-sessions/${designSession.value?.build_id}/turns`,
+      {
+        message: `请智能删除选中的“${names}”节点，并提示相关流程调整方案`,
+        requirement_base_version: designSession.value?.requirement_version,
+        manifest_base_revision: designSession.value?.manifest_revision ?? 0,
+        selected_node_ids: nodeIds,
+        proposal_id: null,
+      },
+      { 'Idempotency-Key': newIdempotencyKey() },
+    )
+    const task = await waitForTask(accepted.business_task_id)
+    consumeDesignResult(task)
+    await refreshSession(accepted.build_id)
+  })
+}
+
+function previewDeleteOption(option: SmartDeleteOption): void {
+  selectedDeleteOption.value = option
+}
+
+function closeSmartDelete(): void {
+  smartDeleteAnalysis.value = null
+  selectedDeleteOption.value = null
+}
+
+async function chooseDeleteOption(option: SmartDeleteOption): Promise<void> {
+  if (!build.value?.current_manifest_revision) return
+  selectedDeleteOption.value = option
+  await perform(async () => {
+    const accepted = await post<BusinessTaskView>(
+      `/builder/api/v1/builds/${build.value?.id}/edit-proposals`,
+      {
+        kind: 'graph_commands',
+        base_revision: build.value?.current_manifest_revision,
+        commands: option.commands,
+      },
+      { 'Idempotency-Key': newIdempotencyKey() },
+    )
+    const task = await waitForTask(accepted.business_task_id)
+    consumeRevisionProposal(task)
+    smartDeleteAnalysis.value = null
+    selectedDeleteOption.value = null
+  })
+}
+
+function deleteStrategyName(strategy: SmartDeleteOption['strategy']): string {
+  return {
+    BYPASS: '自动重连',
+    REPLACE: '能力替换',
+    CASCADE_REMOVE: '级联裁剪',
+    RELAX_OUTPUT: '轻量降级',
+  }[strategy]
 }
 
 async function applyProposal(): Promise<void> {
@@ -259,10 +443,35 @@ async function applyProposal(): Promise<void> {
       { 'Idempotency-Key': newIdempotencyKey() },
     )
     proposal.value = null
+    proposalDetailsOpen.value = false
     pendingCommands.value = []
+    inspectedCapability.value = null
     await refreshSession(build.value.id)
+    if (advisorProposalFocus.value) {
+      agentAdvisorFocus.value = nextAdvisorFocus(advisorProposalFocus.value)
+      advisorProposalFocus.value = null
+    }
     notice.value = `候选修改已保存为 Manifest Revision ${build.value.current_manifest_revision}`
   })
+}
+
+function nextAdvisorFocus(focus: AgentAdvisorFocus): AgentAdvisorFocus | null {
+  const next: Record<AgentAdvisorFocus, AgentAdvisorFocus | null> = {
+    goal: 'budget',
+    budget: 'capabilities',
+    capabilities: null,
+  }
+  return next[focus]
+}
+
+function discardProposal(): void {
+  proposal.value = null
+  proposalDetailsOpen.value = false
+  pendingCommands.value = []
+  selectedDeleteOption.value = null
+  smartDeleteAnalysis.value = null
+  advisorProposalFocus.value = null
+  notice.value = '已放弃候选修改，当前 Manifest Revision 保持不变'
 }
 
 async function saveLayout(): Promise<void> {
@@ -280,108 +489,123 @@ async function saveLayout(): Promise<void> {
   })
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+function taskOutput(task: BusinessTaskView): unknown {
+  const result = asRecord(task.result)
+  return result?.output ?? task.result ?? task.error
+}
+
+function taskSteps(task: BusinessTaskView): Array<Record<string, unknown>> {
+  const result = asRecord(task.result)
+  return Array.isArray(result?.steps) ? (result.steps as Array<Record<string, unknown>>) : []
+}
+
+function sandboxResultSummary(task: BusinessTaskView): string {
+  if (task.status === 'FAILED') {
+    return String(task.error?.message ?? '沙箱运行失败。请展开执行详情查看错误信息。')
+  }
+  if (task.status === 'CANCELLED') return '本次沙箱运行已取消。'
+
+  const output = asRecord(taskOutput(task))
+  const finalResult = asRecord(output?.result) ?? output
+  const riskAssessment = asRecord(finalResult?.risk_assessment)
+  const riskLevel = riskAssessment?.overall_risk_level
+  if (typeof riskLevel === 'string') {
+    return `已完成当前 Revision 的沙箱运行。风险评估结果：${riskLevel}。`
+  }
+
+  const answer = finalResult?.answer ?? finalResult?.message ?? finalResult?.summary
+  if (typeof answer === 'string' && answer.trim()) return answer
+  return '已完成当前 Revision 的沙箱运行。请展开执行详情查看结构化结果和节点轨迹。'
+}
+
+function setSandboxMessage(id: string, update: Partial<SandboxMessage>): void {
+  const message = sandboxMessages.value.find((item) => item.id === id)
+  if (message) Object.assign(message, update)
+}
+
+async function waitForSandboxTask(taskId: string, messageId: string): Promise<BusinessTaskView> {
+  const deadline = Date.now() + 5 * 60_000
+  while (Date.now() < deadline) {
+    const task = await api<BusinessTaskView>(`/tasks/api/v1/business-tasks/${taskId}`)
+    sandboxTask.value = task
+    if (['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(task.status)) return task
+    setSandboxMessage(messageId, {
+      task,
+      status: 'running',
+      content: `正在执行当前 Revision（${task.status}）…`,
+    })
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 500))
+  }
+  throw new Error('算法任务执行超时')
+}
+
 async function runSandbox(): Promise<void> {
-  if (!build.value?.manifest) return
-  await perform(async () => {
-    let input: Record<string, unknown>
-    try {
-      input = JSON.parse(sandboxInput.value) as Record<string, unknown>
-    } catch {
-      throw new Error('测试输入必须是合法 JSON')
-    }
+  if (!build.value?.manifest || !sandboxMessage.value.trim()) return
+  const input = sandboxMessage.value.trim()
+  const assistantMessageId = newIdempotencyKey()
+  sandboxMessages.value.push({
+    id: newIdempotencyKey(),
+    role: 'user',
+    content: input,
+  })
+  sandboxMessages.value.push({
+    id: assistantMessageId,
+    role: 'assistant',
+    content: '正在提交沙箱任务…',
+    status: 'running',
+  })
+  sandboxMessage.value = ''
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
     const accepted = await post<BusinessTaskView>(
-      `/builder/api/v1/builds/${build.value?.id}/sandbox-runs`,
+      `/builder/api/v1/builds/${build.value.id}/sandbox-runs`,
       {
-        entrypoint: build.value?.manifest?.entrypoints[0]?.name ?? 'main',
-        input,
+        entrypoint: build.value.manifest.entrypoints[0]?.name ?? 'main',
+        input: { message: input },
       },
       { 'Idempotency-Key': newIdempotencyKey() },
     )
-    sandboxTask.value = await waitForTask(accepted.business_task_id)
-    if (sandboxTask.value.status !== 'SUCCEEDED') {
-      throw new Error(String(sandboxTask.value.error?.message ?? '沙箱运行失败'))
-    }
-  })
-}
-
-function toggleBlock(blockId: string): void {
-  selectedBlockIds.value = selectedBlockIds.value.includes(blockId)
-    ? selectedBlockIds.value.filter((item) => item !== blockId)
-    : [...selectedBlockIds.value, blockId]
-}
-
-async function submitCustomization(scopeConfirmed = false): Promise<void> {
-  if (!build.value?.current_manifest_revision) return
-  await perform(async () => {
-    let classifications: Record<string, unknown>
-    let businessTerms: Record<string, unknown>
-    try {
-      classifications = JSON.parse(customizationClassifications.value) as Record<string, unknown>
-      businessTerms = JSON.parse(customizationTerms.value) as Record<string, unknown>
-    } catch {
-      throw new Error('分类体系和业务术语必须是合法 JSON')
-    }
-    const acceptanceCriteria = customizationAcceptance.value
-      .split(/[；;\n]/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-    const explicitConfiguration = Object.entries(customConfigValues.value)
-      .filter(([name]) => customizationSchemaFields.value.some((field) => field.name === name))
-      .map(([name, value]) => `${name}=${value}`)
-      .join('，')
-    customization.value = await post<CustomizationRequestView>(
-      `/builder/api/v1/builds/${build.value?.id}/customization-requests`,
-      {
-        base_revision: build.value?.current_manifest_revision,
-        instruction: [
-          customizationInstruction.value,
-          explicitConfiguration ? `配置：${explicitConfiguration}` : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
-        acceptance_criteria: acceptanceCriteria,
-        selected_block_ids: selectedBlockIds.value,
-        selected_node_ids: selectedNodeIds.value,
-        classifications,
-        business_terms: businessTerms,
-        scope_expansion_confirmed: scopeConfirmed,
-      },
-      { 'Idempotency-Key': newIdempotencyKey() },
-    )
-    if (customization.value.business_task_id) {
-      await waitForTask(customization.value.business_task_id)
-      customization.value = await api<CustomizationRequestView>(
-        `/builder/api/v1/builds/${build.value?.id}/customization-requests/${customization.value.id}`,
-      )
-    }
-    if (customization.value.proposal) {
-      proposal.value = {
-        ...customization.value.proposal,
-        id: customization.value.proposal_id,
-      }
-    }
-  })
-}
-
-async function decideResourceDraft(draftId: string, action: 'approve' | 'reject'): Promise<void> {
-  if (!build.value || !customization.value) return
-  await perform(async () => {
-    await post(
-      `/builder/api/v1/builds/${build.value?.id}/resource-drafts/${draftId}/approve`,
-      { action, comment: 'Maintainer decision from customization panel' },
-      { 'Idempotency-Key': newIdempotencyKey() },
-    )
-    customization.value = await api<CustomizationRequestView>(
-      `/builder/api/v1/builds/${build.value?.id}/customization-requests/${customization.value?.id}`,
-    )
-  })
+    sandboxTask.value = accepted
+    const task = await waitForSandboxTask(accepted.business_task_id, assistantMessageId)
+    setSandboxMessage(assistantMessageId, {
+      task,
+      status:
+        task.status === 'SUCCEEDED'
+          ? 'succeeded'
+          : task.status === 'CANCELLED'
+            ? 'cancelled'
+            : 'failed',
+      content: sandboxResultSummary(task),
+    })
+  } catch (reason) {
+    const message = reason instanceof Error ? reason.message : String(reason)
+    setSandboxMessage(assistantMessageId, {
+      status: 'failed',
+      content: message,
+    })
+    error.value = message
+  } finally {
+    busy.value = false
+  }
 }
 
 onMounted(() => {
-  void ensureLogin().then(loadCapabilities).catch((reason) => {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  })
+  void ensureLogin()
+    .then(() => Promise.all([loadCapabilities(), loadModelRuntimeStatus()]))
+    .catch((reason) => {
+      error.value = reason instanceof Error ? reason.message : String(reason)
+    })
 })
+
+onUnmounted(stopProcessing)
 </script>
 
 <template>
@@ -391,11 +615,43 @@ onMounted(() => {
         <span class="eyebrow">CONVERSATIONAL AGENT BUILDER</span>
         <h1>对话式 Agent 自动工厂</h1>
       </div>
-      <span class="session-chip">{{ auth.subject || '正在登录…' }}</span>
+      <div class="header-statuses">
+        <span
+          v-if="modelRuntimeStatus"
+          class="model-runtime-chip"
+          :class="{ configured: modelRuntimeStatus.configured }"
+        >
+          {{
+            modelRuntimeStatus.configured
+              ? 'LLM 已配置'
+              : 'LLM 未配置'
+          }}
+        </span>
+        <span class="session-chip">{{ auth.subject || '正在登录…' }}</span>
+      </div>
     </header>
 
     <p v-if="error" class="message error">{{ error }}</p>
     <p v-if="notice" class="message success">{{ notice }}</p>
+    <p
+      v-if="modelRuntimeStatus && !modelRuntimeStatus.configured"
+      class="message warning model-runtime-warning"
+    >
+      当前未配置模型 API，系统正在使用关键词规则和确定性规划；自然语言理解能力会受到限制。
+      请在服务端环境中配置 LLM_BASE_URL、LLM_MODEL 和 LLM_API_KEY。
+    </p>
+    <div
+      v-if="processingLabel"
+      class="processing-banner"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="processing-spinner" aria-hidden="true"></span>
+      <div>
+        <strong>{{ processingLabel }}</strong>
+        <small>已处理 {{ formatElapsed(processingElapsedSeconds) }}</small>
+      </div>
+    </div>
 
     <section class="design-grid">
       <aside class="chat-panel">
@@ -423,32 +679,129 @@ onMounted(() => {
           <p>系统会提取事实、提出澄清问题，并只使用已注册的原子能力生成候选图。</p>
         </div>
 
+        <details v-if="capabilityAnswer" class="capability-answer-card" open>
+          <summary>
+            {{
+              capabilityAnswer.capability_refs
+                .map((item) => capabilityPresentation(item.id).name)
+                .join('、')
+            }}
+          </summary>
+          <div class="capability-answer-facts">
+            <span>
+              <strong>输入：</strong>
+              {{ capabilityAnswer.required_inputs.map(stateFieldName).join('、') || '无' }}
+            </span>
+            <span>
+              <strong>产出：</strong>
+              {{ capabilityAnswer.produced_outputs.map(stateFieldName).join('、') || '无' }}
+            </span>
+            <span>
+              <strong>执行方式：</strong>
+              {{
+                capabilityAnswer.execution_mode === 'deterministic'
+                  ? '确定性执行'
+                  : capabilityAnswer.execution_mode === 'model'
+                    ? '模型执行'
+                    : '混合执行'
+              }}
+            </span>
+          </div>
+          <div v-if="capabilityAnswer.removal_impact.length" class="capability-answer-impact">
+            <strong>删除影响</strong>
+            <p v-for="impact in capabilityAnswer.removal_impact" :key="impact">
+              {{ impact }}
+            </p>
+          </div>
+        </details>
+
+        <details v-if="agentAnswer" class="capability-answer-card agent-answer-card" open>
+          <summary>
+            Agent：{{ agentAnswer.selected_node_ids.map(nodeBusinessName).join('、') }}
+          </summary>
+          <div class="capability-answer-facts">
+            <span>
+              <strong>职责：</strong>
+              {{ agentAnswer.goals.join('；') }}
+            </span>
+            <span>
+              <strong>能力白名单：</strong>
+              {{
+                agentAnswer.allowed_capabilities
+                  .map((item) => capabilityPresentation(item.id).name)
+                  .join('、') || '未配置下级能力'
+              }}
+            </span>
+            <span v-if="agentAnswer.max_steps">
+              <strong>预算：</strong>
+              最多 {{ agentAnswer.max_steps }} 步 /
+              {{ agentAnswer.max_total_seconds }} 秒 /
+              {{ agentAnswer.max_model_tokens }} Token
+            </span>
+          </div>
+          <div v-if="agentAnswer.removal_impact.length" class="capability-answer-impact">
+            <strong>删除影响</strong>
+            <p v-for="impact in agentAnswer.removal_impact" :key="impact">
+              {{ impact }}
+            </p>
+          </div>
+          <small>
+            {{
+              agentAnswer.editable
+                ? '可以通过当前对话修改职责、预算和能力白名单'
+                : '该 Agent 的内部策略由平台锁定，只能调整其流程位置'
+            }}
+          </small>
+        </details>
+
+        <section v-if="selectedDynamicAgent && agentAdvisorQuestion" class="agent-advisor-card">
+          <div class="agent-advisor-heading">
+            <div>
+              <span>AGENT 配置顾问</span>
+              <strong>{{ nodeBusinessName(selectedDynamicAgent.id) }}</strong>
+            </div>
+            <small>第 {{ agentAdvisorFocus === 'goal' ? 1 : agentAdvisorFocus === 'budget' ? 2 : 3 }} 步 / 3</small>
+          </div>
+          <p>当前正在确认{{ agentAdvisorStepName }}。{{ agentAdvisorQuestion }}</p>
+          <small>你的回答只会生成候选修改，确认“应用为新版本”后才会生效。</small>
+        </section>
+
         <div v-if="!designSession" class="chat-composer">
-          <textarea v-model="goal" rows="7" placeholder="例如：读取投诉并分类……" />
+          <textarea
+            v-model="goal"
+            rows="7"
+            placeholder="例如：读取投诉并分类……"
+            @keydown.enter.exact.prevent="createDesignSession"
+          />
           <button
             class="primary"
             :disabled="busy || !goal.trim()"
             @click="createDesignSession"
           >
-            开始设计
+            {{ busy ? `处理中 ${formatElapsed(processingElapsedSeconds)}` : '开始设计' }}
           </button>
         </div>
         <div v-else class="chat-composer">
-          <p v-if="selectedNodeIds.length" class="selection-note">
-            当前选中：{{ selectedNodeIds.join(', ') }}
-          </p>
+          <div
+            v-if="selectedNodeIds.length"
+            class="composer-selection-context"
+            role="status"
+          >
+            <span>当前对话对象</span>
+            <strong>{{ selectedNodeIds.map(nodeBusinessName).join('、') }}</strong>
+          </div>
           <textarea
             v-model="turnMessage"
             rows="4"
-            placeholder="回答问题，或用自然语言继续调整流程"
-            @keydown.ctrl.enter="sendDesignTurn"
+            placeholder="回答问题，或描述对当前流程、选中节点及开放配置的调整"
+            @keydown.enter.exact.prevent="sendDesignTurn"
           />
           <button
             class="primary"
             :disabled="busy || !turnMessage.trim()"
             @click="sendDesignTurn"
           >
-            发送（Ctrl + Enter）
+            发送（Enter）
           </button>
         </div>
       </aside>
@@ -459,10 +812,12 @@ onMounted(() => {
             <h2>{{ canvasManifest?.name || '候选任务图' }}</h2>
             <span>
               当前 Revision {{ build?.current_manifest_revision ?? 0 }}
-              <template v-if="proposal"> · 正在预览候选修改</template>
+              <template v-if="proposal || selectedDeleteOption">
+                · 正在预览候选修改
+              </template>
             </span>
           </div>
-          <div class="actions">
+          <div class="actions canvas-actions">
             <button
               :disabled="!pendingCommands.length || busy || !currentManifest"
               @click="saveCanvasCommands"
@@ -475,8 +830,52 @@ onMounted(() => {
             >
               保存排版
             </button>
+            <template v-if="proposal">
+              <span class="proposal-pending-chip">候选修改待处理</span>
+              <button @click="proposalDetailsOpen = !proposalDetailsOpen">
+                {{ proposalDetailsOpen ? '收起差异' : '查看差异' }}
+              </button>
+              <button
+                class="discard-proposal"
+                :disabled="busy"
+                @click="discardProposal"
+              >
+                放弃候选
+              </button>
+              <button
+                class="primary"
+                :disabled="busy || !proposal.id || !proposal.validation.valid"
+                @click="applyProposal"
+              >
+                应用为新版本
+              </button>
+            </template>
           </div>
         </div>
+
+        <section
+          v-if="proposal && proposalDetailsOpen"
+          class="canvas-proposal-details"
+        >
+          <div>
+            <strong>候选修改差异</strong>
+            <span>
+              应用后将创建 Revision
+              {{ (build?.current_manifest_revision ?? 0) + 1 }}
+            </span>
+          </div>
+          <p>{{ proposal.change_summary.join('；') }}</p>
+          <p>
+            影响节点：
+            {{
+              proposal.affected_nodes.map(nodeBusinessName).join('、') || '无'
+            }}
+          </p>
+          <p v-if="proposal.validation.errors.length" class="validation-error">
+            {{ proposal.validation.errors.join('；') }}
+          </p>
+          <p v-else class="proposal-valid">已通过算法图校验</p>
+        </section>
 
         <details class="capability-shelf">
           <summary>原子能力目录（可拖入画布）</summary>
@@ -493,28 +892,110 @@ onMounted(() => {
               v-for="capability in capabilities"
               :key="`${capability.id}@${capability.version}`"
               class="capability-item"
+              :class="{
+                selected:
+                  inspectedCapability?.id === capability.id &&
+                  inspectedCapability?.version === capability.version,
+              }"
               draggable="true"
+              tabindex="0"
+              role="button"
               @dragstart="startCapabilityDrag($event, capability)"
+              @click="inspectCapability(capability)"
+              @keydown.enter.prevent="inspectCapability(capability)"
             >
-              <strong>{{ capability.display_name || capability.id }}</strong>
+              <strong>{{ capabilityPresentationFor(capability).name }}</strong>
               <span>{{ capability.id }}@{{ capability.version }}</span>
             </article>
           </div>
         </details>
 
-        <ManifestDag
-          v-if="canvasManifest"
-          :manifest="currentManifest ?? canvasManifest"
-          :candidate="currentManifest ? candidateManifest : null"
-          :layout="build?.layout"
-          @commands="pendingCommands = $event"
-          @layout="pendingLayout = $event"
-          @selection="selectedNodeIds = $event"
-          @timeout="queueTimeout"
-        />
-        <div v-else class="canvas-empty">
-          <strong>等待候选流程</strong>
-          <p>左侧开始对话后，这里会展示算法生成且通过确定性校验的任务图。</p>
+        <div class="canvas-workspace">
+          <ManifestDag
+            v-if="canvasManifest"
+            :manifest="currentManifest ?? canvasManifest"
+            :candidate="currentManifest ? candidateManifest : null"
+            :layout="build?.layout"
+            :capabilities="capabilities"
+            @commands="pendingCommands = $event"
+            @layout="pendingLayout = $event"
+            @selection="selectCanvasNodes"
+            @capability="inspectCapabilityReference"
+            @delete-request="requestSmartDelete"
+          />
+          <div v-else class="canvas-empty">
+            <strong>等待候选流程</strong>
+            <p>左侧开始对话后，这里会展示算法生成且通过确定性校验的任务图。</p>
+          </div>
+
+          <section
+            v-if="inspectedCapability && inspectedCapabilityPresentation"
+            class="capability-detail"
+            @click.self="closeInspectedCapability"
+          >
+            <div class="panel-heading">
+              <div>
+                <h3>{{ inspectedCapabilityPresentation.name }}</h3>
+                <span>{{ inspectedCapability.id }}@{{ inspectedCapability.version }}</span>
+              </div>
+              <button class="ghost" aria-label="关闭能力说明" @click="inspectedCapability = null">
+                关闭
+              </button>
+            </div>
+            <p v-if="selectedNodeIds.length" class="selection-note">
+              当前选中{{ selectedAgentNodeIds.length === selectedNodeIds.length ? ' Agent' : '' }}：
+              {{ selectedNodeIds.join(', ') }}
+              <span v-if="selectedNodeIds.length > 1">（Shift/Ctrl 点击可继续多选）</span>
+            </p>
+            <div v-if="selectedNodePermission" class="selection-permissions">
+              <strong>该节点的修改范围</strong>
+              <span>
+                配置：
+                {{
+                  selectedNodePermission.canConfigure
+                    ? selectedNodePermission.configurableFields
+                        .map(configurationFieldName)
+                        .join('、')
+                    : '未向业务人员开放'
+                }}
+              </span>
+              <span>
+                结构：
+                {{ selectedNodePermission.canEditStructure ? '可通过 Proposal 调整' : '平台边界锁定' }}
+              </span>
+              <span>
+                删除：
+                {{ selectedNodePermission.canDeleteDirectly ? '可直接提出删除' : '需要同时处理依赖' }}
+              </span>
+            <small v-if="selectedNodePermission.constraints.length">
+              {{ selectedNodePermission.constraints.join('；') }}
+            </small>
+            <button
+              class="smart-delete-trigger"
+              :disabled="busy"
+              @click="requestSmartDelete(selectedNodeIds)"
+            >
+              智能删除并分析关联流程
+            </button>
+          </div>
+            <p>{{ inspectedCapabilityPresentation.summary }}</p>
+            <div v-if="inspectedCapabilityPresentation.businessUses.length" class="business-use-list">
+              <strong>可帮助业务人员完成</strong>
+              <span v-for="item in inspectedCapabilityPresentation.businessUses" :key="item">
+                {{ item }}
+              </span>
+            </div>
+            <div class="capability-io">
+              <span>
+                <strong>需要：</strong>
+                {{ inspectedCapability.requires.map(stateFieldName).join('、') || '无需前置业务数据' }}
+              </span>
+              <span>
+                <strong>产出：</strong>
+                {{ inspectedCapability.provides.map(stateFieldName).join('、') || '由内部决策流程控制' }}
+              </span>
+            </div>
+          </section>
         </div>
       </section>
 
@@ -540,171 +1021,191 @@ onMounted(() => {
           </div>
         </section>
 
-        <section v-if="questions.length">
-          <h2>待确认问题</h2>
-          <article v-for="question in questions" :key="question.id" class="question-card">
-            <strong>{{ question.question }}</strong>
-            <small>{{ question.blocking_level }} 阶段阻断</small>
-            <button
-              v-for="answer in question.suggested_answers"
-              :key="answer"
-              class="suggestion"
-              @click="turnMessage = answer"
-            >
-              {{ answer }}
-            </button>
-          </article>
-        </section>
-
-        <section v-if="proposal" class="proposal-card">
-          <h2>候选修改</h2>
-          <p>{{ proposal.change_summary.join('；') }}</p>
-          <p>影响节点：{{ proposal.affected_nodes.join(', ') || '无' }}</p>
-          <p v-if="proposal.validation.errors.length" class="validation-error">
-            {{ proposal.validation.errors.join('；') }}
+        <section class="sandbox-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>沙箱对话</h2>
+              <span>当前 Revision {{ build?.current_manifest_revision ?? 0 }}</span>
+            </div>
+          </div>
+          <p class="panel-note">
+            发送一条业务测试消息。系统会以当前流程运行，并保留可追溯的节点执行记录。
           </p>
-          <div class="actions">
+
+          <div class="sandbox-messages" role="log" aria-live="polite">
+            <div v-if="!sandboxMessages.length" class="sandbox-intro">
+              <strong>开始一次沙箱对话</strong>
+              <p>测试消息会作为流程入口的 <code>message</code> 字段提交。</p>
+            </div>
+            <article
+              v-for="message in sandboxMessages"
+              :key="message.id"
+              :class="['sandbox-message', message.role]"
+            >
+              <div class="sandbox-message-header">
+                <small>{{ message.role === 'user' ? '测试输入' : 'Agent 沙箱' }}</small>
+                <span
+                  v-if="message.status"
+                  :class="['sandbox-status', message.status]"
+                >
+                  {{
+                    message.status === 'running'
+                      ? '运行中'
+                      : message.status === 'succeeded'
+                        ? '已完成'
+                        : message.status === 'cancelled'
+                          ? '已取消'
+                          : '失败'
+                  }}
+                </span>
+              </div>
+              <p>{{ message.content }}</p>
+              <details v-if="message.task" class="sandbox-details">
+                <summary>
+                  执行详情 · {{ taskSteps(message.task).length }} 个节点
+                </summary>
+                <pre>{{ JSON.stringify(taskOutput(message.task), null, 2) }}</pre>
+                <ol v-if="taskSteps(message.task).length" class="execution-steps">
+                  <li
+                    v-for="(step, index) in taskSteps(message.task)"
+                    :key="`${String(step.sequence ?? index)}-${String(step.node_id ?? index)}`"
+                  >
+                    <strong>{{ step.sequence }}. {{ step.node_id }}</strong>
+                    <span :class="['step-status', String(step.status).toLowerCase()]">
+                      {{ step.status }}
+                    </span>
+                    <small>{{ step.capability_id }}@{{ step.capability_version }}</small>
+                  </li>
+                </ol>
+              </details>
+            </article>
+          </div>
+
+          <div class="sandbox-composer">
+            <textarea
+              v-model="sandboxMessage"
+              rows="3"
+              placeholder="输入测试消息，例如：患者使用药物后拔牙创口不愈。"
+              @keydown.enter.exact.prevent="runSandbox"
+            />
             <button
               class="primary"
-              :disabled="busy || !proposal.id || !proposal.validation.valid"
-              @click="applyProposal"
+              :disabled="busy || !sandboxMessage.trim() || !build?.manifest || !readiness?.ready_for_test"
+              @click="runSandbox"
             >
-              确认应用
-            </button>
-            <button @click="proposal = null">继续调整</button>
-          </div>
-        </section>
-
-        <section v-if="executionPlan">
-          <h2>执行方式</h2>
-          <article
-            v-for="segment in executionPlan.segments"
-            :key="segment.id"
-            class="execution-segment"
-          >
-            <strong>
-              {{ segment.target === 'LANGGRAPH' ? '对话内执行' : '后台执行' }}
-            </strong>
-            <span>{{ segment.node_ids.join(' → ') }}</span>
-            <small>预计 p95 {{ segment.estimated_p95_seconds }} 秒</small>
-          </article>
-        </section>
-
-        <section v-if="build?.manifest?.business_blocks?.length" class="customization-panel">
-          <h2>客户定制</h2>
-          <p class="panel-note">
-            先限定业务块，算法只会生成候选命令；资源版本需要维护者批准后才能应用。
-          </p>
-          <div class="block-selector">
-            <button
-              v-for="block in businessBlocks"
-              :key="block.id"
-              :class="{ selected: selectedBlockIds.includes(block.id) }"
-              :disabled="!block.customer_configurable"
-              @click="toggleBlock(block.id)"
-            >
-              {{ block.display_name }}
-              <small>{{ block.execution_mode }}</small>
+              发送测试消息（Enter）
             </button>
           </div>
-          <label>
-            客户要求与验收语义
-            <textarea v-model="customizationInstruction" rows="4" />
-          </label>
-          <label>
-            验收条件（用分号分隔）
-            <textarea v-model="customizationAcceptance" rows="3" />
-          </label>
-          <div v-if="customizationSchemaFields.length" class="generated-config">
-            <strong>能力 Schema 开放配置</strong>
-            <label v-for="field in customizationSchemaFields" :key="field.name">
-              {{ field.name }}
-              <select
-                v-if="field.enum"
-                v-model="customConfigValues[field.name]"
-              >
-                <option v-for="option in field.enum" :key="option" :value="option">
-                  {{ option }}
-                </option>
-              </select>
-              <input
-                v-else-if="field.type === 'number' || field.type === 'integer'"
-                v-model.number="customConfigValues[field.name]"
-                type="number"
-                :min="field.minimum"
-                :max="field.maximum"
-                step="0.05"
-              />
-              <input v-else v-model="customConfigValues[field.name]" />
-            </label>
-          </div>
-          <details>
-            <summary>分类体系与业务术语</summary>
-            <label>
-              分类 JSON
-              <textarea v-model="customizationClassifications" rows="2" class="code-input" />
-            </label>
-            <label>
-              术语 JSON
-              <textarea v-model="customizationTerms" rows="2" class="code-input" />
-            </label>
-          </details>
-          <button
-            class="primary"
-            :disabled="busy || !customizationInstruction.trim()"
-            @click="submitCustomization(false)"
-          >
-            生成定制候选
-          </button>
-          <article v-if="customization" class="customization-result">
-            <strong>{{ customization.status }}</strong>
-            <span v-if="customization.proposal?.mode">
-              {{ customization.proposal.mode }}
-            </span>
-            <p v-if="customization.proposal?.scope_expansion?.required">
-              跨块修改：{{ customization.proposal.scope_expansion.reason }}
-              <button @click="submitCustomization(true)">二次确认并重新生成</button>
-            </p>
-            <p v-if="customization.proposal?.capability_gap" class="validation-error">
-              {{ customization.proposal.capability_gap.description }}
-            </p>
-            <article
-              v-for="draft in customization.proposal?.resource_drafts ?? []"
-              :key="draft.id"
-              class="resource-draft"
-            >
-              <strong>{{ draft.resource_id }}@{{ draft.proposed_version }}</strong>
-              <small>{{ draft.status }} · {{ draft.target_node_id }}/{{ draft.target_slot }}</small>
-              <div v-if="draft.status === 'PENDING_APPROVAL'" class="actions">
-                <button @click="decideResourceDraft(draft.id, 'approve')">维护者批准</button>
-                <button @click="decideResourceDraft(draft.id, 'reject')">拒绝</button>
-              </div>
-            </article>
-          </article>
-        </section>
-
-        <section>
-          <h2>沙箱测试</h2>
-          <textarea v-model="sandboxInput" rows="5" class="code-input" />
-          <button
-            :disabled="busy || !build?.manifest || !readiness?.ready_for_test"
-            @click="runSandbox"
-          >
-            运行当前 Revision
-          </button>
-          <pre v-if="sandboxTask">{{ JSON.stringify(sandboxOutput, null, 2) }}</pre>
-          <ol v-if="sandboxSteps.length" class="execution-steps">
-            <li v-for="step in sandboxSteps" :key="String(step.node_id)">
-              <strong>{{ step.sequence }}. {{ step.node_id }}</strong>
-              <span :class="['step-status', String(step.status).toLowerCase()]">
-                {{ step.status }}
-              </span>
-              <small>{{ step.capability_id }}@{{ step.capability_version }}</small>
-            </li>
-          </ol>
         </section>
       </aside>
     </section>
+
+    <div
+      v-if="smartDeleteAnalysis"
+      class="smart-delete-backdrop"
+      @click.self="closeSmartDelete"
+    >
+      <section
+        class="smart-delete-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="smart-delete-title"
+      >
+        <div class="panel-heading">
+          <div>
+            <span class="eyebrow">SMART GRAPH SURGERY</span>
+            <h2 id="smart-delete-title">智能删除影响分析</h2>
+          </div>
+          <button class="ghost" @click="closeSmartDelete">关闭</button>
+        </div>
+
+        <div class="delete-impact-summary">
+          <strong>
+            删除：
+            {{
+              smartDeleteAnalysis.impact.selected_node_ids
+                .map(nodeBusinessName)
+                .join('、')
+            }}
+          </strong>
+          <span
+            v-for="item in smartDeleteAnalysis.impact.summary"
+            :key="item"
+          >
+            {{ item }}
+          </span>
+          <template
+            v-for="(fields, nodeId) in smartDeleteAnalysis.impact.missing_inputs"
+            :key="nodeId"
+          >
+            <span>
+              {{ nodeBusinessName(String(nodeId)) }} 将缺少：
+              {{ fields.map(stateFieldName).join('、') }}
+            </span>
+          </template>
+        </div>
+
+        <div
+          v-if="smartDeleteAnalysis.impact.protected_reasons.length"
+          class="delete-protected"
+        >
+          <strong>当前不能删除</strong>
+          <span
+            v-for="reason in smartDeleteAnalysis.impact.protected_reasons"
+            :key="reason"
+          >
+            {{ reason }}
+          </span>
+        </div>
+
+        <div v-if="smartDeleteAnalysis.options.length" class="delete-options">
+          <article
+            v-for="option in smartDeleteAnalysis.options"
+            :key="option.option_id"
+            :class="[
+              'delete-option',
+              { selected: selectedDeleteOption?.option_id === option.option_id },
+            ]"
+            @click="previewDeleteOption(option)"
+          >
+            <div class="delete-option-heading">
+              <div>
+                <strong>{{ option.title }}</strong>
+                <span>{{ deleteStrategyName(option.strategy) }}</span>
+              </div>
+              <span v-if="option.recommended" class="recommended-chip">
+                推荐
+              </span>
+              <span class="score-chip">{{ option.score }} 分</span>
+            </div>
+            <p>{{ option.business_summary }}</p>
+            <div class="delete-option-facts">
+              <span>
+                删除 {{ option.removed_nodes.length }} 个节点：
+                {{ option.removed_nodes.map(nodeBusinessName).join('、') || '无' }}
+              </span>
+              <span v-if="option.replacement_nodes.length">
+                新增或替换：{{ option.replacement_nodes.join('、') }}
+              </span>
+              <span>调整 {{ option.changed_edges.length }} 条连线</span>
+              <span v-if="option.lost_outputs.length" class="validation-error">
+                丢失产出：{{ option.lost_outputs.map(stateFieldName).join('、') }}
+              </span>
+              <span v-else>原要求的必需产出仍然保留</span>
+            </div>
+            <button
+              class="primary"
+              :disabled="busy || !option.validation.valid"
+              @click.stop="chooseDeleteOption(option)"
+            >
+              采用该方案并生成候选修改
+            </button>
+          </article>
+        </div>
+        <p v-else-if="!smartDeleteAnalysis.impact.protected_reasons.length">
+          没有找到通过完整图校验的安全删除方案，当前 Revision 保持不变。
+        </p>
+      </section>
+    </div>
   </main>
 </template>
-  CustomizationRequestView,

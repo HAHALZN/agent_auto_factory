@@ -258,6 +258,23 @@ class AddDynamicAgentNodeCommand(StrictModel):
     config: DynamicAgentConfig
 
 
+class UpdateAgentConfigCommand(StrictModel):
+    command: Literal["update_agent_config"] = "update_agent_config"
+    node_id: str
+    config: DynamicAgentConfig
+
+
+class SetAgentCapabilitiesCommand(StrictModel):
+    command: Literal["set_agent_capabilities"] = "set_agent_capabilities"
+    node_id: str
+    allowed_capabilities: list[CapabilityRef]
+
+
+class CreateParallelGroupCommand(StrictModel):
+    command: Literal["create_parallel_group"] = "create_parallel_group"
+    node_ids: list[str] = Field(min_length=2, max_length=10)
+
+
 class UpsertBusinessBlockCommand(StrictModel):
     command: Literal["upsert_business_block"] = "upsert_business_block"
     block: BusinessBlockSpec
@@ -286,6 +303,9 @@ GraphCommand = Annotated[
     | SetEdgeConditionCommand
     | SetEntrypointCommand
     | AddDynamicAgentNodeCommand
+    | UpdateAgentConfigCommand
+    | SetAgentCapabilitiesCommand
+    | CreateParallelGroupCommand
     | UpsertBusinessBlockCommand
     | RemoveBusinessBlockCommand
     | BindNodeResourceCommand,

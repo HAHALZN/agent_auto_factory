@@ -1,6 +1,28 @@
 {
+  "$defs": {
+    "AgentAdvisorFocus": {
+      "enum": [
+        "goal",
+        "budget",
+        "capabilities"
+      ],
+      "title": "AgentAdvisorFocus",
+      "type": "string"
+    }
+  },
   "additionalProperties": false,
   "properties": {
+    "agent_advisor_focus": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentAdvisorFocus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "manifest_base_revision": {
       "default": 0,
       "minimum": 0,
@@ -13,6 +35,18 @@
       "title": "Message",
       "type": "string"
     },
+    "proposal_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proposal Id"
+    },
     "requirement_base_version": {
       "minimum": 1,
       "title": "Requirement Base Version",
@@ -22,6 +56,7 @@
       "items": {
         "type": "string"
       },
+      "maxItems": 5,
       "title": "Selected Node Ids",
       "type": "array"
     }

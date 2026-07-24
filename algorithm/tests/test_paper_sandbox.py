@@ -19,6 +19,7 @@ from algorithm_core import (
     CustomerCustomizationEngine,
     DeliveryClosureResolver,
     GraphCommandCompiler,
+    build_section_paper_manifest,
     build_standard_paper_manifest,
 )
 from algorithm_core.handlers import RunSolutionHandler
@@ -77,6 +78,36 @@ def _source(text: str = PAPER_TEXT) -> dict[str, object]:
         "content_type": "text/markdown",
         "content_base64": base64.b64encode(text.encode("utf-8")).decode("ascii"),
     }
+
+
+@pytest.mark.asyncio
+async def test_section_only_paper_manifest_runs_without_knowledge_pipeline() -> None:
+    catalog = CapabilityCatalog(builtin_manifests())
+    manifest = build_section_paper_manifest(catalog)
+    result = await RunSolutionHandler(catalog=catalog).execute(
+        AlgorithmExecutionContext(
+            algorithm_task_id="run-section-only",
+            trace_id="trace-section-only",
+            workspace_id="workspace-a",
+            artifact_workspace=MemoryWorkspaceArtifactStore(
+                "workspace-a",
+                "run-section-only",
+            ),
+        ),
+        {
+            "kind": "RUN_SOLUTION",
+            "manifest": manifest.model_dump(mode="json"),
+            "entrypoint": "main",
+            "input": {"paper_source": _source()},
+        },
+    )
+
+    analysis = StructuredPaperAnalysis.model_validate(result.output)
+    assert analysis.section_analyses
+    assert analysis.knowledge == []
+    assert analysis.evidence_links == []
+    assert analysis.lineage.nodes == []
+    assert analysis.quality.passed
 
 
 @pytest.mark.asyncio

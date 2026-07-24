@@ -382,6 +382,31 @@
       "title": "ConnectNodesCommand",
       "type": "object"
     },
+    "CreateParallelGroupCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "create_parallel_group",
+          "default": "create_parallel_group",
+          "title": "Command",
+          "type": "string"
+        },
+        "node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "title": "Node Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "node_ids"
+      ],
+      "title": "CreateParallelGroupCommand",
+      "type": "object"
+    },
     "CustomizationMode": {
       "enum": [
         "CONFIGURE",
@@ -879,6 +904,34 @@
       "title": "ScopeExpansion",
       "type": "object"
     },
+    "SetAgentCapabilitiesCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityRef"
+          },
+          "title": "Allowed Capabilities",
+          "type": "array"
+        },
+        "command": {
+          "const": "set_agent_capabilities",
+          "default": "set_agent_capabilities",
+          "title": "Command",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "allowed_capabilities"
+      ],
+      "title": "SetAgentCapabilitiesCommand",
+      "type": "object"
+    },
     "SetEdgeConditionCommand": {
       "additionalProperties": false,
       "properties": {
@@ -1067,6 +1120,30 @@
       "title": "SolutionManifest",
       "type": "object"
     },
+    "UpdateAgentConfigCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "update_agent_config",
+          "default": "update_agent_config",
+          "title": "Command",
+          "type": "string"
+        },
+        "config": {
+          "$ref": "#/$defs/DynamicAgentConfig"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "config"
+      ],
+      "title": "UpdateAgentConfigCommand",
+      "type": "object"
+    },
     "UpdateNodeConfigCommand": {
       "additionalProperties": false,
       "properties": {
@@ -1199,13 +1276,16 @@
             "add_node": "#/$defs/AddNodeCommand",
             "bind_node_resource": "#/$defs/BindNodeResourceCommand",
             "connect_nodes": "#/$defs/ConnectNodesCommand",
+            "create_parallel_group": "#/$defs/CreateParallelGroupCommand",
             "disconnect_nodes": "#/$defs/DisconnectNodesCommand",
             "remove_business_block": "#/$defs/RemoveBusinessBlockCommand",
             "remove_node": "#/$defs/RemoveNodeCommand",
             "replace_capability": "#/$defs/ReplaceCapabilityCommand",
+            "set_agent_capabilities": "#/$defs/SetAgentCapabilitiesCommand",
             "set_edge_condition": "#/$defs/SetEdgeConditionCommand",
             "set_entrypoint": "#/$defs/SetEntrypointCommand",
             "set_node_approval": "#/$defs/SetNodeApprovalCommand",
+            "update_agent_config": "#/$defs/UpdateAgentConfigCommand",
             "update_node_config": "#/$defs/UpdateNodeConfigCommand",
             "upsert_business_block": "#/$defs/UpsertBusinessBlockCommand"
           },
@@ -1241,6 +1321,15 @@
           },
           {
             "$ref": "#/$defs/AddDynamicAgentNodeCommand"
+          },
+          {
+            "$ref": "#/$defs/UpdateAgentConfigCommand"
+          },
+          {
+            "$ref": "#/$defs/SetAgentCapabilitiesCommand"
+          },
+          {
+            "$ref": "#/$defs/CreateParallelGroupCommand"
           },
           {
             "$ref": "#/$defs/UpsertBusinessBlockCommand"

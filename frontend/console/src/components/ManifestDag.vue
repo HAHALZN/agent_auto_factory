@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   VueFlow,
   type Connection,
   type Edge,
   type Node,
+  type NodeMouseEvent,
 } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -15,22 +16,29 @@ import type {
   GraphLayout,
   SolutionManifest,
 } from '../types'
+import { capabilityBusinessName } from '../capability-presentation'
+import { topDownNodePositions } from '../dag-layout'
+import { nodeEditability } from '../node-editability'
 
 const props = defineProps<{
   manifest: SolutionManifest
   candidate?: SolutionManifest | null
   layout?: GraphLayout
+  capabilities?: CapabilityManifest[]
 }>()
 const emit = defineEmits<{
   commands: [commands: GraphCommand[]]
   layout: [layout: GraphLayout]
   selection: [nodeIds: string[]]
-  timeout: [index: number, value: number]
+  capability: [capabilityId: string, version: string]
+  deleteRequest: [nodeIds: string[]]
 }>()
 
 const nodes = ref<Node[]>([])
 const edges = ref<Edge[]>([])
 const commands = ref<GraphCommand[]>([])
+const selectedNodeIds = ref<string[]>([])
+let restoringSmartDeletion = false
 
 function rebuild(): void {
   const positions = new Map(
@@ -46,6 +54,13 @@ function rebuild(): void {
       ...props.manifest.nodes.filter((node) => !candidateNodes.has(node.id)),
     )
   }
+  const layoutEdges = props.candidate
+    ? [...visibleManifest.edges, ...props.manifest.edges]
+    : visibleManifest.edges
+  const automaticPositions = topDownNodePositions(
+    visibleNodes.map((node) => node.id),
+    layoutEdges,
+  )
   visibleNodes.forEach((node, index) => {
     const baseline = baselineNodes.get(node.id)
     const candidate = candidateNodes.get(node.id)
@@ -56,18 +71,41 @@ function rebuild(): void {
         : JSON.stringify(baseline) !== JSON.stringify(candidate)
           ? 'modified'
           : 'unchanged'
+    const capability = props.capabilities?.find(
+      (item) =>
+        item.id === node.capability.id && item.version === node.capability.version,
+    )
+    const isAgent =
+      capability?.kind === 'agent' || node.capability.id === 'control.dynamic-agent'
+    const editability = nodeEditability(
+      node,
+      visibleManifest,
+      props.capabilities ?? [],
+    )
     nextNodes.push({
       id: node.id,
-      position: positions.get(node.id) ?? {
-        x: 60 + (index % 3) * 260,
-        y: 50 + Math.floor(index / 3) * 170,
-      },
+      position:
+        positions.get(node.id) ??
+        automaticPositions.get(node.id) ?? {
+          x: 48,
+          y: 56 + index * 190,
+        },
       data: {
         label: node.id,
+        businessName: capabilityBusinessName(node.capability.id),
+        capabilityId: node.capability.id,
+        capabilityVersion: node.capability.version,
         capability: `${node.capability.id}@${node.capability.version}`,
+        isAgent,
+        canConfigure: editability.canConfigure,
+        canEditStructure: editability.canEditStructure,
+        canDeleteDirectly: editability.canDeleteDirectly,
         change,
+        baseClass: `diff-${change}${isAgent ? ' agent-kind' : ''}`,
       },
-      class: `diff-${change}`,
+      class: `diff-${change}${isAgent ? ' agent-kind' : ''}${
+        selectedNodeIds.value.includes(node.id) ? ' selected-context' : ''
+      }`,
     })
   })
   nodes.value = nextNodes
@@ -106,7 +144,7 @@ function rebuild(): void {
 }
 
 watch(
-  () => [props.manifest, props.candidate, props.layout],
+  () => [props.manifest, props.candidate, props.layout, props.capabilities],
   rebuild,
   { deep: true, immediate: true },
 )
@@ -140,12 +178,39 @@ function onConnect(connection: Connection): void {
 }
 
 function onNodesDelete(deleted: Node[]): void {
-  for (const node of deleted) {
-    queue({ command: 'remove_node', node_id: node.id })
-  }
+  const nodeIds = deleted.map((node) => node.id)
+  if (!nodeIds.length) return
+  restoringSmartDeletion = true
+  selectedNodeIds.value = nodeIds
+  emit('selection', nodeIds)
+  emit('deleteRequest', nodeIds)
+  void nextTick(() => {
+    rebuild()
+    restoringSmartDeletion = false
+  })
 }
 
+function onDeleteKey(event: KeyboardEvent): void {
+  if (!['Delete', 'Backspace'].includes(event.key) || !selectedNodeIds.value.length) {
+    return
+  }
+  const target = event.target
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  ) {
+    return
+  }
+  event.preventDefault()
+  emit('deleteRequest', [...selectedNodeIds.value])
+}
+
+onMounted(() => window.addEventListener('keydown', onDeleteKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onDeleteKey))
+
 function onEdgesDelete(deleted: Edge[]): void {
+  if (restoringSmartDeletion) return
   for (const edge of deleted) {
     queue({
       command: 'disconnect_nodes',
@@ -153,6 +218,37 @@ function onEdgesDelete(deleted: Edge[]): void {
       target: edge.target,
     })
   }
+}
+
+function onNodeClick(payload: NodeMouseEvent): void {
+  const { node, event } = payload
+  const additive = event.shiftKey || event.ctrlKey || event.metaKey
+  if (additive) {
+    selectedNodeIds.value = selectedNodeIds.value.includes(node.id)
+      ? selectedNodeIds.value.filter((item) => item !== node.id)
+      : [...selectedNodeIds.value, node.id]
+  } else {
+    selectedNodeIds.value = [node.id]
+  }
+  for (const item of nodes.value) {
+    item.class = `${String(item.data.baseClass ?? '')}${
+      selectedNodeIds.value.includes(item.id) ? ' selected-context' : ''
+    }`
+  }
+  emit('selection', [...selectedNodeIds.value])
+  const capabilityId = node.data.capabilityId
+  const capabilityVersion = node.data.capabilityVersion
+  if (typeof capabilityId === 'string' && typeof capabilityVersion === 'string') {
+    emit('capability', capabilityId, capabilityVersion)
+  }
+}
+
+function clearSelection(): void {
+  selectedNodeIds.value = []
+  for (const node of nodes.value) {
+    node.class = String(node.data.baseClass ?? '')
+  }
+  emit('selection', [])
 }
 
 function emitLayout(): void {
@@ -185,6 +281,9 @@ function onDrop(event: DragEvent): void {
     position,
     data: {
       label: nodeId,
+      businessName: capabilityBusinessName(capability.id),
+      capabilityId: capability.id,
+      capabilityVersion: capability.version,
       capability: `${capability.id}@${capability.version}`,
     },
   })
@@ -200,7 +299,7 @@ function onDrop(event: DragEvent): void {
       config: {},
       input_mapping: {},
       output_mapping: {},
-      timeout_seconds: 120,
+      timeout_seconds: capability.execution_profile?.hard_timeout_seconds ?? 120,
       retry: {
         max_attempts: 1,
         initial_backoff_seconds: 1,
@@ -230,33 +329,36 @@ function onDrop(event: DragEvent): void {
       v-model:nodes="nodes"
       v-model:edges="edges"
       :fit-view-on-init="true"
-      :delete-key-code="'Delete'"
+      :delete-key-code="null"
       @connect="onConnect"
       @nodes-delete="onNodesDelete"
       @edges-delete="onEdgesDelete"
       @node-drag-stop="emitLayout"
-      @node-click="emit('selection', [$event.node.id])"
-      @pane-click="emit('selection', [])"
+      @node-click="onNodeClick($event)"
+      @pane-click="clearSelection"
     >
       <template #node-default="{ data }">
         <div class="agent-node">
-          <strong>{{ data.label }}</strong>
+          <div class="node-title">
+            <strong>{{ data.businessName }}</strong>
+            <span v-if="data.isAgent" class="agent-badge">Agent</span>
+          </div>
           <span>{{ data.capability }}</span>
+          <small>{{ data.label }}</small>
+          <div class="node-permissions">
+            <span v-if="data.canConfigure" class="permission-badge configurable">
+              配置可改
+            </span>
+            <span v-if="data.canEditStructure" class="permission-badge structural">
+              结构可改
+            </span>
+            <span v-if="!data.canDeleteDirectly" class="permission-badge locked">
+              不可直接删除
+            </span>
+          </div>
           <small v-if="data.change !== 'unchanged'">{{ data.change }}</small>
         </div>
       </template>
     </VueFlow>
-  </div>
-  <div class="node-controls">
-    <label v-for="(node, index) in manifest.nodes" :key="node.id">
-      <span>{{ node.id }} 超时</span>
-      <input
-        :value="node.timeout_seconds"
-        type="number"
-        min="1"
-        max="3600"
-        @change="emit('timeout', index, Number(($event.target as HTMLInputElement).value))"
-      />
-    </label>
   </div>
 </template>

@@ -142,6 +142,15 @@
         "title": "AddNodeCommand",
         "type": "object"
       },
+      "AgentAdvisorFocus": {
+        "enum": [
+          "goal",
+          "budget",
+          "capabilities"
+        ],
+        "title": "AgentAdvisorFocus",
+        "type": "string"
+      },
       "ApprovalPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -672,6 +681,16 @@
       "CreateDesignTurnRequest": {
         "additionalProperties": false,
         "properties": {
+          "agent_advisor_focus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentAdvisorFocus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "manifest_base_revision": {
             "default": 0,
             "minimum": 0.0,
@@ -684,6 +703,17 @@
             "title": "Message",
             "type": "string"
           },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
           "requirement_base_version": {
             "minimum": 1.0,
             "title": "Requirement Base Version",
@@ -693,6 +723,7 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 5,
             "title": "Selected Node Ids",
             "type": "array"
           }
@@ -720,13 +751,16 @@
                   "add_node": "#/components/schemas/AddNodeCommand",
                   "bind_node_resource": "#/components/schemas/BindNodeResourceCommand",
                   "connect_nodes": "#/components/schemas/ConnectNodesCommand-Input",
+                  "create_parallel_group": "#/components/schemas/CreateParallelGroupCommand",
                   "disconnect_nodes": "#/components/schemas/DisconnectNodesCommand",
                   "remove_business_block": "#/components/schemas/RemoveBusinessBlockCommand",
                   "remove_node": "#/components/schemas/RemoveNodeCommand",
                   "replace_capability": "#/components/schemas/ReplaceCapabilityCommand",
+                  "set_agent_capabilities": "#/components/schemas/SetAgentCapabilitiesCommand",
                   "set_edge_condition": "#/components/schemas/SetEdgeConditionCommand-Input",
                   "set_entrypoint": "#/components/schemas/SetEntrypointCommand",
                   "set_node_approval": "#/components/schemas/SetNodeApprovalCommand",
+                  "update_agent_config": "#/components/schemas/UpdateAgentConfigCommand",
                   "update_node_config": "#/components/schemas/UpdateNodeConfigCommand",
                   "upsert_business_block": "#/components/schemas/UpsertBusinessBlockCommand"
                 },
@@ -762,6 +796,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/AddDynamicAgentNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateAgentConfigCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetAgentCapabilitiesCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/CreateParallelGroupCommand"
                 },
                 {
                   "$ref": "#/components/schemas/UpsertBusinessBlockCommand"
@@ -812,6 +855,31 @@
           "base_revision"
         ],
         "title": "CreateEditProposalRequest",
+        "type": "object"
+      },
+      "CreateParallelGroupCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "create_parallel_group",
+            "default": "create_parallel_group",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "title": "Node Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "node_ids"
+        ],
+        "title": "CreateParallelGroupCommand",
         "type": "object"
       },
       "CreateRequirementRequest": {
@@ -947,13 +1015,16 @@
                   "add_node": "#/components/schemas/AddNodeCommand",
                   "bind_node_resource": "#/components/schemas/BindNodeResourceCommand",
                   "connect_nodes": "#/components/schemas/ConnectNodesCommand-Output",
+                  "create_parallel_group": "#/components/schemas/CreateParallelGroupCommand",
                   "disconnect_nodes": "#/components/schemas/DisconnectNodesCommand",
                   "remove_business_block": "#/components/schemas/RemoveBusinessBlockCommand",
                   "remove_node": "#/components/schemas/RemoveNodeCommand",
                   "replace_capability": "#/components/schemas/ReplaceCapabilityCommand",
+                  "set_agent_capabilities": "#/components/schemas/SetAgentCapabilitiesCommand",
                   "set_edge_condition": "#/components/schemas/SetEdgeConditionCommand-Output",
                   "set_entrypoint": "#/components/schemas/SetEntrypointCommand",
                   "set_node_approval": "#/components/schemas/SetNodeApprovalCommand",
+                  "update_agent_config": "#/components/schemas/UpdateAgentConfigCommand",
                   "update_node_config": "#/components/schemas/UpdateNodeConfigCommand",
                   "upsert_business_block": "#/components/schemas/UpsertBusinessBlockCommand"
                 },
@@ -989,6 +1060,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/AddDynamicAgentNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateAgentConfigCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetAgentCapabilitiesCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/CreateParallelGroupCommand"
                 },
                 {
                   "$ref": "#/components/schemas/UpsertBusinessBlockCommand"
@@ -1654,13 +1734,16 @@
                   "add_node": "#/components/schemas/AddNodeCommand",
                   "bind_node_resource": "#/components/schemas/BindNodeResourceCommand",
                   "connect_nodes": "#/components/schemas/ConnectNodesCommand-Output",
+                  "create_parallel_group": "#/components/schemas/CreateParallelGroupCommand",
                   "disconnect_nodes": "#/components/schemas/DisconnectNodesCommand",
                   "remove_business_block": "#/components/schemas/RemoveBusinessBlockCommand",
                   "remove_node": "#/components/schemas/RemoveNodeCommand",
                   "replace_capability": "#/components/schemas/ReplaceCapabilityCommand",
+                  "set_agent_capabilities": "#/components/schemas/SetAgentCapabilitiesCommand",
                   "set_edge_condition": "#/components/schemas/SetEdgeConditionCommand-Output",
                   "set_entrypoint": "#/components/schemas/SetEntrypointCommand",
                   "set_node_approval": "#/components/schemas/SetNodeApprovalCommand",
+                  "update_agent_config": "#/components/schemas/UpdateAgentConfigCommand",
                   "update_node_config": "#/components/schemas/UpdateNodeConfigCommand",
                   "upsert_business_block": "#/components/schemas/UpsertBusinessBlockCommand"
                 },
@@ -1696,6 +1779,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/AddDynamicAgentNodeCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateAgentConfigCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/SetAgentCapabilitiesCommand"
+                },
+                {
+                  "$ref": "#/components/schemas/CreateParallelGroupCommand"
                 },
                 {
                   "$ref": "#/components/schemas/UpsertBusinessBlockCommand"
@@ -2034,6 +2126,40 @@
           "capability"
         ],
         "title": "ManifestNode",
+        "type": "object"
+      },
+      "ModelRuntimeStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "llm",
+              "deterministic"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "required": [
+          "configured",
+          "mode"
+        ],
+        "title": "ModelRuntimeStatus",
         "type": "object"
       },
       "RemoveBusinessBlockCommand": {
@@ -2691,6 +2817,34 @@
         "title": "ScopeExpansion",
         "type": "object"
       },
+      "SetAgentCapabilitiesCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRef"
+            },
+            "title": "Allowed Capabilities",
+            "type": "array"
+          },
+          "command": {
+            "const": "set_agent_capabilities",
+            "default": "set_agent_capabilities",
+            "title": "Command",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "allowed_capabilities"
+        ],
+        "title": "SetAgentCapabilitiesCommand",
+        "type": "object"
+      },
       "SetEdgeConditionCommand-Input": {
         "additionalProperties": false,
         "properties": {
@@ -2906,6 +3060,30 @@
           "nodes"
         ],
         "title": "SolutionManifest",
+        "type": "object"
+      },
+      "UpdateAgentConfigCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "update_agent_config",
+            "default": "update_agent_config",
+            "title": "Command",
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/DynamicAgentConfig"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "config"
+        ],
+        "title": "UpdateAgentConfigCommand",
         "type": "object"
       },
       "UpdateNodeConfigCommand": {
@@ -5542,6 +5720,100 @@
           }
         },
         "summary": "Legacy Capability Versions"
+      }
+    },
+    "/api/v1/model-status": {
+      "get": {
+        "operationId": "get_algorithm_model_status_api_v1_model_status_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRuntimeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Algorithm Model Status"
       }
     },
     "/api/v1/requirements/{requirement_id}": {

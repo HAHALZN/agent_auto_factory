@@ -33,6 +33,7 @@ from agent_contracts import (
     ExecutionPlan,
     GraphEditProposal,
     GraphLayout,
+    ModelRuntimeStatus,
     PlanSolutionPayload,
     RequirementReadinessReport,
     RequirementSpec,
@@ -141,6 +142,35 @@ async def _algorithm_capabilities(
     if not isinstance(capabilities, list):
         raise HTTPException(status_code=502, detail="invalid algorithm capability response")
     return [item for item in capabilities if isinstance(item, dict)]
+
+
+async def _algorithm_model_status(
+    *,
+    principal: Principal,
+) -> ModelRuntimeStatus:
+    request_id = str(uuid4())
+    token = issue_service_token(
+        subject=settings.business_service_name,
+        audience=settings.algorithm_service_audience,
+        request_id=request_id,
+        business_task_id="model-status",
+        workspace_id=str(principal.workspace_id),
+        settings=settings,
+    )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
+            response = await client.get(
+                f"{settings.algorithm_service_base_url.rstrip('/')}/internal/v1/model-status",
+                params={"workspace_id": str(principal.workspace_id)},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        response.raise_for_status()
+        return ModelRuntimeStatus.model_validate(response.json())
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="algorithm model status is unavailable",
+        ) from exc
 
 
 async def _record_prefect_run(
@@ -503,6 +533,27 @@ async def create_design_turn(
             if build.current_manifest_revision is not None
             else None
         )
+        if request.proposal_id is not None:
+            try:
+                proposal_id = UUID(request.proposal_id)
+            except ValueError as exc:
+                raise InvalidRequest("proposal_id must be a UUID") from exc
+            source_proposal = await repository.require_edit_proposal(build_id, proposal_id)
+            if source_proposal.base_revision != current_revision:
+                raise Conflict("proposal_id references a stale candidate manifest")
+            candidate_manifest = source_proposal.validation.get("candidate_manifest")
+            if not isinstance(candidate_manifest, dict):
+                raise InvalidRequest("proposal_id does not contain a candidate manifest")
+            manifest = SolutionManifest.model_validate(candidate_manifest)
+        if request.selected_node_ids:
+            if manifest is None:
+                raise InvalidRequest("selected nodes require a current or candidate manifest")
+            known_node_ids = {node.id for node in manifest.nodes}
+            unknown_node_ids = set(request.selected_node_ids) - known_node_ids
+            if unknown_node_ids:
+                raise InvalidRequest(
+                    f"selected nodes are not in the current design: {sorted(unknown_node_ids)}"
+                )
         prior_messages = await repository.design_messages(build_id)
         message = await repository.add_design_message(
             build=build,
@@ -524,6 +575,7 @@ async def create_design_turn(
         manifest_revision=request.manifest_base_revision,
         user_message=request.message,
         selected_node_ids=request.selected_node_ids,
+        agent_advisor_focus=request.agent_advisor_focus,
         recent_messages=recent_messages,
         solution_version=manifest.version if manifest else "1.0.0",
     )
@@ -1338,6 +1390,13 @@ async def list_algorithm_capabilities(
             query=query,
         )
     }
+
+
+@app.get("/api/v1/model-status", response_model=ModelRuntimeStatus)
+async def get_algorithm_model_status(
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> ModelRuntimeStatus:
+    return await _algorithm_model_status(principal=principal)
 
 
 @app.get("/api/v1/solutions")

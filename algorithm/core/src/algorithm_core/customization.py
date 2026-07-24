@@ -134,6 +134,7 @@ class CustomerCustomizationEngine:
                     working_manifest,
                     request.instruction,
                     selected_node_ids=selected_nodes,
+                    catalog=self.catalog,
                 )
             )
         else:

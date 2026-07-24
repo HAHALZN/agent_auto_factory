@@ -38,6 +38,15 @@
       "title": "AcceptanceCriterion",
       "type": "object"
     },
+    "AgentAdvisorFocus": {
+      "enum": [
+        "goal",
+        "budget",
+        "capabilities"
+      ],
+      "title": "AgentAdvisorFocus",
+      "type": "string"
+    },
     "ApprovalPolicy": {
       "additionalProperties": false,
       "properties": {
@@ -830,6 +839,17 @@
   },
   "additionalProperties": false,
   "properties": {
+    "agent_advisor_focus": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentAdvisorFocus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "customization_request": {
       "anyOf": [
         {
@@ -896,6 +916,7 @@
       "items": {
         "type": "string"
       },
+      "maxItems": 5,
       "title": "Selected Node Ids",
       "type": "array"
     },

@@ -5,6 +5,11 @@ export interface ManifestNode {
   config: Record<string, unknown>
   input_mapping?: Record<string, string>
   output_mapping?: Record<string, string>
+  allowed_capabilities?: Array<{
+    id: string
+    version: string
+    content_sha256?: string | null
+  }> | null
   resource_bindings?: Record<
     string,
     { id: string; version: string; content_sha256: string }
@@ -41,9 +46,11 @@ export interface CapabilityManifest {
   id: string
   version: string
   content_sha256?: string
+  kind: 'task' | 'tool' | 'agent' | 'evaluator'
   display_name: string
   description: string
   tags: string[]
+  business_examples?: string[]
   requires: string[]
   provides: string[]
   config_schema?: Record<string, unknown>
@@ -65,6 +72,14 @@ export interface CapabilityManifest {
     requires_interaction: boolean
   }
 }
+
+export interface ModelRuntimeStatus {
+  configured: boolean
+  mode: 'llm' | 'deterministic'
+  model: string | null
+}
+
+export type AgentAdvisorFocus = 'goal' | 'budget' | 'capabilities'
 
 export interface GraphLayoutNode {
   node_id: string
@@ -167,7 +182,92 @@ export interface DesignTurnAccepted {
   status: string
 }
 
+export interface CapabilityAnswer {
+  selected_node_ids: string[]
+  capability_refs: Array<{
+    id: string
+    version: string
+    content_sha256?: string | null
+  }>
+  answer: string
+  purpose: string
+  business_value: string[]
+  required_inputs: string[]
+  produced_outputs: string[]
+  upstream_nodes: string[]
+  downstream_nodes: string[]
+  removal_impact: string[]
+  limitations: string[]
+  uses_model: boolean
+  execution_mode: 'deterministic' | 'model' | 'mixed'
+}
+
+export interface AgentAnswer {
+  selected_node_ids: string[]
+  answer: string
+  goals: string[]
+  allowed_capabilities: Array<{
+    id: string
+    version: string
+    content_sha256?: string | null
+  }>
+  upstream_nodes: string[]
+  downstream_nodes: string[]
+  removal_impact: string[]
+  max_steps: number | null
+  max_total_seconds: number | null
+  max_model_tokens: number | null
+  editable: boolean
+}
+
+export type SmartDeleteStrategy =
+  | 'BYPASS'
+  | 'REPLACE'
+  | 'CASCADE_REMOVE'
+  | 'RELAX_OUTPUT'
+
+export interface SmartDeleteImpact {
+  selected_node_ids: string[]
+  directly_affected_nodes: string[]
+  transitively_affected_nodes: string[]
+  missing_inputs: Record<string, string[]>
+  disconnected_nodes: string[]
+  lost_outputs: string[]
+  protected_reasons: string[]
+  summary: string[]
+}
+
+export interface SmartDeleteOption {
+  option_id: string
+  title: string
+  strategy: SmartDeleteStrategy
+  commands: GraphCommand[]
+  manifest: SolutionManifest
+  removed_nodes: string[]
+  replacement_nodes: string[]
+  changed_edges: string[]
+  preserved_outputs: string[]
+  lost_outputs: string[]
+  business_summary: string
+  validation: { valid: boolean; errors: string[]; warnings: string[] }
+  score: number
+  recommended: boolean
+}
+
+export interface SmartDeleteAnalysis {
+  instruction: string
+  impact: SmartDeleteImpact
+  options: SmartDeleteOption[]
+}
+
 export interface DesignTurnResult {
+  response_kind:
+    | 'CAPABILITY_ANSWER'
+    | 'AGENT_ANSWER'
+    | 'SMART_DELETE_ANALYSIS'
+    | 'GRAPH_EDIT_PROPOSAL'
+    | 'REQUIREMENT_CLARIFICATION'
+    | 'GENERAL_ANSWER'
   assistant_message: string
   requirement: Record<string, unknown>
   questions: ClarificationQuestion[]
@@ -181,6 +281,9 @@ export interface DesignTurnResult {
     change_summary: string[]
     validation: { valid: boolean; errors: string[]; warnings: string[] }
   } | null
+  capability_answer?: CapabilityAnswer | null
+  agent_answer?: AgentAnswer | null
+  smart_delete_analysis?: SmartDeleteAnalysis | null
   execution_plan: ExecutionPlan | null
   proposal_id?: string | null
 }

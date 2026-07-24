@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from itertools import pairwise
 
 from agent_contracts import (
@@ -38,6 +39,40 @@ PAPER_CAPABILITY_CHAIN = (
     "paper.synthesize",
     "paper.export",
 )
+
+PAPER_SECTION_CAPABILITY_CHAIN = (
+    "paper.ingest",
+    "paper.structure-parse",
+    "paper.chunk-understand",
+    "paper.section-analyze",
+    "paper.section-synthesize",
+    "paper.export",
+)
+
+
+def paper_scope_excludes_knowledge(text: str) -> bool:
+    normalized = re.sub(r"\s+", "", text.lower())
+    return any(
+        marker in normalized
+        for marker in (
+            "不包含知识解析",
+            "不包含知识提取",
+            "不需要知识解析",
+            "不需要知识提取",
+            "不要知识解析",
+            "不要知识提取",
+            "不做知识解析",
+            "不做知识提取",
+            "不生成知识",
+            "移除知识解析",
+            "删除知识解析",
+            "去掉知识解析",
+            "只保留结构和章节",
+            "仅保留结构和章节",
+            "只需要结构和章节",
+            "仅需要结构和章节",
+        )
+    )
 
 
 def build_standard_paper_manifest(
@@ -172,6 +207,115 @@ def build_standard_paper_manifest(
                     "/output_language",
                     "/analysis_depth",
                     "/enable_knowledge_llm",
+                ],
+                execution_mode="static",
+            ),
+        ],
+    )
+
+
+def build_section_paper_manifest(
+    catalog: CapabilityCatalog,
+    *,
+    solution_version: str = "1.0.0",
+    config: PaperAnalysisConfig | None = None,
+) -> SolutionManifest:
+    analysis_config = config or PaperAnalysisConfig()
+    resource_by_capability = {
+        "paper.chunk-understand": ("block_classifier", PAPER_BLOCK_CLASSIFIER.ref),
+        "paper.section-analyze": ("section_analysis", PAPER_SECTION_ANALYSIS.ref),
+        "paper.section-synthesize": ("synthesis", PAPER_SYNTHESIS.ref),
+    }
+    nodes: list[ManifestNode] = []
+    for index, capability_id in enumerate(PAPER_SECTION_CAPABILITY_CHAIN, start=1):
+        capability = catalog.require(capability_id, "1.0.0")
+        binding = resource_by_capability.get(capability_id)
+        nodes.append(
+            ManifestNode(
+                id=f"paper_{index:02d}_{capability_id.rsplit('.', 1)[-1].replace('-', '_')}",
+                capability={
+                    "id": capability.id,
+                    "version": capability.version,
+                    "content_sha256": capability.content_sha256,
+                },
+                config=analysis_config.model_dump(mode="json"),
+                timeout_seconds=capability.execution_profile.hard_timeout_seconds,
+                retry=capability.retry,
+                approval=ApprovalPolicy(required=False),
+                allowed_capabilities=[] if capability.kind is CapabilityKind.AGENT else None,
+                resource_bindings={binding[0]: binding[1]} if binding else {},
+            )
+        )
+    return SolutionManifest(
+        id="paper-section-analysis",
+        version=solution_version,
+        name="Paper Structure and Section Analysis",
+        description=(
+            "Six-stage paper analysis chain that intentionally excludes knowledge extraction, "
+            "evidence lineage, and knowledge graph construction."
+        ),
+        entrypoints=[
+            ManifestEntrypoint(
+                name="main",
+                input_schema_ref="inline://paper-analysis/input",
+                output_schema_ref="inline://paper-analysis/output",
+                start_nodes=[nodes[0].id],
+            )
+        ],
+        nodes=nodes,
+        edges=[
+            ManifestEdge(source=source.id, target=target.id) for source, target in pairwise(nodes)
+        ],
+        model_profile_refs=[
+            PAPER_BLOCK_CLASSIFIER.ref,
+            PAPER_SECTION_ANALYSIS.ref,
+            PAPER_SYNTHESIS.ref,
+        ],
+        business_blocks=[
+            BusinessBlockSpec(
+                id="paper_ingestion",
+                display_name="Paper ingestion",
+                goal="Validate and ingest a customer paper while preserving source identity.",
+                description="Secure source ingest and deterministic structure parsing.",
+                node_ids=[node.id for node in nodes[:2]],
+                input_schema_ref="inline://paper-analysis/input",
+                output_schema_ref="inline://paper-analysis/structured-source",
+                configurable_fields=[
+                    "/analysis_goal",
+                    "/output_language",
+                    "/analysis_depth",
+                ],
+                execution_mode="static",
+            ),
+            BusinessBlockSpec(
+                id="semantic_analysis",
+                display_name="Structure and section analysis",
+                goal="Understand paper chunks and analyze each section.",
+                description="Chunk understanding and section-level findings.",
+                node_ids=[node.id for node in nodes[2:4]],
+                input_schema_ref="inline://paper-analysis/structured-source",
+                output_schema_ref="inline://paper-analysis/semantic-understanding",
+                configurable_fields=[
+                    "/output_language",
+                    "/analysis_depth",
+                    "/enable_block_llm",
+                    "/enable_section_llm",
+                    "/confidence_threshold",
+                ],
+                execution_mode="dynamic",
+            ),
+            BusinessBlockSpec(
+                id="result_delivery",
+                display_name="Section report delivery",
+                goal="Synthesize section findings and export the report.",
+                description="Section-focused synthesis and artifact export.",
+                node_ids=[node.id for node in nodes[4:]],
+                input_schema_ref="inline://paper-analysis/semantic-understanding",
+                output_schema_ref="inline://paper-analysis/output",
+                configurable_fields=[
+                    "/output_language",
+                    "/analysis_depth",
+                    "/enable_section_llm",
                 ],
                 execution_mode="static",
             ),

@@ -717,6 +717,9 @@ async def paper_synthesize(
     understandings = [
         ChunkUnderstanding.model_validate(item) for item in _list(state, "chunk_understandings")
     ]
+    section_analyses = [
+        item for item in _list(state, "section_analyses") if isinstance(item, dict)
+    ]
     relations = [ChunkRelation.model_validate(item) for item in _list(state, "chunk_relations")]
     extractions = [ExtractionUnit.model_validate(item) for item in _list(state, "extraction_units")]
     evidence = [EvidenceLink.model_validate(item) for item in _list(state, "evidence_links")]
@@ -785,6 +788,7 @@ async def paper_synthesize(
         "sections": [item.model_dump(mode="json") for item in sections],
         "chunks": [item.model_dump(mode="json") for item in chunks],
         "understandings": [item.model_dump(mode="json") for item in understandings],
+        "section_analyses": section_analyses,
         "relations": [item.model_dump(mode="json") for item in relations],
         "extractions": [item.model_dump(mode="json") for item in extractions],
         "evidence_links": [item.model_dump(mode="json") for item in evidence],
@@ -808,6 +812,95 @@ async def paper_synthesize(
     )
     artifact = await context.artifact_workspace.write_json(
         "09-analysis.json",
+        analysis.model_dump(mode="json"),
+    )
+    return CapabilityExecutionResult(
+        output={**state, "structured_paper_analysis": analysis.model_dump(mode="json")},
+        artifacts=[artifact],
+        warnings=analysis.warnings,
+    )
+
+
+async def paper_section_synthesize(
+    context: CapabilityExecutionContext,
+    state: JsonObject,
+    *,
+    gateway: ModelGateway | None = None,
+    profile: ModelProfile | None = None,
+) -> CapabilityExecutionResult:
+    config = _config(state)
+    identity = PaperDocumentIdentity.model_validate(state["paper_identity"])
+    sections = [PaperSection.model_validate(item) for item in _list(state, "paper_sections")]
+    chunks = [PaperChunk.model_validate(item) for item in _list(state, "paper_chunks")]
+    understandings = [
+        ChunkUnderstanding.model_validate(item) for item in _list(state, "chunk_understandings")
+    ]
+    section_analyses = [
+        item for item in _list(state, "section_analyses") if isinstance(item, dict)
+    ]
+    summary_parts: list[str] = []
+    for analysis in section_analyses:
+        findings = analysis.get("findings")
+        if isinstance(findings, list):
+            summary_parts.extend(str(item) for item in findings[:2] if str(item).strip())
+        purpose = analysis.get("purpose")
+        if purpose and not findings:
+            summary_parts.append(str(purpose))
+    fallback_summary = " ".join(summary_parts[:6]).strip()
+    if not fallback_summary:
+        fallback_summary = " ".join(item.summary for item in understandings[:3]).strip()
+    fallback_summary = fallback_summary or identity.title
+    summary_value, generator = await _model_or_fallback(
+        enabled=config.enable_section_llm,
+        gateway=gateway,
+        profile=profile,
+        resource=PAPER_SYNTHESIS,
+        payload={
+            "goal": config.goal,
+            "title": identity.title,
+            "section_analyses": section_analyses,
+        },
+        fallback={"summary": fallback_summary},
+        confidence_threshold=None,
+    )
+    warnings = _unique([*_paper_warnings(state), *generator.warnings])
+    quality = PaperQualityReport(
+        passed=True,
+        coverage=min(1.0, len(understandings) / max(len(chunks), 1)),
+        evidence_coverage=1.0,
+        issues=[],
+        warnings=warnings,
+    )
+    provisional: JsonObject = {
+        "schema_version": "paper.analysis.v1",
+        "identity": identity.model_dump(mode="json"),
+        "sections": [item.model_dump(mode="json") for item in sections],
+        "chunks": [item.model_dump(mode="json") for item in chunks],
+        "understandings": [item.model_dump(mode="json") for item in understandings],
+        "section_analyses": section_analyses,
+        "relations": [],
+        "extractions": [],
+        "evidence_links": [],
+        "knowledge": [],
+        "lineage": LineageDag().model_dump(mode="json"),
+        "quality": quality.model_dump(mode="json"),
+        "summary": str(summary_value["summary"]),
+        "generator": generator.model_dump(mode="json"),
+        "warnings": warnings,
+    }
+    analysis = StructuredPaperAnalysis(
+        **provisional,
+        deterministic_digest="0" * 64,
+    )
+    analysis = analysis.model_copy(
+        update={
+            "deterministic_digest": content_sha256(
+                analysis.model_dump(mode="json", exclude={"deterministic_digest"})
+            )
+        }
+    )
+    artifact = await context.artifact_workspace.write_json(
+        "05-section-analysis.json",
         analysis.model_dump(mode="json"),
     )
     return CapabilityExecutionResult(

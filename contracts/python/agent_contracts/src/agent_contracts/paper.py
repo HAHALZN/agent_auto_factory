@@ -244,6 +244,7 @@ class StructuredPaperAnalysis(StrictModel):
     sections: list[PaperSection]
     chunks: list[PaperChunk]
     understandings: list[ChunkUnderstanding]
+    section_analyses: list[JsonObject] = Field(default_factory=list)
     relations: list[ChunkRelation]
     extractions: list[ExtractionUnit]
     evidence_links: list[EvidenceLink]
