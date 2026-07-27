@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business-tasks/{business_task_id}/events/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Business Task Events */
+        get: operations["stream_business_task_events_api_v1_business_tasks__business_task_id__events_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business-tasks/{business_task_id}/retry": {
         parameters: {
             query?: never;
@@ -1203,6 +1220,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BusinessTaskEventView"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_business_task_events_api_v1_business_tasks__business_task_id__events_stream_get: {
+        parameters: {
+            query?: {
+                after_seq?: number;
+            };
+            header?: {
+                "Last-Event-ID"?: string | null;
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                business_task_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

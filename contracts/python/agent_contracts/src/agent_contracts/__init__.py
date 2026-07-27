@@ -40,7 +40,6 @@ from agent_contracts.design import (
     ConversationIntent,
     ConversationRouteRequest,
     ConversationRouteResponse,
-    RequirementAgentMode,
     ConversationSuggestedAction,
     CreateDesignSessionRequest,
     CreateDesignTurnRequest,
@@ -53,6 +52,7 @@ from agent_contracts.design import (
     DesignTurnResponseKind,
     DesignTurnResult,
     GeneralQuestionKind,
+    RequirementAgentMode,
     RequirementReadinessReport,
     SmartDeleteAnalysis,
     SmartDeleteImpact,
@@ -68,6 +68,13 @@ from agent_contracts.enums import (
     RequirementStatus,
     Role,
     RunStatus,
+)
+from agent_contracts.literature import (
+    LiteratureFullTextSource,
+    LiteratureQuery,
+    LiteratureRecord,
+    LiteratureSelection,
+    LiteratureSort,
 )
 from agent_contracts.model_runtime import ModelRuntimeStatus
 from agent_contracts.mronj import MRONJRecordInput, MRONJResult, MRONJTextInput
@@ -132,6 +139,7 @@ from agent_contracts.solutions import (
     ValidationLevel,
     WorkflowIntent,
 )
+from agent_contracts.streaming import ConversationStreamDisplay, ConversationStreamEvent
 from agent_contracts.tasking import (
     AlgorithmArtifactRef,
     AlgorithmTaskCallback,
@@ -194,7 +202,8 @@ __all__ = [
     "ConversationIntent",
     "ConversationRouteRequest",
     "ConversationRouteResponse",
-    "RequirementAgentMode",
+    "ConversationStreamDisplay",
+    "ConversationStreamEvent",
     "ConversationSuggestedAction",
     "CreateBuildRequest",
     "CreateBusinessTaskRequest",
@@ -240,6 +249,11 @@ __all__ = [
     "InvocationEnvelope",
     "KnowledgeStatement",
     "LineageDag",
+    "LiteratureFullTextSource",
+    "LiteratureQuery",
+    "LiteratureRecord",
+    "LiteratureSelection",
+    "LiteratureSort",
     "LocalTokenRequest",
     "LocalTokenResponse",
     "MRONJRecordInput",
@@ -256,6 +270,7 @@ __all__ = [
     "PlannerAudit",
     "PlannerDecision",
     "RawContentUnit",
+    "RequirementAgentMode",
     "RequirementReadinessReport",
     "RequirementSpec",
     "RequirementStatus",

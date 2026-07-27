@@ -390,6 +390,35 @@ class BusinessTaskRepository:
             artifacts=[item.model_dump(mode="json") for item in callback.artifacts],
             error=callback.error,
         )
+        stream_event = _callback_stream_event(callback)
+        if stream_event is not None:
+            await self._append_event(
+                task,
+                "business_task.stream_event",
+                previous_status=None,
+                payload={"stream_event": stream_event},
+            )
+        for artifact in callback.artifacts:
+            await self._append_event(
+                task,
+                "business_task.artifact_available",
+                previous_status=None,
+                payload={
+                    "stream_event": {
+                        "event_type": "artifact.available",
+                        "display": {
+                            "title": "已生成产物",
+                            "summary": artifact.filename,
+                            "status": "available",
+                        },
+                        "payload": {
+                            "artifact_id": artifact.artifact_id,
+                            "filename": artifact.filename,
+                            "content_type": artifact.content_type,
+                        },
+                    }
+                },
+            )
         if callback.event_type == "approval_required":
             await BusinessDomainProjector(self.session).project_approval(
                 task,
@@ -562,3 +591,34 @@ def business_task_event_view(event: BusinessTaskEvent) -> BusinessTaskEventView:
         occurred_at=event.occurred_at,
         payload=event.payload,
     )
+
+
+def _callback_stream_event(callback: AlgorithmTaskCallback) -> dict[str, object] | None:
+    if callback.event_type != "workflow.step":
+        return None
+    phase = str(callback.payload.get("phase") or "")
+    node_id = str(callback.payload.get("node_id") or "")
+    capability_id = str(callback.payload.get("capability_id") or "")
+    if phase not in {"started", "succeeded", "failed"} or not node_id or not capability_id:
+        return None
+    summary = {
+        "started": "节点开始执行。",
+        "succeeded": "节点已完成。",
+        "failed": "节点执行失败。",
+    }[phase]
+    return {
+        "event_type": "workflow.step",
+        "display": {
+            "title": node_id,
+            "summary": summary,
+            "status": phase,
+            "node_id": node_id,
+            "capability_id": capability_id,
+        },
+        "payload": {
+            "node_id": node_id,
+            "capability_id": capability_id,
+            "capability_version": str(callback.payload.get("capability_version") or ""),
+            "phase": phase,
+        },
+    }

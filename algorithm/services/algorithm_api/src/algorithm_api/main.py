@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from typing import Annotated
-from uuid import UUID
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
 from agent_contracts import (
     AlgorithmTaskSignal,
@@ -12,6 +13,8 @@ from agent_contracts import (
     CancelAlgorithmTaskRequest,
     ConversationRouteRequest,
     ConversationRouteResponse,
+    ConversationStreamDisplay,
+    ConversationStreamEvent,
     ModelRuntimeStatus,
     SubmitAlgorithmTaskRequest,
     SubmitAlgorithmTaskResponse,
@@ -23,9 +26,9 @@ from algorithm_core import (
 )
 from builtin_capabilities.catalog import builtin_manifests
 from fastapi import FastAPI, Header, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from model_gateway import ModelGateway, ModelProfile
+from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 from redis.asyncio import Redis
 from sqlalchemy import text
 
@@ -193,25 +196,56 @@ async def requirement_agent_turn(
         business_task_id="requirement-agent",
         request_id=request_id,
     )
+    return await _requirement_agent_response(
+        request=request,
+        workspace_id=workspace_id,
+        subject=claims.sub,
+    )
+
+
+@app.post("/internal/v1/requirement-agent/turn/stream", response_class=StreamingResponse)
+async def requirement_agent_turn_stream(
+    request: ConversationRouteRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    claims = authenticate(authorization)
+    require_scope(
+        claims,
+        workspace_id=workspace_id,
+        business_task_id="requirement-agent",
+        request_id=request_id,
+    )
+    return StreamingResponse(
+        _requirement_agent_event_stream(
+            request=request,
+            workspace_id=workspace_id,
+            subject=claims.sub,
+            correlation_id=request_id,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+async def _requirement_agent_response(
+    *,
+    request: ConversationRouteRequest,
+    workspace_id: str,
+    subject: str,
+) -> ConversationRouteResponse:
     if not (
         settings.llm_base_url.strip()
         and settings.llm_model.strip()
         and settings.llm_api_key.get_secret_value().strip()
     ):
         raise HTTPException(status_code=503, detail="需求理解 Agent 不可用，请配置模型服务")
-    profile = ModelProfile(
-        id="requirement-understanding-agent",
-        version="1.0.0",
-        base_url=settings.llm_base_url,
-        model=settings.llm_model,
-        api_key_secret_ref="settings://llm-api-key",  # noqa: S106 - secret reference
-        api_style="responses",
-        timeout_seconds=settings.llm_timeout_seconds,
-    )
+    profile = _requirement_profile()
     thread_id = (
         f"design-session:{request.build_id}"
         if request.build_id
-        else f"requirement-session:{workspace_id}:{claims.sub}:{request.client_session_id}"
+        else f"requirement-session:{workspace_id}:{subject}:{request.client_session_id}"
     )
     try:
         async with AsyncPostgresSaver.from_conn_string(
@@ -229,6 +263,107 @@ async def requirement_agent_turn(
             )
     except RequirementAgentUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+async def _requirement_agent_event_stream(
+    *,
+    request: ConversationRouteRequest,
+    workspace_id: str,
+    subject: str,
+    correlation_id: str,
+) -> AsyncIterator[str]:
+    sequence = 0
+
+    def next_event(
+        event_type: Literal[
+            "assistant.delta",
+            "assistant.completed",
+            "task.lifecycle",
+            "workflow.step",
+            "artifact.available",
+            "operation.error",
+        ],
+        *,
+        title: str,
+        summary: str | None = None,
+        payload: dict[str, object] | None = None,
+    ) -> str:
+        nonlocal sequence
+        sequence += 1
+        event = ConversationStreamEvent(
+            event_id=str(uuid4()),
+            seq=sequence,
+            event_type=event_type,
+            occurred_at=datetime.now(UTC),
+            correlation_id=correlation_id,
+            display=ConversationStreamDisplay(title=title, summary=summary),
+            payload=payload or {},
+        )
+        return _sse_event(event)
+
+    yield next_event("task.lifecycle", title="正在理解业务需求", summary="正在校验需求与可用能力。")
+    try:
+        response = await _requirement_agent_response(
+            request=request,
+            workspace_id=workspace_id,
+            subject=subject,
+        )
+    except HTTPException as exc:
+        yield next_event(
+            "operation.error",
+            title="需求理解暂不可用",
+            summary=str(exc.detail),
+        )
+        return
+
+    profile = _requirement_profile()
+    gateway = ModelGateway(_SettingsSecretResolver())
+    streamed_reply = ""
+    try:
+        async for delta in gateway.stream_text(
+            profile=profile,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You present verified workflow-builder decisions to a business user. "
+                        "Reply in concise Chinese. Do not add facts, capabilities, or promises."
+                    ),
+                },
+                {"role": "user", "content": response.reply},
+            ],
+        ):
+            streamed_reply += delta
+            yield next_event("assistant.delta", title="平台助手", payload={"delta": delta})
+    except ModelGatewayError:
+        # The verified response remains authoritative when the provider does not support streaming.
+        streamed_reply = ""
+
+    final_response = response.model_copy(
+        update={"reply": streamed_reply.strip() or response.reply}
+    )
+    yield next_event(
+        "assistant.completed",
+        title="平台助手",
+        summary="已完成需求理解。",
+        payload={"response": final_response.model_dump(mode="json")},
+    )
+
+
+def _requirement_profile() -> ModelProfile:
+    return ModelProfile(
+        id="requirement-understanding-agent",
+        version="1.0.0",
+        base_url=settings.llm_base_url,
+        model=settings.llm_model,
+        api_key_secret_ref="settings://llm-api-key",  # noqa: S106 - secret reference
+        api_style="responses",
+        timeout_seconds=settings.llm_timeout_seconds,
+    )
+
+
+def _sse_event(event: ConversationStreamEvent) -> str:
+    return f"id: {event.seq}\nevent: conversation.event\ndata: {event.model_dump_json()}\n\n"
 
 
 @app.post(

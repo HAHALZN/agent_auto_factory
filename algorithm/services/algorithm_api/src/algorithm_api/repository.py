@@ -244,14 +244,25 @@ class AlgorithmTaskRepository:
                 attempt_count=1,
             )
             self.session.add(step)
-            return
-        step.capability_id = capability_id
-        step.capability_version = capability_version
-        step.status = AlgorithmTaskStatus.RUNNING
-        step.input = input
-        step.output = None
-        step.error = None
-        step.attempt_count += 1
+        else:
+            step.capability_id = capability_id
+            step.capability_version = capability_version
+            step.status = AlgorithmTaskStatus.RUNNING
+            step.input = input
+            step.output = None
+            step.error = None
+            step.attempt_count += 1
+        task = await self.require(task_id)
+        await self._append_event(
+            task,
+            "workflow.step",
+            payload={
+                "node_id": node_id,
+                "capability_id": capability_id,
+                "capability_version": capability_version,
+                "phase": "started",
+            },
+        )
 
     async def succeed_step(
         self,
@@ -264,6 +275,17 @@ class AlgorithmTaskRepository:
         step.status = AlgorithmTaskStatus.SUCCEEDED
         step.output = output
         step.error = None
+        task = await self.require(task_id)
+        await self._append_event(
+            task,
+            "workflow.step",
+            payload={
+                "node_id": node_id,
+                "capability_id": step.capability_id,
+                "capability_version": step.capability_version,
+                "phase": "succeeded",
+            },
+        )
 
     async def fail_step(
         self,
@@ -275,6 +297,17 @@ class AlgorithmTaskRepository:
         step = await self._require_step(task_id, node_id)
         step.status = AlgorithmTaskStatus.FAILED
         step.error = error.model_dump(mode="json")
+        task = await self.require(task_id)
+        await self._append_event(
+            task,
+            "workflow.step",
+            payload={
+                "node_id": node_id,
+                "capability_id": step.capability_id,
+                "capability_version": step.capability_version,
+                "phase": "failed",
+            },
+        )
 
     async def _require_step(
         self,

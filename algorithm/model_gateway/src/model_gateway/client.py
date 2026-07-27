@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from time import monotonic
 from typing import Protocol
@@ -109,6 +110,36 @@ class ModelGateway:
             model=str(body.get("model") or profile.model),
         )
 
+    async def stream_text(
+        self,
+        *,
+        profile: ModelProfile,
+        messages: list[dict[str, str]],
+    ) -> AsyncIterator[str]:
+        """Yield provider text deltas without manufacturing a token stream locally."""
+
+        api_key = await self.secret_resolver.resolve(profile.api_key_secret_ref)
+        endpoint, payload = _text_stream_request(profile, messages)
+        try:
+            async with httpx.AsyncClient(
+                base_url=profile.base_url.rstrip("/"),
+                timeout=profile.timeout_seconds,
+                transport=self.transport,
+            ) as client:
+                async with client.stream(
+                    "POST",
+                    endpoint,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json=payload,
+                ) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        delta = _stream_delta(line, profile.api_style)
+                        if delta:
+                            yield delta
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ModelGatewayError("model text stream failed") from exc
+
 
 def _structured_request(
     profile: ModelProfile,
@@ -153,6 +184,58 @@ def _structured_request(
     )
 
 
+def _text_stream_request(
+    profile: ModelProfile,
+    messages: list[dict[str, str]],
+) -> tuple[str, JsonObject]:
+    if profile.api_style == "responses":
+        return (
+            "/responses",
+            {
+                "model": profile.model,
+                "stream": True,
+                "input": [
+                    {
+                        "role": message["role"],
+                        "content": [{"type": "input_text", "text": message["content"]}],
+                    }
+                    for message in messages
+                ],
+            },
+        )
+    return (
+        "/chat/completions",
+        {"model": profile.model, "messages": messages, "stream": True},
+    )
+
+
+def _stream_delta(line: str, api_style: str) -> str | None:
+    if not line.startswith("data:"):
+        return None
+    data = line.removeprefix("data:").strip()
+    if not data or data == "[DONE]":
+        return None
+    try:
+        payload = json.loads(data)
+    except json.JSONDecodeError as exc:
+        raise ModelGatewayError("model returned an invalid stream event") from exc
+    if not isinstance(payload, dict):
+        return None
+    if api_style == "responses":
+        if payload.get("type") != "response.output_text.delta":
+            return None
+        delta = payload.get("delta")
+        return delta if isinstance(delta, str) else None
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return None
+    delta = choices[0].get("delta")
+    if not isinstance(delta, dict):
+        return None
+    content = delta.get("content")
+    return content if isinstance(content, str) else None
+
+
 def _responses_json_schema(schema: JsonObject) -> JsonObject:
     """Normalize JSON Schema to the strict subset expected by Responses."""
 
@@ -180,8 +263,17 @@ def _responses_json_schema(schema: JsonObject) -> JsonObject:
 
 def _structured_content(body: dict[object, object], api_style: str) -> object:
     if api_style != "responses":
-        return body["choices"][0]["message"]["content"]  # type: ignore[index]
-    for item in body["output"]:  # type: ignore[index]
+        choices = body.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise KeyError("Chat Completions output contains no choice")
+        message = choices[0].get("message")
+        if not isinstance(message, dict):
+            raise KeyError("Chat Completions choice contains no message")
+        return message["content"]
+    output = body.get("output")
+    if not isinstance(output, list):
+        raise KeyError("Responses output contains no messages")
+    for item in output:
         if not isinstance(item, dict) or item.get("type") != "message":
             continue
         for content in item.get("content", []):

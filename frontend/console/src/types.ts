@@ -128,6 +128,31 @@ export interface ConversationRouteResponse {
   build_ready: boolean
 }
 
+export interface ConversationStreamDisplay {
+  title: string
+  summary: string | null
+  status: string | null
+  node_id: string | null
+  capability_id: string | null
+}
+
+export interface ConversationStreamEvent {
+  schema_version: 'conversation-stream.event.v1'
+  event_id: string
+  seq: number
+  event_type:
+    | 'assistant.delta'
+    | 'assistant.completed'
+    | 'task.lifecycle'
+    | 'workflow.step'
+    | 'artifact.available'
+    | 'operation.error'
+  occurred_at: string
+  correlation_id: string | null
+  display: ConversationStreamDisplay
+  payload: Record<string, unknown>
+}
+
 export interface GraphLayoutNode {
   node_id: string
   x: number

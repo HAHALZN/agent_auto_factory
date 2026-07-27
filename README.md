@@ -101,4 +101,6 @@ are documented in [control/execution plane separation](docs/control-execution-pl
 [security model](docs/security-model.md), and
 [v1 acceptance evidence](docs/acceptance-evidence.md). Paper workflow inputs and
 customer customization gates are documented in
-[paper analysis sandbox](docs/paper-analysis-sandbox.md).
+[paper analysis sandbox](docs/paper-analysis-sandbox.md). The governed
+library-to-paper boundary is documented in
+[literature acquisition](docs/literature-acquisition.md).

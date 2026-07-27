@@ -55,6 +55,12 @@ PAPER_SECTION_CAPABILITY_CHAIN = (
     "paper.export",
 )
 
+LITERATURE_PAPER_CAPABILITY_CHAIN = (
+    "literature.catalog-query",
+    "literature.fulltext-resolve",
+    *PAPER_CAPABILITY_CHAIN,
+)
+
 
 def _paper_node_id(index: int, capability_id: str) -> str:
     """Keep established paper node identifiers stable as shared atoms are introduced."""
@@ -264,6 +270,87 @@ def build_standard_paper_manifest(
                 execution_mode="static",
             ),
         ],
+    )
+
+
+def build_literature_paper_manifest(
+    catalog: CapabilityCatalog,
+    *,
+    solution_version: str = "1.0.0",
+    config: PaperAnalysisConfig | None = None,
+) -> SolutionManifest:
+    """Compose controlled literature discovery with the fixed paper analysis chain.
+
+    Provider adapters materialize candidate full text before this workflow
+    starts. The Algorithm plane therefore selects governed artifacts instead
+    of accepting arbitrary local paths or fetch URLs.
+    """
+    standard = build_standard_paper_manifest(
+        catalog,
+        solution_version=solution_version,
+        config=config,
+    )
+    acquisition_nodes: list[ManifestNode] = []
+    for node_id, capability_id in (
+        ("literature_catalog_query", "literature.catalog-query"),
+        ("literature_fulltext_resolve", "literature.fulltext-resolve"),
+    ):
+        capability = catalog.require(capability_id, "1.0.0")
+        acquisition_nodes.append(
+            ManifestNode(
+                id=node_id,
+                capability={
+                    "id": capability.id,
+                    "version": capability.version,
+                    "content_sha256": capability.content_sha256,
+                },
+                config={},
+                timeout_seconds=capability.execution_profile.hard_timeout_seconds,
+                retry=capability.retry,
+                approval=ApprovalPolicy(required=False),
+            )
+        )
+    nodes = [*acquisition_nodes, *standard.nodes]
+    acquisition_block = BusinessBlockSpec(
+        id="literature_acquisition",
+        display_name="Literature acquisition",
+        goal=(
+            "Select a governed full-text artifact from a connector-provided literature catalog."
+        ),
+        description=(
+            "Deterministic catalog filtering and full-text selection. "
+            "Provider lookup, URL fetching, "
+            "and artifact materialization remain outside the Algorithm worker trust boundary."
+        ),
+        node_ids=[node.id for node in acquisition_nodes],
+        input_schema_ref="inline://literature-paper/input",
+        output_schema_ref="inline://literature-paper/materialized-source",
+        configurable_fields=[],
+        execution_mode="static",
+    )
+    return standard.model_copy(
+        update={
+            "id": "literature-paper-analysis",
+            "name": "Governed Literature Paper Analysis",
+            "description": (
+                "Controlled literature catalog selection followed by the immutable, "
+                "traceable paper analysis chain."
+            ),
+            "entrypoints": [
+                ManifestEntrypoint(
+                    name="main",
+                    input_schema_ref="inline://literature-paper/input",
+                    output_schema_ref="inline://paper-analysis/output",
+                    start_nodes=[acquisition_nodes[0].id],
+                )
+            ],
+            "nodes": nodes,
+            "edges": [
+                ManifestEdge(source=source.id, target=target.id)
+                for source, target in pairwise(nodes)
+            ],
+            "business_blocks": [acquisition_block, *standard.business_blocks],
+        }
     )
 
 

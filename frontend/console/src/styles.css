@@ -380,6 +380,11 @@ body {
   opacity: 0.72;
 }
 
+.streaming-placeholder {
+  color: var(--clinical-text-secondary);
+  font-style: italic;
+}
+
 .chat-intro {
   flex: 1;
   padding: 28px 14px;
@@ -1242,6 +1247,56 @@ button.discard-proposal {
 .sandbox-progress-note .processing-spinner {
   width: 13px;
   height: 13px;
+}
+
+.stream-event-cards {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stream-event-cards li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  padding: 8px 9px;
+  background: var(--clinical-surface);
+  border: 1px solid var(--clinical-border);
+  border-radius: 8px;
+}
+
+.stream-event-cards strong,
+.stream-event-cards small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stream-event-cards span {
+  align-self: start;
+  padding: 2px 6px;
+  color: var(--clinical-text-secondary);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  background: #eef1f5;
+  border-radius: 999px;
+}
+
+.stream-event-cards span[data-status="succeeded"] {
+  color: var(--clinical-success);
+  background: var(--clinical-success-soft);
+}
+
+.stream-event-cards span[data-status="failed"] {
+  color: var(--clinical-danger);
+  background: var(--clinical-danger-soft);
+}
+
+.processing-event-cards {
+  margin-top: 8px;
+  min-width: min(480px, 72vw);
 }
 
 .sandbox-details {

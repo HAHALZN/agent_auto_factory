@@ -110,6 +110,61 @@ async def test_responses_api_uses_text_format_and_output_items() -> None:
     assert response.usage.total_tokens == 12
 
 
+@pytest.mark.asyncio
+async def test_text_stream_yields_provider_deltas_without_local_chunking() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/chat/completions"
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        return httpx.Response(
+            200,
+            content=(
+                'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n'
+                'data: {"choices":[{"delta":{"content":"世界"}}]}\n\n'
+                "data: [DONE]\n\n"
+            ).encode(),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    gateway = ModelGateway(StaticSecretResolver(), transport=httpx.MockTransport(handler))
+    chunks = [
+        chunk
+        async for chunk in gateway.stream_text(
+            profile=profile(),
+            messages=[{"role": "user", "content": "say hello"}],
+        )
+    ]
+
+    assert chunks == ["你好", "世界"]
+
+
+@pytest.mark.asyncio
+async def test_text_stream_reads_responses_api_deltas() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/responses"
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        return httpx.Response(
+            200,
+            content=(
+                'data: {"type":"response.output_text.delta","delta":"流"}\n\n'
+                'data: {"type":"response.output_text.delta","delta":"式"}\n\n'
+            ).encode(),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    gateway = ModelGateway(StaticSecretResolver(), transport=httpx.MockTransport(handler))
+    chunks = [
+        chunk
+        async for chunk in gateway.stream_text(
+            profile=profile().model_copy(update={"api_style": "responses"}),
+            messages=[{"role": "user", "content": "say stream"}],
+        )
+    ]
+
+    assert chunks == ["流", "式"]
+
+
 def consultation_payload() -> dict[str, object]:
     return {
         "summary": "模型生成的会诊摘要",

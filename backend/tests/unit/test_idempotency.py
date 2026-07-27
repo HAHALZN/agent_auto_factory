@@ -75,3 +75,24 @@ async def test_mutation_response_is_atomically_replayed() -> None:
     assert conflict.status_code == 409
     assert missing.status_code == 400
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_excluded_stream_endpoint_does_not_require_an_idempotency_key() -> None:
+    async def application(scope: Any, receive: Any, send: Any) -> None:
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"stream", "more_body": False})
+
+    middleware = RedisIdempotencyMiddleware(
+        application,
+        redis=MemoryRedis(),  # type: ignore[arg-type]
+        service="test",
+        excluded_paths={"/conversation/stream"},
+    )
+    transport = httpx.ASGITransport(app=middleware)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/conversation/stream", json={"message": "hello"})
+
+    assert response.status_code == 200
+    assert response.content == b"stream"

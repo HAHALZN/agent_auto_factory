@@ -11,6 +11,8 @@ from agent_contracts import (
     BusinessTaskEventView,
     BusinessTaskView,
     CancelBusinessTaskRequest,
+    ConversationStreamDisplay,
+    ConversationStreamEvent,
     CreateBusinessTaskRequest,
     Role,
 )
@@ -20,14 +22,16 @@ from agent_sdk.auth import (
     Principal,
     decode_service_token,
 )
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse, StreamingResponse
+from redis.asyncio import Redis
 from sqlalchemy import text
 
 from task_api.client import HttpAlgorithmClient
 from task_api.dependencies import authenticated_principal, database, settings
 from task_api.dispatcher import BusinessTaskDispatcher, BusinessTaskReconciler
 from task_api.errors import InvalidTaskTransition, TaskConflict, TaskNotFound
+from task_api.events import TaskEventNotifier
 from task_api.repository import (
     BusinessTaskRepository,
     business_task_event_view,
@@ -45,6 +49,7 @@ reconciler = BusinessTaskReconciler(
     client=algorithm_client,
     settings=settings,
 )
+event_notifier = TaskEventNotifier(Redis.from_url(settings.redis_url, decode_responses=True))
 
 
 @asynccontextmanager
@@ -62,6 +67,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         with suppress(asyncio.CancelledError):
             await task
     await database.dispose()
+    await event_notifier.redis.aclose()
 
 
 app = FastAPI(
@@ -164,6 +170,32 @@ async def get_business_task_events(
         return [business_task_event_view(item) for item in await repository.list_events(task)]
 
 
+@app.get(
+    "/api/v1/business-tasks/{business_task_id}/events/stream",
+    response_class=StreamingResponse,
+)
+async def stream_business_task_events(
+    business_task_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+    after_seq: Annotated[int, Query(ge=0)] = 0,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+) -> StreamingResponse:
+    cursor = _event_cursor(after_seq, last_event_id)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BusinessTaskRepository(
+            session,
+            workspace_id=principal.workspace_id,
+            actor_user_id=principal.user_id,
+        )
+        await repository.require(business_task_id)
+    return StreamingResponse(
+        _business_task_event_stream(request, principal, business_task_id, cursor),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.post(
     "/api/v1/business-tasks/{business_task_id}/cancel",
     response_model=BusinessTaskView,
@@ -245,4 +277,91 @@ async def algorithm_task_callback(
             workspace_id=workspace_id,
             actor_user_id=None,
         )
-        await repository.apply_callback(callback)
+        task = await repository.apply_callback(callback)
+        await session.flush()
+        events = await repository.list_events(task)
+        event_seq = events[-1].seq if events else None
+    if event_seq is not None:
+        await event_notifier.notify(task.id, event_seq)
+
+
+async def _business_task_event_stream(
+    request: Request,
+    principal: Principal,
+    task_id: UUID,
+    cursor: int,
+) -> AsyncIterator[str]:
+    async with event_notifier.subscription(task_id) as subscription:
+        while not await request.is_disconnected():
+            async with database.session(workspace_id=principal.workspace_id) as session:
+                repository = BusinessTaskRepository(
+                    session,
+                    workspace_id=principal.workspace_id,
+                    actor_user_id=principal.user_id,
+                )
+                task = await repository.require(task_id)
+                events = await repository.list_events(task)
+            emitted = False
+            for event in events:
+                if event.seq <= cursor:
+                    continue
+                cursor = event.seq
+                emitted = True
+                stream_event = _stream_event(task_id, business_task_event_view(event))
+                yield (
+                    f"id: {stream_event.seq}\n"
+                    "event: conversation.event\n"
+                    f"data: {stream_event.model_dump_json()}\n\n"
+                )
+            if not emitted:
+                await subscription.wait(timeout_seconds=1.0)
+                yield ": keep-alive\n\n"
+            await asyncio.sleep(0)
+
+
+def _stream_event(task_id: UUID, event: BusinessTaskEventView) -> ConversationStreamEvent:
+    payload = dict(event.payload)
+    stream = payload.get("stream_event")
+    if isinstance(stream, dict):
+        try:
+            return ConversationStreamEvent(
+                event_id=event.event_id,
+                seq=event.seq,
+                event_type=stream["event_type"],
+                occurred_at=event.occurred_at,
+                correlation_id=str(task_id),
+                display=ConversationStreamDisplay.model_validate(stream["display"]),
+                payload=stream.get("payload", {}),
+            )
+        except (KeyError, TypeError, ValueError):
+            pass
+    status = event.status.value
+    return ConversationStreamEvent(
+        event_id=event.event_id,
+        seq=event.seq,
+        event_type="task.lifecycle",
+        occurred_at=event.occurred_at,
+        correlation_id=str(task_id),
+        display=ConversationStreamDisplay(
+            title="任务状态已更新",
+            summary=f"当前状态：{status}",
+            status=status,
+        ),
+        payload={
+            "task_id": str(task_id),
+            "task_status": status,
+            "business_event_type": event.event_type,
+        },
+    )
+
+
+def _event_cursor(after_seq: int, last_event_id: str | None) -> int:
+    if last_event_id is None:
+        return after_seq
+    try:
+        return max(after_seq, int(last_event_id))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Last-Event-ID must be an event sequence",
+        ) from exc

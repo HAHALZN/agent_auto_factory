@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { newIdempotencyKey } from '../src/api'
+import { consumeSseFrames, newIdempotencyKey } from '../src/api'
 
 describe('newIdempotencyKey', () => {
   afterEach(() => {
@@ -24,5 +24,24 @@ describe('newIdempotencyKey', () => {
     })
 
     expect(newIdempotencyKey()).toBe('abababab-abab-4bab-abab-abababababab')
+  })
+})
+
+describe('consumeSseFrames', () => {
+  it('keeps incomplete frames and parses completed generic stream events', () => {
+    const events: Array<{ event_id: string; event_type: string }> = []
+    const first = consumeSseFrames(
+      'event: conversation.event\ndata: {"schema_version":"conversation-stream.event.v1",',
+      (event) => events.push(event),
+    )
+    const remainder = consumeSseFrames(
+      `${first}"event_id":"evt-1","seq":1,"event_type":"assistant.delta","occurred_at":"2026-01-01T00:00:00Z","correlation_id":null,"display":{"title":"助手","summary":null,"status":null,"node_id":null,"capability_id":null},"payload":{"delta":"你好"}}\n\n`,
+      (event) => events.push(event),
+    )
+
+    expect(remainder).toBe('')
+    expect(events.map(({ event_id, event_type }) => ({ event_id, event_type }))).toEqual([
+      { event_id: 'evt-1', event_type: 'assistant.delta' },
+    ])
   })
 })

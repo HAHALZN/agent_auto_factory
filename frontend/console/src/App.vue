@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
-import { api, newIdempotencyKey, post } from './api'
+import { api, newIdempotencyKey, post, postEventStream, subscribeEventStream } from './api'
 import {
   capabilityPresentation,
   capabilityPresentationFor,
@@ -22,6 +22,7 @@ import type {
   CapabilityAnswer,
   CapabilityManifest,
   ConversationRouteResponse,
+  ConversationStreamEvent,
   RequirementAgentMode,
   ConversationSuggestedAction,
   DesignMessageView,
@@ -46,6 +47,7 @@ type SandboxMessage = {
   content: string
   status?: 'running' | 'succeeded' | 'failed' | 'cancelled'
   task?: BusinessTaskView
+  events?: ConversationStreamEvent[]
 }
 
 type UploadedArtifact = {
@@ -61,6 +63,7 @@ type GeneralConversationMessage = {
   contextHint?: string | null
   suggestedActions?: ConversationSuggestedAction[]
   capabilities?: CapabilityManifest[]
+  streaming?: boolean
 }
 
 type RequirementConversationTab = {
@@ -109,6 +112,7 @@ const sandboxPaperText = ref('')
 const sandboxFile = ref<File | null>(null)
 const sandboxExpectedNodeIds = ref<string[]>([])
 const sandboxExecutedNodeIds = ref<string[]>([])
+const operationEvents = ref<ConversationStreamEvent[]>([])
 let requirementConversationSequence = 0
 
 function createRequirementConversationTab(): RequirementConversationTab {
@@ -161,6 +165,8 @@ const deploymentName = ref('')
 let processingStartedAt = 0
 let processingTimer: number | null = null
 let activeOperationToken = 0
+const activeTaskStreamClosers = new Set<() => void>()
+let activeConversationAbort: AbortController | null = null
 
 const currentManifest = computed(() => build.value?.manifest ?? designSession.value?.manifest ?? null)
 const candidateManifest = computed(
@@ -245,6 +251,7 @@ function startProcessing(label: string): void {
   if (processingTimer !== null) window.clearInterval(processingTimer)
   processingLabel.value = label
   processingElapsedSeconds.value = 0
+  operationEvents.value = []
   processingStartedAt = Date.now()
   processingTimer = window.setInterval(() => {
     processingElapsedSeconds.value = Math.floor(
@@ -289,6 +296,9 @@ async function perform(
 function stopCurrentOperation(): void {
   if (!busy.value) return
   activeOperationToken += 1
+  activeConversationAbort?.abort()
+  activeConversationAbort = null
+  closeTaskStreams()
   busy.value = false
   stopProcessing()
   notice.value = '已停止当前页面等待；后台已提交的任务不会被取消。'
@@ -299,15 +309,64 @@ async function ensureLogin(): Promise<void> {
 }
 
 async function waitForTask(taskId: string): Promise<BusinessTaskView> {
-  const operationToken = activeOperationToken
-  const deadline = Date.now() + 5 * 60_000
-  while (Date.now() < deadline) {
-    if (operationToken !== activeOperationToken) throw new Error('已停止当前操作')
-    const task = await api<BusinessTaskView>(`/tasks/api/v1/business-tasks/${taskId}`)
-    if (['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(task.status)) return task
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 500))
-  }
-  throw new Error('算法任务执行超时')
+  return waitForTaskStream(taskId, (event) => {
+    processingLabel.value = event.display.summary || event.display.title
+    if (!operationEvents.value.some((item) => item.event_id === event.event_id)) {
+      operationEvents.value.push(event)
+    }
+  })
+}
+
+function waitForTaskStream(
+  taskId: string,
+  onEvent: (event: ConversationStreamEvent) => void,
+): Promise<BusinessTaskView> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let close: () => void = () => {}
+    let timeout: number | null = null
+    const cleanup = () => {
+      if (timeout !== null) window.clearTimeout(timeout)
+      close()
+      activeTaskStreamClosers.delete(cancel)
+    }
+    const cancel = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(new Error('已停止当前操作'))
+    }
+    close = subscribeEventStream(
+      `/tasks/api/v1/business-tasks/${taskId}/events/stream`,
+      (event) => {
+        onEvent(event)
+        const status = event.payload.task_status
+        if (
+          typeof status === 'string' &&
+          ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(status) &&
+          !settled
+        ) {
+          settled = true
+          cleanup()
+          void api<BusinessTaskView>(`/tasks/api/v1/business-tasks/${taskId}`)
+            .then(resolve)
+            .catch(reject)
+        }
+      },
+    )
+    timeout = window.setTimeout(() => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(new Error('算法任务执行超时'))
+    }, 5 * 60_000)
+    activeTaskStreamClosers.add(cancel)
+  })
+}
+
+function closeTaskStreams(): void {
+  for (const close of activeTaskStreamClosers) close()
+  activeTaskStreamClosers.clear()
 }
 
 function consumeDesignResult(task: BusinessTaskView): void {
@@ -462,6 +521,7 @@ async function sendDesignTurn(): Promise<void> {
   turnMessage.value = ''
   if (!activeAdvisorFocus) {
     const route = await routeConversation(message, true)
+    if (!route) return
     if (route.intent === 'GENERAL_QA' || route.intent === 'CAPABILITY_QA') return
   }
   await submitDesignTurn(message, activeAdvisorFocus)
@@ -502,40 +562,49 @@ async function routeInitialMessage(): Promise<void> {
     conversation.title = requirementConversationTitle(message)
   }
   const route = await routeConversation(message, false)
+  if (!route) return
   conversation.draft = ''
   const canStartBuild =
     route.intent === 'WORKFLOW_BUILD'
     && route.mode === 'build_confirmation'
     && route.build_ready
   conversation.pendingBuildMessage = canStartBuild ? message : ''
-  if (route.intent !== 'GENERAL_QA' && route.intent !== 'CAPABILITY_QA') {
-    conversation.messages.push(
-      { id: `user-${Date.now()}`, role: 'user', content: message },
-      {
-        id: `assistant-${Date.now() + 1}`,
-        role: 'assistant',
-        content: route.reply,
-        contextHint: canStartBuild
-          ? '需求信息已达到候选流程构建条件；Enter 仅发送需求，不会直接启动构建。'
-          : null,
-        suggestedActions: route.suggested_actions,
-        capabilities: route.capabilities,
-      },
-    )
+  const assistant = conversation.messages.at(-1)
+  if (assistant?.role === 'assistant' && canStartBuild) {
+    assistant.contextHint = '需求信息已达到候选流程构建条件；Enter 仅发送需求，不会直接启动构建。'
   }
 }
 
 async function routeConversation(
   message: string,
   hasActiveDesign: boolean,
-): Promise<ConversationRouteResponse> {
+): Promise<ConversationRouteResponse | null> {
   await ensureLogin()
   busy.value = true
   error.value = ''
   notice.value = ''
+  const conversation = activeRequirementConversation.value
+  let controller: AbortController | null = null
+  let stagedMessageIds: string[] = []
   try {
-    const conversation = activeRequirementConversation.value
-    const route = await post<ConversationRouteResponse>('/builder/api/v1/conversation/route', {
+    const userMessage: GeneralConversationMessage = {
+      id: `user-${newIdempotencyKey()}`,
+      role: 'user',
+      content: message,
+    }
+    const assistantMessage: GeneralConversationMessage = {
+      id: `assistant-${newIdempotencyKey()}`,
+      role: 'assistant',
+      content: '',
+      streaming: true,
+    }
+    conversation.messages.push(userMessage, assistantMessage)
+    stagedMessageIds = [userMessage.id, assistantMessage.id]
+    let route: ConversationRouteResponse | null = null
+    let streamError = ''
+    controller = new AbortController()
+    activeConversationAbort = controller
+    await postEventStream('/builder/api/v1/conversation/route/stream', {
       message,
       client_session_id: conversation.id,
       build_id: build.value?.id ?? null,
@@ -543,31 +612,55 @@ async function routeConversation(
       has_active_design: hasActiveDesign,
       has_pending_proposal: Boolean(proposal.value || selectedDeleteOption.value),
       selected_node_ids: selectedNodeIds.value,
-    }, { 'Idempotency-Key': newIdempotencyKey() })
-    conversation.mode = route.mode
-    conversation.facts = route.confirmed_facts
-    conversation.missingFacts = route.missing_facts
-    if (route.intent === 'GENERAL_QA' || route.intent === 'CAPABILITY_QA') {
-      conversation.messages.push(
-        { id: `user-${Date.now()}`, role: 'user', content: message },
-        {
-          id: `assistant-${Date.now()}`,
-          role: 'assistant',
-          content: route.reply,
-          contextHint: route.context_hint,
-          suggestedActions: route.suggested_actions,
-          capabilities: route.capabilities,
-        },
-      )
-      if (route.capabilities.length) {
-        capabilities.value = mergeCapabilities(capabilities.value, route.capabilities)
+    }, (event) => {
+      if (event.event_type === 'assistant.delta') {
+        const delta = event.payload.delta
+        if (typeof delta === 'string') assistantMessage.content += delta
+        return
       }
+      if (event.event_type === 'operation.error') {
+        streamError = event.display.summary || '需求理解 Agent 不可用。'
+        return
+      }
+      if (event.event_type === 'assistant.completed') {
+        const response = event.payload.response
+        if (response && typeof response === 'object' && !Array.isArray(response)) {
+          route = response as ConversationRouteResponse
+        }
+      }
+    }, controller.signal)
+    if (streamError) throw new Error(streamError)
+    const finalRoute = route as ConversationRouteResponse | null
+    if (!finalRoute) throw new Error('需求理解 Agent 未返回最终结果')
+    assistantMessage.streaming = false
+    assistantMessage.content = finalRoute.reply
+    conversation.mode = finalRoute.mode
+    conversation.facts = finalRoute.confirmed_facts
+    conversation.missingFacts = finalRoute.missing_facts
+    if (finalRoute.intent === 'GENERAL_QA' || finalRoute.intent === 'CAPABILITY_QA') {
+      assistantMessage.contextHint = finalRoute.context_hint
+      assistantMessage.suggestedActions = finalRoute.suggested_actions
+      assistantMessage.capabilities = finalRoute.capabilities
+      if (finalRoute.capabilities.length) {
+        capabilities.value = mergeCapabilities(capabilities.value, finalRoute.capabilities)
+      }
+    } else if (hasActiveDesign) {
+      conversation.messages = conversation.messages.filter(
+        (item) => item.id !== userMessage.id && item.id !== assistantMessage.id,
+      )
     }
-    return route
+    return finalRoute
   } catch (reason) {
+    if (controller?.signal.aborted) {
+      conversation.messages = conversation.messages.filter(
+        (item) => !stagedMessageIds.includes(item.id),
+      )
+      return null
+    }
     error.value = reason instanceof Error ? reason.message : String(reason)
     throw reason
   } finally {
+    if (activeConversationAbort === controller) activeConversationAbort = null
     busy.value = false
   }
 }
@@ -933,19 +1026,25 @@ function setSandboxMessage(id: string, update: Partial<SandboxMessage>): void {
 }
 
 async function waitForSandboxTask(taskId: string, messageId: string): Promise<BusinessTaskView> {
-  const deadline = Date.now() + 5 * 60_000
-  while (Date.now() < deadline) {
-    const task = await api<BusinessTaskView>(`/tasks/api/v1/business-tasks/${taskId}`)
-    sandboxTask.value = task
-    if (['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(task.status)) return task
+  return waitForTaskStream(taskId, (event) => {
+    const message = sandboxMessages.value.find((item) => item.id === messageId)
+    if (message) {
+      message.events ??= []
+      if (!message.events.some((item) => item.event_id === event.event_id)) {
+        message.events.push(event)
+      }
+    }
+    if (event.display.node_id && !sandboxExecutedNodeIds.value.includes(event.display.node_id)) {
+      sandboxExecutedNodeIds.value = [...sandboxExecutedNodeIds.value, event.display.node_id]
+    }
     setSandboxMessage(messageId, {
-      task,
       status: 'running',
-      content: `正在执行当前 Revision（${task.status}）…`,
+      content: event.display.summary || event.display.title,
     })
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 500))
-  }
-  throw new Error('算法任务执行超时')
+  }).then((task) => {
+    sandboxTask.value = task
+    return task
+  })
 }
 
 async function runSandbox(): Promise<void> {
@@ -1014,7 +1113,10 @@ onMounted(() => {
     })
 })
 
-onUnmounted(stopProcessing)
+onUnmounted(() => {
+  closeTaskStreams()
+  stopProcessing()
+})
 </script>
 
 <template>
@@ -1059,6 +1161,15 @@ onUnmounted(stopProcessing)
       <div>
         <strong>{{ processingLabel }}</strong>
         <small>已处理 {{ formatElapsed(processingElapsedSeconds) }}</small>
+        <ol v-if="operationEvents.length" class="stream-event-cards processing-event-cards">
+          <li v-for="event in operationEvents" :key="event.event_id">
+            <strong>{{ event.display.title }}</strong>
+            <span v-if="event.display.status" :data-status="event.display.status">
+              {{ event.display.status }}
+            </span>
+            <small>{{ event.display.summary || event.event_type }}</small>
+          </li>
+        </ol>
       </div>
       <button type="button" class="processing-stop" @click="stopCurrentOperation">
         停止
@@ -1122,7 +1233,8 @@ onUnmounted(stopProcessing)
             :class="['chat-message', message.role]"
           >
             <small>{{ message.role === 'user' ? '业务人员' : '平台助手' }}</small>
-            <p>{{ message.content }}</p>
+            <p v-if="message.content">{{ message.content }}</p>
+            <p v-else-if="message.streaming" class="streaming-placeholder">正在组织回复…</p>
             <small v-if="message.contextHint" class="conversation-context-hint">
               {{ message.contextHint }}
             </small>
@@ -1565,14 +1677,23 @@ onUnmounted(stopProcessing)
                 </span>
               </div>
               <p>{{ message.content }}</p>
-              <div
-                v-if="message.task && message.status === 'running'"
-                class="sandbox-progress-note"
-              >
+              <div v-if="message.status === 'running'" class="sandbox-progress-note">
                 <span class="processing-spinner" aria-hidden="true"></span>
-                <span>算法正在执行，节点明细和结构化结果将在完成后回传。</span>
+                <span>任务事件会实时更新，最终结构化结果将在完成后回传。</span>
               </div>
-              <details v-else-if="message.task" class="sandbox-details">
+              <ol v-if="message.events?.length" class="stream-event-cards">
+                <li v-for="event in message.events" :key="event.event_id">
+                  <strong>{{ event.display.title }}</strong>
+                  <span v-if="event.display.status" :data-status="event.display.status">
+                    {{ event.display.status }}
+                  </span>
+                  <small>{{ event.display.summary || event.event_type }}</small>
+                </li>
+              </ol>
+              <details
+                v-if="message.task && message.status !== 'running'"
+                class="sandbox-details"
+              >
                 <summary>
                   执行详情 · {{ taskSteps(message.task).length }} 个节点
                 </summary>

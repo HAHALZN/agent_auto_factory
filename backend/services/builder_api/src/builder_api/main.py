@@ -5,6 +5,7 @@ import hashlib
 import io
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -16,6 +17,8 @@ from agent_contracts import (
     BusinessTaskType,
     ConversationRouteRequest,
     ConversationRouteResponse,
+    ConversationStreamDisplay,
+    ConversationStreamEvent,
     CreateBuildRequest,
     CreateBusinessTaskRequest,
     CreateDeploymentRequest,
@@ -69,11 +72,12 @@ from agent_sdk.db.models import (
 )
 from agent_sdk.idempotency import RedisIdempotencyMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from task_api.repository import BusinessTaskRepository, business_task_view
 
+from builder_api.conversation import route_conversation
 from builder_api.dependencies import (
     authenticated_principal,
     database,
@@ -112,7 +116,12 @@ app.add_middleware(
     RedisIdempotencyMiddleware,
     redis=redis,
     service="builder-api",
-    excluded_paths={"/api/v1/capabilities/search"},
+    # The stream only reads and classifies a conversation turn. Buffering it for idempotency
+    # would delay every SSE frame until completion, so it deliberately stays outside mutations.
+    excluded_paths={
+        "/api/v1/capabilities/search",
+        "/api/v1/conversation/route/stream",
+    },
 )
 artifact_store = ArtifactObjectStore(settings)
 
@@ -201,6 +210,19 @@ async def route_conversation_turn(
     )
 
 
+@app.post("/api/v1/conversation/route/stream", response_class=StreamingResponse)
+async def route_conversation_turn_stream(
+    request: ConversationRouteRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> StreamingResponse:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    return StreamingResponse(
+        _requirement_agent_turn_stream(principal=principal, request=request),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 async def _requirement_agent_turn(
     *,
     principal: Principal,
@@ -235,6 +257,71 @@ async def _requirement_agent_turn(
             if isinstance(payload, dict) and isinstance(payload.get("detail"), str):
                 detail = payload["detail"]
         raise HTTPException(status_code=503, detail=detail) from exc
+
+
+async def _requirement_agent_turn_stream(
+    *,
+    principal: Principal,
+    request: ConversationRouteRequest,
+) -> AsyncIterator[bytes]:
+    request_id = str(uuid4())
+    token = issue_service_token(
+        subject=settings.business_service_name,
+        audience=settings.algorithm_service_audience,
+        request_id=request_id,
+        business_task_id="requirement-agent",
+        workspace_id=str(principal.workspace_id),
+        settings=settings,
+    )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=3.0)) as client:
+            async with client.stream(
+                "POST",
+                f"{settings.algorithm_service_base_url.rstrip('/')}/internal/v1/requirement-agent/turn/stream",
+                params={
+                    "workspace_id": str(principal.workspace_id),
+                    "request_id": request_id,
+                },
+                headers={"Authorization": f"Bearer {token}"},
+                json=request.model_dump(mode="json"),
+            ) as response:
+                if response.is_error:
+                    detail = "需求理解 Agent 不可用，请检查模型服务配置。"
+                    yield _stream_fallback_event(request_id, request, detail)
+                    return
+                async for chunk in response.aiter_bytes():
+                    yield chunk
+    except httpx.HTTPError:
+        yield _stream_fallback_event(
+            request_id,
+            request,
+            "需求理解 Agent 不可用，请检查模型服务配置。",
+        )
+
+
+def _stream_fallback_event(
+    correlation_id: str,
+    request: ConversationRouteRequest,
+    detail: str,
+) -> bytes:
+    response = route_conversation(
+        request.message,
+        has_active_design=request.has_active_design,
+        has_pending_proposal=request.has_pending_proposal,
+        selected_node_ids=request.selected_node_ids,
+    )
+    event = ConversationStreamEvent(
+        event_id=str(uuid4()),
+        seq=1,
+        event_type="assistant.completed",
+        occurred_at=datetime.now(UTC),
+        correlation_id=correlation_id,
+        display=ConversationStreamDisplay(title="平台助手", summary=detail),
+        payload={"response": response.model_dump(mode="json")},
+    )
+    return (
+        f"id: {event.seq}\nevent: conversation.event\ndata: {event.model_dump_json()}\n\n"
+    ).encode()
 
 
 async def _algorithm_capabilities(

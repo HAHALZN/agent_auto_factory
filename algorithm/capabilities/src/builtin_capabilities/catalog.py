@@ -39,6 +39,42 @@ def builtin_manifests() -> list[CapabilityManifest]:
             tags=["document", "extraction"],
         ),
         _manifest(
+            "literature.catalog-query",
+            CapabilityKind.TOOL,
+            requires=["literature_catalog", "literature_query", "literature_selection"],
+            provides=["literature_page", "literature_selection"],
+            description=(
+                "Filter, rank, deduplicate, and paginate connector-provided literature records "
+                "without accessing external storage."
+            ),
+            tags=["literature", "catalog", "retrieval"],
+            business_examples=["从受控文献目录中筛选与课题相关的候选论文"],
+        ),
+        _manifest(
+            "literature.fulltext-resolve",
+            CapabilityKind.TOOL,
+            requires=["literature_page", "literature_selection"],
+            provides=["literature_record", "literature_fulltext_source", "artifact_payload"],
+            description=(
+                "Select a platform-materialized full-text source for a chosen literature record "
+                "and hand it to the secure artifact pipeline."
+            ),
+            tags=["literature", "fulltext", "artifact"],
+            business_examples=["为选定论文选择已受控保存的开放全文"],
+        ),
+        _manifest(
+            "literature.evidence-retrieve",
+            CapabilityKind.TOOL,
+            requires=["structured_paper_analysis", "literature_question"],
+            provides=["literature_evidence_context"],
+            description=(
+                "Retrieve a bounded, source-grounded context from a completed paper analysis "
+                "by expanding relevant chunk relations."
+            ),
+            tags=["literature", "evidence", "rag"],
+            business_examples=["基于论文证据链检索可用于问答的原文片段"],
+        ),
+        _manifest(
             "file.inspect",
             CapabilityKind.TOOL,
             requires=["message", "artifact_payload"],

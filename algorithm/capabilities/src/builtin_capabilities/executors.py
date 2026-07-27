@@ -22,6 +22,11 @@ from builtin_capabilities.files import (
     inspect_artifact,
     inspect_file,
 )
+from builtin_capabilities.literature import (
+    literature_catalog_query,
+    literature_evidence_retrieve,
+    literature_fulltext_resolve,
+)
 from builtin_capabilities.mronj.pipeline import _fallback_advice
 from builtin_capabilities.mronj.resources import release_resource_files
 from builtin_capabilities.mronj.rules import build_patient_profile, score_risk, validate_profile
@@ -342,6 +347,9 @@ def create_executor_registry(
     registry.register("artifact.bind", bind_artifact)
     registry.register("artifact.inspect", inspect_artifact)
     registry.register("document.extract", extract_document_text)
+    registry.register("literature.catalog-query", literature_catalog_query)
+    registry.register("literature.fulltext-resolve", literature_fulltext_resolve)
+    registry.register("literature.evidence-retrieve", literature_evidence_retrieve)
     registry.register("file.inspect", inspect_file)
     registry.register("document.text-extract", extract_document_text)
     registry.register("mronj.profile-extract", extract_profile_v1_0_0)
