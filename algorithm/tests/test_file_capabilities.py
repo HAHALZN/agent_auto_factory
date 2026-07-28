@@ -27,7 +27,7 @@ async def test_text_document_is_inspected_and_extracted() -> None:
     state = await inspect_file(state)
     state = await extract_document_text(state)
     assert state["file_profile"]["detected_content_type"] == "text/plain"
-    assert "地舒单抗" in state["document_content"]["text"]
+    assert "地舒单抗" in state["extracted_content"]["text"]
 
 
 @pytest.mark.asyncio
@@ -47,11 +47,8 @@ async def test_shared_artifact_chain_normalizes_paper_source() -> None:
 
     assert state["artifact_ref"]["artifact_id"] == "uploaded-paper-1"
     assert state["artifact_profile"]["extension"] == ".md"
+    assert state["document_content"] == state["extracted_content"]
     assert "generic capabilities" in state["document_content"]["text"]
-    assert state["document_content"]["pages"] == [
-        {"page_number": 1, "text": "# Paper\n\nTraceable generic capabilities."}
-    ]
-    assert state["document_content"]["content_sha256"] == state["artifact_ref"]["sha256"]
 
 
 @pytest.mark.asyncio
@@ -81,8 +78,8 @@ async def test_text_pdf_is_extracted_without_ocr() -> None:
     )
     state = await extract_document_text(state)
     assert state["file_profile"]["detected_content_type"] == "application/pdf"
-    assert "denosumab" in state["document_content"]["text"]
-    assert state["document_content"]["degraded"] is False
+    assert "denosumab" in state["extracted_content"]["text"]
+    assert state["extracted_content"]["degraded"] is False
 
 
 @pytest.mark.asyncio
@@ -100,8 +97,8 @@ async def test_scanned_pdf_returns_explicit_degradation() -> None:
             }
         }
     )
-    assert state["document_content"]["degraded"] is True
-    assert "OCR" in state["document_content"]["warnings"][0]
+    assert state["extracted_content"]["degraded"] is True
+    assert "OCR" in state["extracted_content"]["warnings"][0]
 
 
 def _pdf_with_text(text: str) -> bytes:

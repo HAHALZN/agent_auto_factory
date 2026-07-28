@@ -88,14 +88,6 @@ class ManifestEdge(StrictModel):
     condition: ConditionExpression | None = None
 
 
-class BusinessBlockLocalizedText(StrictModel):
-    """Human-facing business-block copy for one BCP-47 locale."""
-
-    display_name: str = Field(min_length=1, max_length=300)
-    goal: str = Field(default="", max_length=4_000)
-    description: str = Field(default="", max_length=4_000)
-
-
 class BusinessBlockSpec(StrictModel):
     id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
     display_name: str = Field(min_length=1)
@@ -107,7 +99,6 @@ class BusinessBlockSpec(StrictModel):
     configurable_fields: list[str] = Field(default_factory=list)
     execution_mode: Literal["static", "dynamic"] = "static"
     customer_configurable: bool = True
-    i18n: dict[str, BusinessBlockLocalizedText] = Field(default_factory=dict)
 
 
 class SolutionManifest(StrictModel):

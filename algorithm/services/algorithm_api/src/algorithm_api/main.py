@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
-from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-import httpx
 from agent_contracts import (
     AlgorithmTaskSignal,
     AlgorithmTaskView,
@@ -30,7 +28,7 @@ from builtin_capabilities.catalog import builtin_manifests
 from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from model_gateway import ModelGateway, ModelProfile
+from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 from redis.asyncio import Redis
 from sqlalchemy import text
 
@@ -66,40 +64,23 @@ class _SettingsSecretResolver:
 
 
 @asynccontextmanager
-async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    async with AsyncExitStack() as stack:
-        checkpointer = await stack.enter_async_context(
-            AsyncPostgresSaver.from_conn_string(settings.requirement_agent_checkpoint_url)
-        )
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async with AsyncPostgresSaver.from_conn_string(
+        settings.requirement_agent_checkpoint_url
+    ) as checkpointer:
         await checkpointer.setup()
-        if _model_is_configured():
-            model_client = httpx.AsyncClient(
-                base_url=settings.llm_base_url.rstrip("/"),
-                timeout=settings.llm_timeout_seconds,
-            )
-            stack.push_async_callback(model_client.aclose)
-            application.state.requirement_agent = RequirementUnderstandingAgent(
-                gateway=ModelGateway(_SettingsSecretResolver(), client=model_client),
-                profile=_requirement_profile(),
-                checkpointer=checkpointer,
-            )
-        else:
-            application.state.requirement_agent = None
-
-        stop = asyncio.Event()
-        dispatcher_task = asyncio.create_task(
-            outbox_dispatcher.run(stop),
-            name="algorithm-outbox-dispatcher",
-        )
-        try:
-            yield
-        finally:
-            stop.set()
-            dispatcher_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await dispatcher_task
-            await redis.aclose()
-            await database.dispose()
+    stop = asyncio.Event()
+    dispatcher_task = asyncio.create_task(
+        outbox_dispatcher.run(stop),
+        name="algorithm-outbox-dispatcher",
+    )
+    yield
+    stop.set()
+    dispatcher_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await dispatcher_task
+    await redis.aclose()
+    await database.dispose()
 
 
 app = FastAPI(
@@ -189,7 +170,11 @@ async def get_model_status(
     claims = authenticate(authorization)
     if claims.workspace_id != workspace_id:
         raise HTTPException(status_code=403, detail="service token workspace mismatch")
-    configured = _model_is_configured()
+    configured = bool(
+        settings.llm_base_url.strip()
+        and settings.llm_model.strip()
+        and settings.llm_api_key.get_secret_value().strip()
+    )
     return ModelRuntimeStatus(
         configured=configured,
         mode="llm" if configured else "deterministic",
@@ -250,32 +235,25 @@ async def _requirement_agent_response(
     workspace_id: str,
     subject: str,
 ) -> ConversationRouteResponse:
-    if not _model_is_configured():
+    if not (
+        settings.llm_base_url.strip()
+        and settings.llm_model.strip()
+        and settings.llm_api_key.get_secret_value().strip()
+    ):
         raise HTTPException(status_code=503, detail="需求理解 Agent 不可用，请配置模型服务")
+    profile = _requirement_profile()
     thread_id = (
         f"design-session:{request.build_id}"
         if request.build_id
         else f"requirement-session:{workspace_id}:{subject}:{request.client_session_id}"
     )
-    shared_agent = getattr(app.state, "requirement_agent", None)
-    if shared_agent is not None:
-        try:
-            return await shared_agent.turn(
-                request,
-                capabilities=capability_catalog.retrieve(query="", workspace_id=workspace_id),
-                thread_id=thread_id,
-            )
-        except RequirementAgentUnavailable as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    # This fallback supports direct unit invocation before the FastAPI lifespan has started.
     try:
         async with AsyncPostgresSaver.from_conn_string(
             settings.requirement_agent_checkpoint_url
         ) as checkpointer:
             agent = RequirementUnderstandingAgent(
                 gateway=ModelGateway(_SettingsSecretResolver()),
-                profile=_requirement_profile(),
+                profile=profile,
                 checkpointer=checkpointer,
             )
             return await agent.turn(
@@ -324,26 +302,12 @@ async def _requirement_agent_event_stream(
         return _sse_event(event)
 
     yield next_event("task.lifecycle", title="正在理解业务需求", summary="正在校验需求与可用能力。")
-    started = monotonic()
-    response_task = asyncio.create_task(
-        _requirement_agent_response(
+    try:
+        response = await _requirement_agent_response(
             request=request,
             workspace_id=workspace_id,
             subject=subject,
         )
-    )
-    try:
-        while not response_task.done():
-            done, _ = await asyncio.wait({response_task}, timeout=2.0)
-            if not done:
-                elapsed_seconds = int(monotonic() - started)
-                yield next_event(
-                    "task.lifecycle",
-                    title="正在理解业务需求",
-                    summary=f"正在生成结构化需求（已等待 {elapsed_seconds} 秒）。",
-                    payload={"stage": "requirement_understanding", "elapsed_seconds": elapsed_seconds},
-                )
-        response = response_task.result()
     except HTTPException as exc:
         yield next_event(
             "operation.error",
@@ -351,23 +315,38 @@ async def _requirement_agent_event_stream(
             summary=str(exc.detail),
         )
         return
-    finally:
-        if not response_task.done():
-            response_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await response_task
 
-    # Requirement understanding already made the single authoritative model call.
-    # Do not make a second request merely to rephrase it for streaming: that doubled
-    # latency and could cause the displayed reply to differ from the verified result.
+    profile = _requirement_profile()
+    gateway = ModelGateway(_SettingsSecretResolver())
+    streamed_reply = ""
+    try:
+        async for delta in gateway.stream_text(
+            profile=profile,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You present verified workflow-builder decisions to a business user. "
+                        "Reply in concise Chinese. Do not add facts, capabilities, or promises."
+                    ),
+                },
+                {"role": "user", "content": response.reply},
+            ],
+        ):
+            streamed_reply += delta
+            yield next_event("assistant.delta", title="平台助手", payload={"delta": delta})
+    except ModelGatewayError:
+        # The verified response remains authoritative when the provider does not support streaming.
+        streamed_reply = ""
+
+    final_response = response.model_copy(
+        update={"reply": streamed_reply.strip() or response.reply}
+    )
     yield next_event(
         "assistant.completed",
         title="平台助手",
         summary="已完成需求理解。",
-        payload={
-            "response": response.model_dump(mode="json"),
-            "timing": {"requirement_understanding_ms": round((monotonic() - started) * 1000)},
-        },
+        payload={"response": final_response.model_dump(mode="json")},
     )
 
 
@@ -380,14 +359,6 @@ def _requirement_profile() -> ModelProfile:
         api_key_secret_ref="settings://llm-api-key",  # noqa: S106 - secret reference
         api_style="responses",
         timeout_seconds=settings.llm_timeout_seconds,
-    )
-
-
-def _model_is_configured() -> bool:
-    return bool(
-        settings.llm_base_url.strip()
-        and settings.llm_model.strip()
-        and settings.llm_api_key.get_secret_value().strip()
     )
 
 

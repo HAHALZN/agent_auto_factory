@@ -41,25 +41,10 @@ export interface SolutionManifest {
 export interface BusinessBlockSpec {
   id: string
   display_name: string
-  goal?: string
   description: string
-  i18n?: Record<string, {
-    display_name: string
-    goal: string
-    description: string
-  }>
   node_ids: string[]
   execution_mode: 'static' | 'dynamic'
   customer_configurable: boolean
-}
-
-export interface BusinessBlockDetail {
-  id: string
-  title: string
-  goal: string
-  description: string
-  nodeIds: string[]
-  executionMode: 'static' | 'dynamic' | null
 }
 
 export interface CapabilityManifest {
@@ -71,11 +56,6 @@ export interface CapabilityManifest {
   description: string
   tags: string[]
   business_examples?: string[]
-  i18n?: Record<string, {
-    display_name: string
-    description: string
-    business_examples: string[]
-  }>
   requires: string[]
   provides: string[]
   config_schema?: Record<string, unknown>
@@ -130,7 +110,7 @@ export type GeneralQuestionKind =
   | 'CLARIFY'
 
 export interface ConversationSuggestedAction {
-  action: 'inspect_capability' | 'start_workflow_build' | 'fill_conversation_draft'
+  action: 'inspect_capability' | 'start_workflow_build'
   label: string
   message: string
 }

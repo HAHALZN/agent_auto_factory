@@ -6,7 +6,6 @@ import {
   capabilityPresentation,
   capabilityPresentationFor,
   stateFieldName,
-  type CapabilityDisplayLocale,
   type CapabilityPresentation,
 } from './capability-presentation'
 import ManifestDag from './components/ManifestDag.vue'
@@ -18,7 +17,6 @@ import { useSessionStore } from './stores/session'
 import type {
   AgentAnswer,
   AgentAdvisorFocus,
-  BusinessBlockDetail,
   BuildView,
   BusinessTaskView,
   CapabilityAnswer,
@@ -80,36 +78,9 @@ type RequirementConversationTab = {
   missingFacts: string[]
 }
 
-type PlanningStageStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'waiting_user'
-
-type PlanningStage = {
-  id: string
-  label: string
-  status: PlanningStageStatus
-  summary: string
-}
-
-const planningStageDefinitions: Array<Pick<PlanningStage, 'id' | 'label'>> = [
-  { id: 'requirement_understanding', label: '理解需求' },
-  { id: 'capability_retrieval', label: '检索流程与能力' },
-  { id: 'goal_decomposition', label: '拆解业务目标' },
-  { id: 'candidate_synthesis', label: '生成候选流程' },
-  { id: 'graph_validation', label: '校验候选流程' },
-  { id: 'candidate_ready', label: '候选流程就绪' },
-]
-
-function newPlanningStages(): PlanningStage[] {
-  return planningStageDefinitions.map((stage) => ({
-    ...stage,
-    status: 'pending',
-    summary: '等待开始',
-  }))
-}
-
 const auth = useSessionStore()
 const busy = ref(false)
 const processingLabel = ref('')
-const lastProcessingLabel = ref('等待业务需求')
 const processingElapsedSeconds = ref(0)
 const error = ref('')
 const notice = ref('')
@@ -130,9 +101,7 @@ const selectedDeleteOption = ref<SmartDeleteOption | null>(null)
 const capabilities = ref<CapabilityManifest[]>([])
 const modelRuntimeStatus = ref<ModelRuntimeStatus | null>(null)
 const capabilityQuery = ref('')
-const capabilityDisplayLocale = ref<CapabilityDisplayLocale>('en')
 const inspectedCapability = ref<CapabilityManifest | null>(null)
-const selectedBusinessBlock = ref<BusinessBlockDetail | null>(null)
 const selectedNodeIds = ref<string[]>([])
 const agentAdvisorFocus = ref<AgentAdvisorFocus | null>(null)
 const advisorProposalFocus = ref<AgentAdvisorFocus | null>(null)
@@ -148,8 +117,6 @@ const sandboxFile = ref<File | null>(null)
 const sandboxExpectedNodeIds = ref<string[]>([])
 const sandboxExecutedNodeIds = ref<string[]>([])
 const operationEvents = ref<ConversationStreamEvent[]>([])
-const planningStages = ref<PlanningStage[]>(newPlanningStages())
-const activeBusinessTaskId = ref<string | null>(null)
 let requirementConversationSequence = 0
 
 function createRequirementConversationTab(): RequirementConversationTab {
@@ -272,18 +239,8 @@ const agentAdvisorStepName = computed(() => {
     capabilities: '能力范围',
   }[agentAdvisorFocus.value]
 })
-const displayedProcessingLabel = computed(
-  () => processingLabel.value || lastProcessingLabel.value,
-)
-const displayedProcessingStatus = computed(() => {
-  if (busy.value) return `正在分析 · 已处理 ${formatElapsed(processingElapsedSeconds.value)}`
-  if (lastProcessingLabel.value === '等待业务需求') return '发送业务需求后，这里会持续展示构建进程。'
-  return '本轮分析已结束；你可以继续提问或修改流程。'
-})
 const inspectedCapabilityPresentation = computed<CapabilityPresentation | null>(() =>
-  inspectedCapability.value
-    ? capabilityPresentationFor(inspectedCapability.value, capabilityDisplayLocale.value)
-    : null,
+  inspectedCapability.value ? capabilityPresentationFor(inspectedCapability.value) : null,
 )
 const selectedNodePermission = computed(() => {
   if (selectedNodeIds.value.length !== 1 || !canvasManifest.value) return null
@@ -297,10 +254,8 @@ const selectedNodePermission = computed(() => {
 function startProcessing(label: string): void {
   if (processingTimer !== null) window.clearInterval(processingTimer)
   processingLabel.value = label
-  lastProcessingLabel.value = label
   processingElapsedSeconds.value = 0
   operationEvents.value = []
-  planningStages.value = newPlanningStages()
   processingStartedAt = Date.now()
   processingTimer = window.setInterval(() => {
     processingElapsedSeconds.value = Math.floor(
@@ -310,7 +265,6 @@ function startProcessing(label: string): void {
 }
 
 function stopProcessing(): void {
-  if (processingLabel.value) lastProcessingLabel.value = processingLabel.value
   if (processingTimer !== null) window.clearInterval(processingTimer)
   processingTimer = null
   processingLabel.value = ''
@@ -343,50 +297,15 @@ async function perform(
   }
 }
 
-async function stopCurrentOperation(): Promise<void> {
+function stopCurrentOperation(): void {
   if (!busy.value) return
-  const taskId = activeBusinessTaskId.value
-  const activeStage = planningStages.value.find((stage) => stage.status === 'running')
-  if (activeStage) {
-    activeStage.status = 'waiting_user'
-    activeStage.summary = '已暂停，等待新的操作。'
-  }
   activeOperationToken += 1
   activeConversationAbort?.abort()
   activeConversationAbort = null
   closeTaskStreams()
   busy.value = false
   stopProcessing()
-  if (!taskId) {
-    notice.value = '已暂停当前分析。'
-    return
-  }
-  try {
-    await post<BusinessTaskView>(
-      `/tasks/api/v1/business-tasks/${taskId}/cancel`,
-      { reason: '用户暂停当前分析' },
-      { 'Idempotency-Key': newIdempotencyKey() },
-    )
-    notice.value = '已暂停当前分析，并已请求取消后台任务。'
-  } catch {
-    notice.value = '已暂停页面等待；后台任务的取消请求未完成。'
-  }
-}
-
-function handleInitialComposerEnter(): void {
-  if (busy.value) {
-    void stopCurrentOperation()
-    return
-  }
-  void routeInitialMessage()
-}
-
-function handleDesignComposerEnter(): void {
-  if (busy.value) {
-    void stopCurrentOperation()
-    return
-  }
-  void sendDesignTurn()
+  notice.value = '已停止当前页面等待；后台已提交的任务不会被取消。'
 }
 
 async function ensureLogin(): Promise<void> {
@@ -394,41 +313,12 @@ async function ensureLogin(): Promise<void> {
 }
 
 async function waitForTask(taskId: string): Promise<BusinessTaskView> {
-  activeBusinessTaskId.value = taskId
-  try {
-    return await waitForTaskStream(taskId, (event) => {
-      processingLabel.value = event.display.summary || event.display.title
-      updatePlanningProgress(event)
-      if (!operationEvents.value.some((item) => item.event_id === event.event_id)) {
-        operationEvents.value.push(event)
-      }
-    })
-  } finally {
-    if (activeBusinessTaskId.value === taskId) activeBusinessTaskId.value = null
-  }
-}
-
-function updatePlanningProgress(event: ConversationStreamEvent): void {
-  const stageId = event.payload.stage
-  const status = event.payload.status
-  if (typeof stageId !== 'string' || typeof status !== 'string') return
-  if (!['pending', 'running', 'succeeded', 'failed', 'waiting_user'].includes(status)) return
-  setPlanningStage(
-    stageId,
-    status as PlanningStageStatus,
-    event.display.summary || event.display.title,
-  )
-}
-
-function setPlanningStage(
-  stageId: string,
-  status: PlanningStageStatus,
-  summary: string,
-): void {
-  const stage = planningStages.value.find((item) => item.id === stageId)
-  if (!stage) return
-  stage.status = status
-  stage.summary = summary
+  return waitForTaskStream(taskId, (event) => {
+    processingLabel.value = event.display.summary || event.display.title
+    if (!operationEvents.value.some((item) => item.event_id === event.event_id)) {
+      operationEvents.value.push(event)
+    }
+  })
 }
 
 function waitForTaskStream(
@@ -614,7 +504,6 @@ function requirementConversationTitle(message: string): string {
 
 async function createDesignSession(message = goal.value.trim()): Promise<void> {
   if (!message) return
-  if (goal.value.trim() === message) goal.value = ''
   await perform(async () => {
     await ensureLogin()
     const accepted = await post<DesignTurnAccepted>(
@@ -630,6 +519,7 @@ async function createDesignSession(message = goal.value.trim()): Promise<void> {
     consumeDesignResult(task)
     await refreshSession(accepted.build_id)
     pendingBuildMessage.value = ''
+    goal.value = ''
     notice.value = proposal.value
       ? '候选流程已生成，确认后才会成为 Manifest Revision 1'
       : '需求已记录，请继续回答澄清问题'
@@ -637,7 +527,7 @@ async function createDesignSession(message = goal.value.trim()): Promise<void> {
 }
 
 async function sendDesignTurn(): Promise<void> {
-  if (busy.value || !designSession.value || !turnMessage.value.trim()) return
+  if (!designSession.value || !turnMessage.value.trim()) return
   const message = turnMessage.value.trim()
   const activeAdvisorFocus = selectedDynamicAgent.value ? agentAdvisorFocus.value : null
   turnMessage.value = ''
@@ -677,16 +567,15 @@ async function submitDesignTurn(
 }
 
 async function routeInitialMessage(): Promise<void> {
-  if (busy.value) return
   const conversation = activeRequirementConversation.value
   const message = goal.value.trim()
   if (!message) return
-  goal.value = ''
   if (!conversation.messages.length) {
     conversation.title = requirementConversationTitle(message)
   }
   const route = await routeConversation(message, false)
   if (!route) return
+  conversation.draft = ''
   const canStartBuild =
     route.intent === 'WORKFLOW_BUILD'
     && route.mode === 'build_confirmation'
@@ -694,10 +583,7 @@ async function routeInitialMessage(): Promise<void> {
   conversation.pendingBuildMessage = canStartBuild ? message : ''
   const assistant = conversation.messages.at(-1)
   if (assistant?.role === 'assistant' && canStartBuild) {
-    assistant.contextHint = '需求信息已达到候选流程构建条件；系统正在自动生成候选图，确认后才会创建新版本。'
-  }
-  if (canStartBuild) {
-    await createDesignSession(message)
+    assistant.contextHint = '需求信息已达到候选流程构建条件；Enter 仅发送需求，不会直接启动构建。'
   }
 }
 
@@ -707,8 +593,6 @@ async function routeConversation(
 ): Promise<ConversationRouteResponse | null> {
   await ensureLogin()
   busy.value = true
-  startProcessing(hasActiveDesign ? '平台助手正在理解当前流程调整' : '平台助手正在理解业务需求')
-  setPlanningStage('requirement_understanding', 'running', '正在理解本轮业务描述。')
   error.value = ''
   notice.value = ''
   const conversation = activeRequirementConversation.value
@@ -762,7 +646,6 @@ async function routeConversation(
     if (!finalRoute) throw new Error('需求理解 Agent 未返回最终结果')
     assistantMessage.streaming = false
     assistantMessage.content = finalRoute.reply
-    setPlanningStage('requirement_understanding', 'succeeded', '已完成本轮需求理解与回复。')
     conversation.mode = finalRoute.mode
     conversation.facts = finalRoute.confirmed_facts
     conversation.missingFacts = finalRoute.missing_facts
@@ -780,7 +663,6 @@ async function routeConversation(
     }
     return finalRoute
   } catch (reason) {
-    setPlanningStage('requirement_understanding', 'failed', '本轮需求理解未完成。')
     if (controller?.signal.aborted) {
       conversation.messages = conversation.messages.filter(
         (item) => !stagedMessageIds.includes(item.id),
@@ -792,7 +674,6 @@ async function routeConversation(
   } finally {
     if (activeConversationAbort === controller) activeConversationAbort = null
     busy.value = false
-    stopProcessing()
   }
 }
 
@@ -806,12 +687,6 @@ function mergeCapabilities(
 }
 
 async function applyConversationAction(action: ConversationSuggestedAction): Promise<void> {
-  if (busy.value) return
-  if (action.action === 'fill_conversation_draft') {
-    goal.value = action.message
-    notice.value = '已填入对话模板，请补充具体内容后发送。'
-    return
-  }
   if (action.action === 'inspect_capability') {
     const capability = capabilities.value.find(
       (item) => item.display_name === action.message || item.id === action.message,
@@ -844,13 +719,11 @@ function startCapabilityDrag(event: DragEvent, capability: CapabilityManifest): 
 }
 
 function inspectCapability(capability: CapabilityManifest): void {
-  selectedBusinessBlock.value = null
   inspectedCapability.value = capability
 }
 
 function selectCanvasNodes(nodeIds: string[]): void {
   selectedNodeIds.value = nodeIds
-  selectedBusinessBlock.value = null
   if (!nodeIds.length) inspectedCapability.value = null
   capabilityAnswer.value = null
   agentAnswer.value = null
@@ -866,52 +739,11 @@ function closeInspectedCapability(): void {
   inspectedCapability.value = null
 }
 
-function selectBusinessBlock(block: BusinessBlockDetail): void {
-  selectedBusinessBlock.value = block
-  selectedNodeIds.value = []
-  inspectedCapability.value = null
-  capabilityAnswer.value = null
-  agentAnswer.value = null
-  agentAdvisorFocus.value = null
-  advisorProposalFocus.value = null
-}
-
-const selectedBusinessBlockNodes = computed(() => {
-  if (!selectedBusinessBlock.value || !canvasManifest.value) return []
-  const wanted = new Set(selectedBusinessBlock.value.nodeIds)
-  return canvasManifest.value.nodes.filter((node) => wanted.has(node.id))
-})
-
-function inspectBusinessBlockNode(nodeId: string): void {
-  const node = canvasManifest.value?.nodes.find((item) => item.id === nodeId)
-  if (!node) return
-  selectedBusinessBlock.value = null
-  selectedNodeIds.value = [nodeId]
-  inspectCapabilityReference(node.capability.id, node.capability.version)
-}
-
 function nodeBusinessName(nodeId: string): string {
   const node =
     currentManifest.value?.nodes.find((item) => item.id === nodeId) ??
     candidateManifest.value?.nodes.find((item) => item.id === nodeId)
-  if (!node) return nodeId
-  const capability = capabilities.value.find(
-    (item) => item.id === node.capability.id && item.version === node.capability.version,
-  )
-  return capability
-    ? capabilityPresentationFor(capability, capabilityDisplayLocale.value).name
-    : capabilityPresentation(node.capability.id, capabilityDisplayLocale.value).name
-}
-
-function capabilityDisplayName(capabilityId: string, version?: string): string {
-  const capability = capabilities.value.find(
-    (item) =>
-      item.id === capabilityId &&
-      (version === undefined || item.version === version),
-  )
-  return capability
-    ? capabilityPresentationFor(capability, capabilityDisplayLocale.value).name
-    : capabilityPresentation(capabilityId, capabilityDisplayLocale.value).name
+  return node ? capabilityPresentation(node.capability.id).name : nodeId
 }
 
 function inspectCapabilityReference(capabilityId: string, version: string): void {
@@ -922,7 +754,7 @@ function inspectCapabilityReference(capabilityId: string, version: string): void
     inspectCapability(capability)
     return
   }
-  const presentation = capabilityPresentation(capabilityId, capabilityDisplayLocale.value)
+  const presentation = capabilityPresentation(capabilityId)
   inspectCapability({
     id: capabilityId,
     version,
@@ -1324,13 +1156,6 @@ onUnmounted(() => {
         <h1>对话式 Agent 自动工厂</h1>
       </div>
       <div class="header-statuses">
-        <label class="capability-language-selector">
-          <span>能力语言</span>
-          <select v-model="capabilityDisplayLocale" aria-label="原子能力展示语言">
-            <option value="en">English</option>
-            <option value="zh-CN">中文</option>
-          </select>
-        </label>
         <span
           v-if="modelRuntimeStatus"
           class="model-runtime-chip"
@@ -1356,39 +1181,28 @@ onUnmounted(() => {
       请在服务端环境中配置 LLM_BASE_URL、LLM_MODEL 和 LLM_API_KEY。
     </p>
     <div
+      v-if="processingLabel"
       class="processing-banner"
-      :class="{ active: busy }"
       role="status"
       aria-live="polite"
     >
       <span class="processing-spinner" aria-hidden="true"></span>
       <div>
-        <strong>流程构建进程 · {{ displayedProcessingLabel }}</strong>
-        <small>{{ displayedProcessingStatus }}</small>
-        <ol class="planning-progress" aria-label="候选流程构建进度">
-          <li
-            v-for="stage in planningStages"
-            :key="stage.id"
-            :class="['planning-progress-stage', stage.status]"
-          >
-            <span class="planning-progress-marker" aria-hidden="true"></span>
-            <strong>{{ stage.label }}</strong>
-            <small>{{ stage.summary }}</small>
+        <strong>{{ processingLabel }}</strong>
+        <small>已处理 {{ formatElapsed(processingElapsedSeconds) }}</small>
+        <ol v-if="operationEvents.length" class="stream-event-cards processing-event-cards">
+          <li v-for="event in operationEvents" :key="event.event_id">
+            <strong>{{ event.display.title }}</strong>
+            <span v-if="event.display.status" :data-status="event.display.status">
+              {{ event.display.status }}
+            </span>
+            <small>{{ event.display.summary || event.event_type }}</small>
           </li>
         </ol>
-        <details v-if="operationEvents.length" class="processing-event-details">
-          <summary>查看实时事件（{{ operationEvents.length }}）</summary>
-          <ol class="stream-event-cards processing-event-cards">
-            <li v-for="event in operationEvents" :key="event.event_id">
-              <strong>{{ event.display.title }}</strong>
-              <span v-if="event.display.status" :data-status="event.display.status">
-                {{ event.display.status }}
-              </span>
-              <small>{{ event.display.summary || event.event_type }}</small>
-            </li>
-          </ol>
-        </details>
       </div>
+      <button type="button" class="processing-stop" @click="stopCurrentOperation">
+        停止
+      </button>
     </div>
 
     <section class="design-grid">
@@ -1458,10 +1272,9 @@ onUnmounted(() => {
                 v-for="capability in message.capabilities"
                 :key="`${capability.id}@${capability.version}`"
                 type="button"
-                :disabled="busy"
                 @click="inspectCapability(capability)"
               >
-                {{ capabilityPresentationFor(capability, capabilityDisplayLocale).name }}
+                {{ capability.display_name }}
               </button>
             </div>
             <div v-if="message.suggestedActions?.length" class="conversation-actions">
@@ -1469,7 +1282,6 @@ onUnmounted(() => {
                 v-for="action in message.suggestedActions"
                 :key="`${action.action}-${action.label}`"
                 type="button"
-                :disabled="busy"
                 @click="applyConversationAction(action)"
               >
                 {{ action.label }}
@@ -1494,7 +1306,7 @@ onUnmounted(() => {
           <summary>
             {{
               capabilityAnswer.capability_refs
-                .map((item) => capabilityDisplayName(item.id, item.version))
+                .map((item) => capabilityPresentation(item.id).name)
                 .join('、')
             }}
           </summary>
@@ -1539,7 +1351,7 @@ onUnmounted(() => {
               <strong>能力白名单：</strong>
               {{
                 agentAnswer.allowed_capabilities
-                  .map((item) => capabilityDisplayName(item.id, item.version))
+                  .map((item) => capabilityPresentation(item.id).name)
                   .join('、') || '未配置下级能力'
               }}
             </span>
@@ -1581,17 +1393,12 @@ onUnmounted(() => {
           <textarea
             v-model="goal"
             rows="7"
-            :placeholder="busy ? '问问助手' : '例如：输入是什么，需要完成什么处理，最终希望得到什么结果……'"
-            :aria-label="busy ? '问问助手；按 Enter 可暂停分析' : '业务需求输入'"
-            @keydown.enter.exact.prevent="handleInitialComposerEnter"
+            placeholder="例如：读取投诉并分类……"
+            @keydown.enter.exact.prevent="routeInitialMessage"
           />
           <div class="composer-actions">
-            <button
-              :class="{ 'pause-analysis': busy }"
-              :disabled="!busy && !goal.trim()"
-              @click="busy ? stopCurrentOperation() : routeInitialMessage()"
-            >
-              {{ busy ? '暂停分析（Enter）' : '发送（Enter）' }}
+            <button :disabled="busy || !goal.trim()" @click="routeInitialMessage">
+              发送（Enter）
             </button>
           </div>
         </div>
@@ -1607,17 +1414,15 @@ onUnmounted(() => {
           <textarea
             v-model="turnMessage"
             rows="4"
-            :placeholder="busy ? '问问助手' : '回答问题，或描述对当前流程、选中节点及开放配置的调整'"
-            :aria-label="busy ? '问问助手；按 Enter 可暂停分析' : '流程调整输入'"
-            @keydown.enter.exact.prevent="handleDesignComposerEnter"
+            placeholder="回答问题，或描述对当前流程、选中节点及开放配置的调整"
+            @keydown.enter.exact.prevent="sendDesignTurn"
           />
           <button
             class="primary"
-            :class="{ 'pause-analysis': busy }"
-            :disabled="!busy && !turnMessage.trim()"
-            @click="busy ? stopCurrentOperation() : sendDesignTurn()"
+            :disabled="busy || !turnMessage.trim()"
+            @click="sendDesignTurn"
           >
-            {{ busy ? '暂停分析（Enter）' : '发送（Enter）' }}
+            发送（Enter）
           </button>
         </div>
       </aside>
@@ -1749,7 +1554,7 @@ onUnmounted(() => {
               @click="inspectCapability(capability)"
               @keydown.enter.prevent="inspectCapability(capability)"
             >
-              <strong>{{ capabilityPresentationFor(capability, capabilityDisplayLocale).name }}</strong>
+              <strong>{{ capabilityPresentationFor(capability).name }}</strong>
               <span>{{ capability.id }}@{{ capability.version }}</span>
             </article>
           </div>
@@ -1763,13 +1568,10 @@ onUnmounted(() => {
             :layout="build?.layout"
             :capabilities="capabilities"
             :execution-node-ids="sandboxExecutedNodeIds"
-            :selected-node-ids="selectedNodeIds"
-            :display-locale="capabilityDisplayLocale"
             @commands="pendingCommands = $event"
             @layout="pendingLayout = $event"
             @selection="selectCanvasNodes"
             @capability="inspectCapabilityReference"
-            @business-block="selectBusinessBlock"
             @delete-request="requestSmartDelete"
           />
           <div v-else class="canvas-empty">
@@ -1777,48 +1579,6 @@ onUnmounted(() => {
             <p>左侧开始对话后，这里会展示算法生成且通过确定性校验的任务图。</p>
           </div>
 
-          <section
-            v-if="selectedBusinessBlock"
-            class="capability-detail business-block-detail"
-            @click.self="selectedBusinessBlock = null"
-          >
-            <div class="panel-heading">
-              <div>
-                <span class="eyebrow">BUSINESS FLOW BLOCK</span>
-                <h3>{{ selectedBusinessBlock.title }}</h3>
-                <span>
-                  {{ selectedBusinessBlock.executionMode === 'dynamic' ? '动态业务流程' : '静态业务流程' }}
-                  · {{ selectedBusinessBlockNodes.length }} 个原子能力
-                </span>
-              </div>
-              <button class="ghost" aria-label="关闭流程块说明" @click="selectedBusinessBlock = null">
-                关闭
-              </button>
-            </div>
-            <p v-if="selectedBusinessBlock.goal"><strong>目标：</strong>{{ selectedBusinessBlock.goal }}</p>
-            <p v-if="selectedBusinessBlock.description">{{ selectedBusinessBlock.description }}</p>
-            <div class="business-block-member-list">
-              <strong>内部原子能力</strong>
-              <button
-                v-for="node in selectedBusinessBlockNodes"
-                :key="node.id"
-                type="button"
-                @click="inspectBusinessBlockNode(node.id)"
-              >
-                <span>{{ nodeBusinessName(node.id) }}</span>
-                <small>{{ node.capability.id }}@{{ node.capability.version }}</small>
-              </button>
-            </div>
-            <small>点击任一原子能力，可将当前对话对象切换为该节点并查看详细信息。</small>
-            <button
-              class="smart-delete-trigger"
-              :disabled="busy"
-              :title="smartDeleteUnavailableReason || '分析删除整个流程块对关联流程的影响'"
-              @click="requestSmartDelete(selectedBusinessBlock.nodeIds)"
-            >
-              智能删除整个流程块
-            </button>
-          </section>
           <section
             v-if="inspectedCapability && inspectedCapabilityPresentation"
             class="capability-detail"
@@ -1921,18 +1681,18 @@ onUnmounted(() => {
 
         <section v-if="!designSession" class="build-start-card">
           <span>流程构建</span>
-          <strong>需求确认后自动生成候选流程</strong>
+          <strong>确认后生成候选流程</strong>
           <p v-if="pendingBuildMessage">
-            已收到构建需求，系统将生成可预览的流程草稿。这里确认的是流程结构；实际论文或其他业务文件
+            已收到构建需求，可生成流程草稿。这里确认的是流程结构；实际论文或其他业务文件
             在候选流程生成后，于沙箱测试或正式调用时上传。
           </p>
-          <p v-else>先在左侧发送业务需求；系统识别为流程构建后，会自动生成候选图。</p>
+          <p v-else>先在左侧发送业务需求；系统识别为流程构建后，会在这里提供确认操作。</p>
           <button
             class="primary"
             :disabled="busy || !pendingBuildMessage"
             @click="createDesignSession(pendingBuildMessage)"
           >
-            {{ busy ? `处理中 ${formatElapsed(processingElapsedSeconds)}` : '重新生成候选流程' }}
+            {{ busy ? `处理中 ${formatElapsed(processingElapsedSeconds)}` : '开始构建候选流程' }}
           </button>
         </section>
 
@@ -2087,7 +1847,7 @@ onUnmounted(() => {
               v-model="deploymentName"
               maxlength="63"
               pattern="[a-z0-9-]+"
-              placeholder="服务名，例如 document-analyzer"
+              placeholder="服务名，例如 mronj-consultant"
             />
             <button
               class="primary"

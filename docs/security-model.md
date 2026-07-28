@@ -56,7 +56,7 @@ modify the deterministic risk assessment.
 Do not expose the default Compose values to an untrusted network. Production
 requires TLS, OIDC mode, provisioned memberships, rotated credentials, a signed
 and reviewed Worker image with Registry digest, restricted internal ports,
-clinical sign-off on published clinical releases, and a verified
+clinical sign-off on the published MRONJ release, and a verified
 PostgreSQL/MinIO backup set. The v1
 deployment does not claim multi-node availability, network egress policy,
 malware scanning, or automated disaster recovery.

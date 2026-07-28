@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "DentalHistory": {
+      "additionalProperties": false,
+      "properties": {
+        "bisphosphonate_use": {
+          "default": false,
+          "title": "Bisphosphonate Use",
+          "type": "boolean"
+        },
+        "dental_implant": {
+          "default": false,
+          "title": "Dental Implant",
+          "type": "boolean"
+        },
+        "diabetes": {
+          "default": false,
+          "title": "Diabetes",
+          "type": "boolean"
+        },
+        "periodontal_disease": {
+          "default": false,
+          "title": "Periodontal Disease",
+          "type": "boolean"
+        },
+        "radiation_therapy": {
+          "default": false,
+          "title": "Radiation Therapy",
+          "type": "boolean"
+        },
+        "recent_extraction": {
+          "default": false,
+          "title": "Recent Extraction",
+          "type": "boolean"
+        },
+        "smoking": {
+          "default": false,
+          "title": "Smoking",
+          "type": "boolean"
+        },
+        "steroid_use": {
+          "default": false,
+          "title": "Steroid Use",
+          "type": "boolean"
+        }
+      },
+      "title": "DentalHistory",
+      "type": "object"
+    },
+    "MRONJPatientProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "age": {
+          "anyOf": [
+            {
+              "maximum": 130,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age"
+        },
+        "cancer_stage": {
+          "default": "",
+          "title": "Cancer Stage",
+          "type": "string"
+        },
+        "cancer_type": {
+          "default": "",
+          "title": "Cancer Type",
+          "type": "string"
+        },
+        "dental_history": {
+          "$ref": "#/$defs/DentalHistory"
+        },
+        "medications": {
+          "items": {
+            "$ref": "#/$defs/MedicationRecord"
+          },
+          "title": "Medications",
+          "type": "array"
+        },
+        "oral_symptoms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Oral Symptoms",
+          "type": "array"
+        },
+        "raw_text": {
+          "default": "",
+          "title": "Raw Text",
+          "type": "string"
+        },
+        "sex": {
+          "default": "",
+          "title": "Sex",
+          "type": "string"
+        },
+        "source": {
+          "default": "structured",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "MRONJPatientProfile",
+      "type": "object"
+    },
+    "MedicationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "dose": {
+          "default": "",
+          "title": "Dose",
+          "type": "string"
+        },
+        "drug_class": {
+          "default": "",
+          "title": "Drug Class",
+          "type": "string"
+        },
+        "duration_months": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Months"
+        },
+        "generic_name": {
+          "default": "",
+          "title": "Generic Name",
+          "type": "string"
+        },
+        "is_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Active"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "route": {
+          "default": "",
+          "title": "Route",
+          "type": "string"
+        }
+      },
+      "title": "MedicationRecord",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "locale": {
+      "default": "zh-CN",
+      "title": "Locale",
+      "type": "string"
+    },
+    "message": {
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "patient_profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MRONJPatientProfile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "title": "MRONJTextInput",
+  "type": "object"
+}

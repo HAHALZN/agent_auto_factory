@@ -1,0 +1,59 @@
+{
+  "schema_version": "mronj.drug-risk-catalog.v1",
+  "ruleset_version": "1.0.0",
+  "clinical_approval": {
+    "status": "sandbox_only",
+    "reviewer": null,
+    "reviewed_at": null
+  },
+  "drug_entries": [
+    {
+      "drug_class": "双膦酸盐类",
+      "risk_level": "very_high",
+      "aliases": ["唑来膦酸", "zoledronic", "帕米膦酸", "pamidronate", "阿仑膦酸", "alendronate", "伊班膦酸", "ibandronate", "双膦酸盐", "bisphosphonate"],
+      "notes": "静脉或高剂量口服双膦酸盐是 MRONJ 的经典高危因素。"
+    },
+    {
+      "drug_class": "地舒单抗",
+      "risk_level": "very_high",
+      "aliases": ["地舒单抗", "denosumab", "xgeva", "prolia"],
+      "notes": "抗 RANKL 单抗，颌骨坏死风险与双膦酸盐相当或更高。"
+    },
+    {
+      "drug_class": "抗血管生成靶向药",
+      "risk_level": "high",
+      "aliases": ["贝伐珠单抗", "bevacizumab", "舒尼替尼", "sunitinib", "索拉非尼", "sorafenib", "瑞戈非尼", "regorafenib", "仑伐替尼", "lenvatinib", "阿帕替尼", "apatinib", "安罗替尼", "anlotinib"],
+      "notes": "抗 VEGF/抗血管生成药物可显著增加颌骨坏死风险。"
+    },
+    {
+      "drug_class": "mTOR 抑制剂",
+      "risk_level": "high",
+      "aliases": ["依维莫司", "everolimus", "西罗莫司", "sirolimus", "坦西莫司", "temsirolimus"],
+      "notes": "与抗血管生成药联用时风险进一步升高。"
+    },
+    {
+      "drug_class": "部分酪氨酸激酶抑制剂",
+      "risk_level": "moderate",
+      "aliases": ["伊马替尼", "imatinib", "达沙替尼", "dasatinib", "厄洛替尼", "erlotinib", "吉非替尼", "gefitinib", "奥希替尼", "osimertinib"],
+      "notes": "部分 TKI 与颌骨事件相关，需结合用药时长与口腔操作史评估。"
+    },
+    {
+      "drug_class": "免疫检查点抑制剂",
+      "risk_level": "low",
+      "aliases": ["帕博利珠单抗", "pembrolizumab", "纳武利尤单抗", "nivolumab", "信迪利单抗", "sintilimab", "替雷利珠单抗", "tislelizumab"],
+      "notes": "直接 MRONJ 证据相对有限，但肿瘤本身及合并用药仍需关注。"
+    }
+  ],
+  "text_extraction_aliases": ["唑来膦酸", "地舒单抗", "贝伐珠单抗", "舒尼替尼", "依维莫司", "帕博利珠单抗", "伊马替尼", "奥希替尼"],
+  "oral_risk_factors": {
+    "recent_extraction": {"label": "近期拔牙或颌骨手术", "weight": 3},
+    "dental_implant": {"label": "种植体或种植计划", "weight": 2},
+    "periodontal_disease": {"label": "中重度牙周炎", "weight": 2},
+    "radiation_therapy": {"label": "头颈部放疗史", "weight": 3},
+    "bisphosphonate_use": {"label": "既往或正在使用双膦酸盐/地舒单抗", "weight": 2},
+    "steroid_use": {"label": "长期糖皮质激素使用", "weight": 1},
+    "diabetes": {"label": "糖尿病控制不佳", "weight": 1},
+    "smoking": {"label": "吸烟", "weight": 1}
+  },
+  "symptom_keywords": ["坏死", "骨暴露", "瘘管", "疼痛", "肿胀", "化脓", "拔牙后不愈"]
+}

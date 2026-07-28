@@ -15,9 +15,9 @@ from agent_contracts import (
 )
 from agent_sdk.auth import AuthenticationError, decode_service_token, issue_service_token
 from agent_sdk.settings import Settings
+from builder_api.manifest_factory import build_mronj_manifest
 from pydantic import ValidationError
 from task_api.state_machine import can_transition, map_algorithm_status
-from tests.generic_manifest import build_generic_manifest
 
 
 def _settings(**overrides: object) -> Settings:
@@ -34,8 +34,8 @@ def _settings(**overrides: object) -> Settings:
 def _plan_payload() -> PlanSolutionPayload:
     return PlanSolutionPayload(
         requirement=RequirementSpec(
-            business_goal="Generate structured content",
-            audience_roles=["operator"],
+            business_goal="Assess MRONJ risk",
+            audience_roles=["clinician"],
             input_schema={"type": "object"},
             output_schema={"type": "object"},
         ),
@@ -109,8 +109,8 @@ def test_run_payload_is_discriminated_and_json_safe() -> None:
     payload = RunSolutionPayload.model_validate(
         {
             "kind": BusinessTaskType.RUN_SOLUTION,
-            "manifest": build_generic_manifest().model_dump(mode="json"),
-            "entrypoint": "generate",
+            "manifest": build_mronj_manifest().model_dump(mode="json"),
+            "entrypoint": "consult_text",
             "input": {},
         }
     )

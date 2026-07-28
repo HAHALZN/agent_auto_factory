@@ -166,11 +166,9 @@ class AlgorithmManifestValidator:
         required_outputs: Collection[str],
     ) -> None:
         incoming: dict[str, set[str]] = defaultdict(set)
-        incoming_edges: dict[str, list[ManifestEdge]] = defaultdict(list)
         outgoing: dict[str, set[str]] = defaultdict(set)
         for edge in manifest.edges:
             incoming[edge.target].add(edge.source)
-            incoming_edges[edge.target].append(edge)
             outgoing[edge.source].add(edge.target)
         start_nodes = {
             node_id for entrypoint in manifest.entrypoints for node_id in entrypoint.start_nodes
@@ -194,14 +192,7 @@ class AlgorithmManifestValidator:
                 else:
                     predecessor_must = [must_after[source] for source in predecessors]
                     predecessor_may = [may_after[source] for source in predecessors]
-                    all_predecessors_required = all(
-                        edge.condition is None for edge in incoming_edges[node_id]
-                    )
-                    must_before = (
-                        set().union(*predecessor_must)
-                        if all_predecessors_required
-                        else set.intersection(*predecessor_must)
-                    )
+                    must_before = set.intersection(*predecessor_must)
                     may_before = set().union(*predecessor_may)
                 missing = set(capability.requires) - must_before
                 if missing and node_id not in start_nodes:
@@ -256,7 +247,7 @@ class AlgorithmManifestValidator:
                 errors.append(f"dynamic node {node_id}: {exc}")
                 continue
             if capability.id in {
-                "paper.normalize",
+                "paper.ingest",
                 "paper.structure-parse",
                 "paper.export",
             }:

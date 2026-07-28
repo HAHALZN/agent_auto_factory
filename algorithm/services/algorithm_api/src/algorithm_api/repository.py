@@ -309,29 +309,6 @@ class AlgorithmTaskRepository:
             },
         )
 
-    async def record_planning_stage(
-        self,
-        task_id: UUID,
-        *,
-        stage: str,
-        status: str,
-        summary: str,
-        metrics: dict[str, int | float] | None = None,
-    ) -> None:
-        """Persist a safe, streaming progress update for design-time planning."""
-
-        task = await self.require(task_id)
-        await self._append_event(
-            task,
-            "planning.stage",
-            payload={
-                "stage": stage,
-                "status": status,
-                "summary": summary,
-                "metrics": metrics or {},
-            },
-        )
-
     async def _require_step(
         self,
         task_id: UUID,

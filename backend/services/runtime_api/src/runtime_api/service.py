@@ -74,6 +74,31 @@ class RuntimeService:
             request.input,
             artifacts,
         )
+        if entrypoint.output_schema_ref.endswith("mronj-result.v1.json"):
+            normalized_input["provenance"] = {
+                "manifest_sha256": solution_lock.manifest_sha256,
+                "solution_version": manifest.version,
+                "ruleset_version": "1.0.0",
+                "prompt_versions": [f"{item.id}@{item.version}" for item in manifest.prompt_refs],
+                "model_profile": (
+                    f"{manifest.model_profile_refs[0].id}@{manifest.model_profile_refs[0].version}"
+                    if manifest.model_profile_refs
+                    else None
+                ),
+                "metadata": {
+                    "resource_hashes": {
+                        item.id: item.content_sha256
+                        for item in [
+                            *manifest.schema_refs,
+                            *manifest.prompt_refs,
+                            *manifest.policy_refs,
+                            *manifest.knowledge_refs,
+                            *manifest.model_profile_refs,
+                            *manifest.evaluation_refs,
+                        ]
+                    }
+                },
+            }
         run, created = await self.repository.create_run(
             thread=thread,
             solution_id=request.solution_id,

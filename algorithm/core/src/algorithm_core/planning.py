@@ -564,7 +564,7 @@ def _eligible_dynamic_capability(capability: CapabilityManifest) -> bool:
         and capability.id
         not in {
             "control.dynamic-agent",
-            "paper.normalize",
+            "paper.ingest",
             "paper.structure-parse",
             "paper.export",
         }

@@ -7,16 +7,35 @@ from io import BytesIO
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from agent_contracts import BuildStatus, Role
+from agent_contracts import BuildStatus, MRONJResult, Role, SolutionManifest, content_sha256
 from agent_sdk.artifacts import ArtifactObjectStore
 from agent_sdk.auth import Principal
 from agent_sdk.db.session import Database
 from agent_sdk.settings import get_settings
+from builtin_capabilities.mronj.pipeline import run_text_consultation
 from prefect import flow
 from prefect.deployments import run_deployment
 
+from builder_api.manifest_factory import build_mronj_manifest
+
 BUILD_PLAN_DEPLOYMENT = "agent-factory-build-plan/default"
 BUILD_EVALUATION_DEPLOYMENT = "agent-factory-build-evaluation/default"
+
+
+@flow(name="agent-factory-plan-solution", persist_result=False, log_prints=False)
+async def plan_solution_flow(solution_version: str) -> dict[str, object]:
+    return build_mronj_manifest(version=solution_version).model_dump(mode="json")
+
+
+@flow(name="agent-factory-evaluate-mronj", persist_result=False, log_prints=False)
+async def evaluate_mronj_flow(manifest_data: dict[str, object]) -> dict[str, object]:
+    manifest = SolutionManifest.model_validate(manifest_data)
+    result = run_text_consultation(
+        message="肺癌患者使用贝伐珠单抗，近期拔牙后创口不愈并出现骨暴露。",
+        manifest_sha256=content_sha256(manifest),
+        solution_version=manifest.version,
+    )
+    return result.model_dump(mode="json")
 
 
 def _designer_principal(*, workspace_id: UUID, user_id: UUID) -> Principal:
@@ -181,3 +200,22 @@ async def schedule_build_evaluation(*, workspace_id: UUID, user_id: UUID, build_
         ),
     )
     return str(flow_run.id)
+
+
+async def plan_solution(solution_version: str) -> SolutionManifest:
+    settings = get_settings()
+    if settings.prefect_orchestration_enabled:
+        result = await plan_solution_flow(solution_version)
+    else:
+        result = await plan_solution_flow.fn(solution_version)
+    return SolutionManifest.model_validate(result)
+
+
+async def evaluate_mronj(manifest: SolutionManifest) -> MRONJResult:
+    settings = get_settings()
+    payload = manifest.model_dump(mode="json")
+    if settings.prefect_orchestration_enabled:
+        result = await evaluate_mronj_flow(payload)
+    else:
+        result = await evaluate_mronj_flow.fn(payload)
+    return MRONJResult.model_validate(result)

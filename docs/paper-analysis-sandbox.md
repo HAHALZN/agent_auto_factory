@@ -11,31 +11,25 @@ the paper-specific analysis capabilities:
 artifact.bind
   -> artifact.inspect
   -> document.extract
-  -> paper.normalize
+  -> paper.ingest
   -> paper.structure-parse
-       ├─> paper.relation-analyze ──────────────────────┐
-       └─> paper.chunk-understand                       │
-             ├─> paper.section-analyze ─────────────┐   │
-             └─> paper.extraction-build             │   │
-                   -> paper.knowledge-build ───────> paper.graph-build
-                                                    └─> paper.synthesize
-                                                          -> paper.export
+  -> paper.chunk-understand
+  -> paper.section-analyze
+  -> paper.relation-analyze
+  -> paper.extraction-build
+  -> paper.knowledge-build
+  -> paper.graph-build
+  -> paper.synthesize
+  -> paper.export
 ```
 
 `artifact.bind` creates an execution-scoped reference with a SHA-256 digest;
 `artifact.inspect` validates the file signature and supported type; and
-`document.extract` emits reusable full text, page boundaries, tables, hashes,
-warnings, and extraction metadata. `paper.normalize` consumes that structure and
-does not decode or parse the uploaded file again. Any future document workflow can
-compose the same three atoms without copying paper-specific code.
-`document_preparation`, `paper_normalization`, and
-`result_delivery` are fixed boundary blocks.
+`document.extract` emits reusable text, tables, warnings, and extraction
+metadata. Any future document workflow can compose the same three atoms without
+copying paper-specific code. `paper_ingestion` and `result_delivery` are fixed boundary blocks.
 `semantic_analysis` and `knowledge_evidence` can be customized or used inside a
-bounded adaptive block. Relation analysis runs in parallel with chunk understanding;
-section analysis and evidence extraction run in parallel after chunk understanding.
-Call `build_standard_paper_manifest(..., parallel_analysis=False)` when a deployment
-prefers the equivalent fully sequential DAG.
-Parsing and export cannot be placed inside a dynamic
+bounded adaptive block. Parsing and export cannot be placed inside a dynamic
 planner. Every model-dependent stage has a deterministic fallback; invalid
 model output and confidence below the configured threshold are recorded in
 warnings and provenance instead of silently entering the knowledge package.

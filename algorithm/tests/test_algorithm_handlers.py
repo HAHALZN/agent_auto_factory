@@ -6,7 +6,7 @@ from agent_contracts.base import JsonObject
 from agent_contracts.solutions import ManifestNode
 from algorithm_core import AlgorithmExecutionContext
 from algorithm_core.handlers import RunSolutionHandler
-from tests.generic_manifest import build_generic_manifest, generic_input
+from builder_api.manifest_factory import build_mronj_manifest
 
 
 class RecordingObserver:
@@ -42,13 +42,15 @@ async def test_runtime_handler_executes_manifest_and_observes_steps() -> None:
             observer=observer,
         ),
         RunSolutionPayload(
-            manifest=build_generic_manifest(),
-            entrypoint="generate",
-            input=generic_input(),
+            manifest=build_mronj_manifest(),
+            entrypoint="consult_text",
+            input={
+                "message": "肺癌患者使用贝伐珠单抗，拔牙后创口不愈并有骨暴露。",
+            },
         ),
     )
 
-    assert result.output["structured_output"] == {"answer": "ok"}
+    assert result.output["schema_version"] == "mronj.result.v1"
     assert observer.started
     assert observer.started == observer.succeeded
     assert not observer.failed

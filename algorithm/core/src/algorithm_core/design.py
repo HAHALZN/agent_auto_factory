@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import re
 from typing import Any, Literal, TypedDict
 
@@ -43,34 +42,6 @@ from algorithm_core.planning import PlanningModel
 from algorithm_core.validation import AlgorithmManifestValidator, ManifestValidationError
 
 
-async def _emit_planning_stage(
-    observer: object | None,
-    *,
-    stage: str,
-    status: str,
-    summary: str,
-    metrics: dict[str, int | float] | None = None,
-) -> None:
-    """Emit an optional, business-safe planning progress event.
-
-    Planning remains usable in tests and synchronous callers that do not have
-    a task observer.  The observer is intentionally duck-typed so existing
-    runtime step observers remain backwards compatible.
-    """
-
-    callback = getattr(observer, "planning_stage", None)
-    if callback is None:
-        return
-    result = callback(
-        stage=stage,
-        status=status,
-        summary=summary,
-        metrics=metrics or {},
-    )
-    if inspect.isawaitable(result):
-        await result
-
-
 class DesignGraphState(TypedDict, total=False):
     request: DesignSolutionPayload
     requirement: RequirementSpec
@@ -89,7 +60,6 @@ class DesignGraphState(TypedDict, total=False):
     permissions: frozenset[str]
     planning_result: PlanningResult
     pending_decision: MissingDecision
-    observer: object | None
 
 
 class DesignSolutionGraph:
@@ -119,20 +89,12 @@ class DesignSolutionGraph:
         *,
         workspace_id: str | None = None,
         permissions: frozenset[str] = frozenset(),
-        observer: object | None = None,
     ) -> DesignTurnResult:
-        await _emit_planning_stage(
-            observer,
-            stage="requirement_understanding",
-            status="running",
-            summary="正在提取业务目标、输入、输出和约束。",
-        )
         state = await self.graph.ainvoke(
             {
                 "request": payload,
                 "workspace_id": workspace_id,
                 "permissions": permissions,
-                "observer": observer,
             }
         )
         proposal = None
@@ -269,7 +231,8 @@ class DesignSolutionGraph:
             facts["delivery_mode"] = message
         return {"confirmed_facts": facts}
 
-    async def _update_requirement(self, state: DesignGraphState) -> JsonObject:
+    @staticmethod
+    def _update_requirement(state: DesignGraphState) -> JsonObject:
         request = state["request"]
         current = request.requirement
         facts = dict(current.confirmed_information)
@@ -315,6 +278,19 @@ class DesignSolutionGraph:
                 )
                 if scope_rule not in business_rules:
                     business_rules.append(scope_rule)
+        elif _is_mronj_requirement(current, request.user_message) and (
+            _requests_risk_assessment_only(request.user_message)
+        ):
+            output_schema = {
+                "type": "object",
+                "properties": {"risk_assessment": {"type": "object"}},
+                "required": ["risk_assessment"],
+                "additionalProperties": True,
+            }
+            facts["excluded_outputs"] = ["consultation"]
+            risk_only_rule = "不生成会诊建议，仅输出风险评估"
+            if risk_only_rule not in business_rules:
+                business_rules.append(risk_only_rule)
         goal = current.business_goal
         if _is_placeholder_goal(goal):
             goal = request.user_message.strip()
@@ -339,12 +315,6 @@ class DesignSolutionGraph:
                 "blocking_questions": blocking,
             }
         )
-        await _emit_planning_stage(
-            state.get("observer"),
-            stage="requirement_understanding",
-            status="succeeded",
-            summary="已确认本轮业务目标与已知约束。",
-        )
         return {"requirement": requirement}
 
     @staticmethod
@@ -364,15 +334,9 @@ class DesignSolutionGraph:
     def _ask_questions(_: DesignGraphState) -> JsonObject:
         return {}
 
-    async def _retrieve_capabilities(self, state: DesignGraphState) -> JsonObject:
+    def _retrieve_capabilities(self, state: DesignGraphState) -> JsonObject:
         request = state["request"]
         if state["action"] == "plan":
-            await _emit_planning_stage(
-                state.get("observer"),
-                stage="capability_retrieval",
-                status="running",
-                summary="正在检索当前工作区可复用的历史流程、子图和原子能力。",
-            )
             planning = self.constrained_planner.plan(
                 state["requirement"],
                 solution_version=request.solution_version,
@@ -381,22 +345,6 @@ class DesignSolutionGraph:
                 historical_reliability=request.historical_reliability,
                 workspace_id=state.get("workspace_id"),
                 permissions=state.get("permissions", frozenset()),
-            )
-            await _emit_planning_stage(
-                state.get("observer"),
-                stage="capability_retrieval",
-                status="succeeded",
-                summary="已完成硬约束过滤与混合召回。",
-                metrics={
-                    "retrieval_explanations": len(planning.retrieval_explanations),
-                },
-            )
-            await _emit_planning_stage(
-                state.get("observer"),
-                stage="goal_decomposition",
-                status="succeeded",
-                summary="已将业务需求拆解为可验证的目标依赖。",
-                metrics={"goals": len(planning.goal_dag.goals)},
             )
             return {"planning_result": planning}
         candidates = self.catalog.retrieve(
@@ -411,12 +359,6 @@ class DesignSolutionGraph:
     async def _plan_graph(self, state: DesignGraphState) -> JsonObject:
         request = state["request"]
         planning = state.get("planning_result")
-        await _emit_planning_stage(
-            state.get("observer"),
-            stage="candidate_synthesis",
-            status="running",
-            summary="正在使用受约束搜索生成候选任务图。",
-        )
         if planning is not None and planning.recommended is not None:
             manifest = planning.recommended.manifest
             commands: list[GraphCommand] = [AddNodeCommand(node=node) for node in manifest.nodes]
@@ -424,24 +366,13 @@ class DesignSolutionGraph:
             commands.extend(
                 SetEntrypointCommand(entrypoint=entrypoint) for entrypoint in manifest.entrypoints
             )
-            result = {
+            return {
                 "commands": commands,
                 "patch": [{"op": "add", "path": "", "value": manifest.model_dump(mode="json")}],
                 "candidate_manifest": manifest,
                 "affected_nodes": sorted(node.id for node in manifest.nodes),
                 "pending_decision": _select_pending_decision(state.get("questions", [])),
             }
-            await _emit_planning_stage(
-                state.get("observer"),
-                stage="candidate_synthesis",
-                status="succeeded",
-                summary="已生成推荐候选图，并保留可解释的复用来源。",
-                metrics={
-                    "nodes": len(manifest.nodes),
-                    "alternatives": len(planning.alternatives),
-                },
-            )
-            return result
         raise CapabilityGapError(
             required_input=list(state["requirement"].input_schema.get("required", [])),
             expected_output=list(state["requirement"].output_schema.get("required", [])),
@@ -520,14 +451,8 @@ class DesignSolutionGraph:
     def _apply_commands(_: DesignGraphState) -> JsonObject:
         return {}
 
-    async def _validate_manifest(self, state: DesignGraphState) -> JsonObject:
+    def _validate_manifest(self, state: DesignGraphState) -> JsonObject:
         candidate = state["candidate_manifest"]
-        await _emit_planning_stage(
-            state.get("observer"),
-            stage="graph_validation",
-            status="running",
-            summary="正在校验图结构、数据契约、权限和策略约束。",
-        )
         try:
             self.validator.validate(
                 candidate,
@@ -535,26 +460,12 @@ class DesignSolutionGraph:
                 required_outputs=_required_schema_fields(state["requirement"].output_schema),
             )
         except ManifestValidationError as exc:
-            result = {
+            return {
                 "validation": GraphValidationReport(
                     valid=False,
                     errors=exc.errors,
                 )
             }
-            await _emit_planning_stage(
-                state.get("observer"),
-                stage="graph_validation",
-                status="failed",
-                summary="候选图未通过静态校验，将生成修复建议。",
-                metrics={"errors": len(exc.errors)},
-            )
-            return result
-        await _emit_planning_stage(
-            state.get("observer"),
-            stage="graph_validation",
-            status="succeeded",
-            summary="候选图已通过静态结构、契约与策略校验。",
-        )
         return {"validation": GraphValidationReport(valid=True)}
 
     @staticmethod
@@ -583,7 +494,8 @@ class DesignSolutionGraph:
             return {}
         return {"execution_plan": self.classifier.classify(candidate)}
 
-    async def _compose_response(self, state: DesignGraphState) -> JsonObject:
+    @staticmethod
+    def _compose_response(state: DesignGraphState) -> JsonObject:
         readiness = state["readiness"]
         questions = state.get("questions", [])
         planning = state.get("planning_result")
@@ -643,24 +555,6 @@ class DesignSolutionGraph:
                     recommendation or "推荐依据：仍需补齐必要约束。",
                     "下一步：补齐最高优先级问题后重新生成候选图。",
                 ]
-            )
-        if candidate is not None:
-            await _emit_planning_stage(
-                state.get("observer"),
-                stage="candidate_ready",
-                status="waiting_user" if questions else "succeeded",
-                summary=(
-                    "候选流程已生成，等待补充一个关键业务决策。"
-                    if questions
-                    else "候选流程已生成，可预览、比较并确认应用。"
-                ),
-            )
-        elif questions:
-            await _emit_planning_stage(
-                state.get("observer"),
-                stage="requirement_understanding",
-                status="waiting_user",
-                summary="需求仍缺少关键决策，等待你的补充。",
             )
         return {"response": response}
 
@@ -885,6 +779,68 @@ def _message_answers(question: str, message: str) -> bool:
 
 def _is_placeholder_goal(goal: str) -> bool:
     return goal.strip().lower() in {"待补充", "pending", "new agent", "新建 agent"}
+
+
+def _requests_risk_assessment_only(message: str) -> bool:
+    normalized = re.sub(r"\s+", "", message.lower())
+    excludes_consultation = any(
+        marker in normalized
+        for marker in (
+            "不需要会诊",
+            "不要会诊",
+            "不生成会诊",
+            "不想生成会诊",
+            "不想要会诊",
+            "不用生成会诊",
+            "删除会诊",
+            "移除会诊",
+            "去掉会诊",
+            "取消会诊",
+        )
+    )
+    requests_risk_only = any(
+        marker in normalized
+        for marker in (
+            "只输出风险评估",
+            "仅输出风险评估",
+            "只需要风险评估",
+            "仅需要风险评估",
+        )
+    )
+    return excludes_consultation or requests_risk_only
+
+
+def _is_mronj_requirement(requirement: RequirementSpec, message: str) -> bool:
+    input_properties = requirement.input_schema.get("properties", {})
+    output_properties = requirement.output_schema.get("properties", {})
+    text = " ".join(
+        [
+            requirement.business_goal,
+            message,
+            *requirement.business_rules,
+            *(
+                str(item)
+                for item in (
+                    [
+                        *input_properties.keys(),
+                        *output_properties.keys(),
+                    ]
+                    if isinstance(input_properties, dict) and isinstance(output_properties, dict)
+                    else []
+                )
+            ),
+        ]
+    ).lower()
+    return any(
+        marker in text
+        for marker in (
+            "mronj",
+            "颌骨坏死",
+            "抗骨吸收药",
+            "risk_assessment",
+            "patient_profile",
+        )
+    )
 
 
 def _is_paper_requirement(requirement: RequirementSpec, message: str) -> bool:

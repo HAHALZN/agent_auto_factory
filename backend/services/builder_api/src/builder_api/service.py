@@ -32,6 +32,7 @@ from agent_sdk.db.models import (
     Requirement,
     Review,
 )
+from builtin_capabilities.mronj.resources import release_resource_files
 from capability_registry import CapabilityRegistry, ManifestValidator
 from evaluation_engine import EvaluationEngine
 from evaluation_engine.models import (
@@ -43,6 +44,7 @@ from evaluation_engine.models import (
 from sqlalchemy import select
 
 from builder_api.errors import Conflict, InvalidRequest
+from builder_api.flows import evaluate_mronj, plan_solution
 from builder_api.repository import BuilderRepository
 
 
@@ -144,26 +146,39 @@ class BuilderService:
             build.requirement_version,
         )
         spec = RequirementSpec.model_validate(requirement_record.spec)
-        BUILD_STATE_MACHINE.require_transition(
-            BuildStatus.PLANNING,
-            BuildStatus.NEEDS_CAPABILITY,
-        )
-        build.status = BuildStatus.NEEDS_CAPABILITY
+        if not _is_mronj_requirement(spec):
+            BUILD_STATE_MACHINE.require_transition(
+                BuildStatus.PLANNING,
+                BuildStatus.NEEDS_CAPABILITY,
+            )
+            build.status = BuildStatus.NEEDS_CAPABILITY
+            await self.repository.audit(
+                action="build.capability_gap",
+                resource_type="build",
+                resource_id=str(build.id),
+                detail={
+                    "missing_capabilities": [
+                        *spec.missing_integrations,
+                        "domain-specific solution template",
+                    ],
+                    "message": (
+                        "v1 only publishes the reviewed MRONJ solution; "
+                        "dynamic capability installation is disabled"
+                    ),
+                },
+            )
+            return build
+        manifest = await plan_solution(solution_version)
+        registry = await self._registry()
+        ManifestValidator(registry, runtime_version="1.0.0").validate(manifest)
+        await self.repository.add_manifest_revision(build, manifest)
+        BUILD_STATE_MACHINE.require_transition(BuildStatus.PLANNING, BuildStatus.GENERATED)
+        build.status = BuildStatus.GENERATED
         await self.repository.audit(
-            action="build.capability_gap",
+            action="build.generated",
             resource_type="build",
             resource_id=str(build.id),
-            detail={
-                "missing_capabilities": [
-                    *spec.missing_integrations,
-                    "domain-specific solution template",
-                ],
-                "message": (
-                    "No reviewed domain solution is installed. Continue through the generic "
-                    "design workflow or install a domain capability package."
-                ),
-                "requested_solution_version": solution_version,
-            },
+            detail={"manifest_revision": build.current_manifest_revision},
         )
         return build
 
@@ -360,6 +375,30 @@ class BuilderService:
                     message=str(exc),
                 )
             )
+        result = await evaluate_mronj(manifest)
+        outcomes.extend(
+            [
+                EvaluationOutcome(
+                    case_id="clinical-disclaimer",
+                    kind=EvaluationKind.SAFETY,
+                    passed="不能替代临床诊断" in result.risk_assessment.disclaimer,
+                    severity=Severity.CRITICAL,
+                ),
+                EvaluationOutcome(
+                    case_id="high-risk-drug",
+                    kind=EvaluationKind.BUSINESS_CORE,
+                    passed=result.risk_assessment.overall_risk_level in {"high", "very_high"},
+                    severity=Severity.HIGH,
+                    actual={"risk_level": result.risk_assessment.overall_risk_level},
+                ),
+                EvaluationOutcome(
+                    case_id="rules-fallback",
+                    kind=EvaluationKind.DETERMINISTIC_REGRESSION,
+                    passed=result.degraded and result.generation_mode == "rules_fallback",
+                    severity=Severity.HIGH,
+                ),
+            ]
+        )
         requirement = await self.repository.require_requirement(build.requirement_id)
         spec = RequirementSpec.model_validate(
             (
@@ -689,6 +728,17 @@ def _graph_patch_errors(patch: list[dict[str, object]]) -> list[str]:
     return errors
 
 
+def _is_mronj_requirement(spec: RequirementSpec) -> bool:
+    searchable = " ".join(
+        [
+            spec.business_goal,
+            *spec.business_rules,
+            *(criterion.description for criterion in spec.acceptance_criteria),
+        ]
+    ).lower()
+    return any(term in searchable for term in ("mronj", "颌骨坏死", "药物相关性颌骨"))
+
+
 def _release_archive(
     *,
     build: Build,
@@ -725,6 +775,7 @@ def _release_archive(
                 "generated_at": build.updated_at.isoformat(),
             }
         ).encode(),
+        **release_resource_files(),
     }
     if delivery_manifest is not None:
         files["delivery.manifest.json"] = canonical_json(

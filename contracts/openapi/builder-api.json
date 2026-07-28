@@ -365,35 +365,6 @@
         "title": "BuildView",
         "type": "object"
       },
-      "BusinessBlockLocalizedText": {
-        "additionalProperties": false,
-        "description": "Human-facing business-block copy for one BCP-47 locale.",
-        "properties": {
-          "description": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Description",
-            "type": "string"
-          },
-          "display_name": {
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Display Name",
-            "type": "string"
-          },
-          "goal": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Goal",
-            "type": "string"
-          }
-        },
-        "required": [
-          "display_name"
-        ],
-        "title": "BusinessBlockLocalizedText",
-        "type": "object"
-      },
       "BusinessBlockSpec": {
         "additionalProperties": false,
         "properties": {
@@ -432,13 +403,6 @@
             "default": "",
             "title": "Goal",
             "type": "string"
-          },
-          "i18n": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/BusinessBlockLocalizedText"
-            },
-            "title": "I18N",
-            "type": "object"
           },
           "id": {
             "pattern": "^[a-z][a-z0-9_-]*$",
@@ -582,37 +546,6 @@
         "title": "CapabilityKind",
         "type": "string"
       },
-      "CapabilityLocalizedText": {
-        "additionalProperties": false,
-        "description": "Human-facing capability copy for one BCP-47 locale.",
-        "properties": {
-          "business_examples": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20,
-            "title": "Business Examples",
-            "type": "array"
-          },
-          "description": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Description",
-            "type": "string"
-          },
-          "display_name": {
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Display Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "display_name"
-        ],
-        "title": "CapabilityLocalizedText",
-        "type": "object"
-      },
       "CapabilityManifest": {
         "additionalProperties": false,
         "properties": {
@@ -671,13 +604,6 @@
             "minLength": 1,
             "title": "Executor Ref",
             "type": "string"
-          },
-          "i18n": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/CapabilityLocalizedText"
-            },
-            "title": "I18N",
-            "type": "object"
           },
           "id": {
             "pattern": "^[a-z0-9][a-z0-9._-]*$",
@@ -1165,8 +1091,7 @@
           "action": {
             "enum": [
               "inspect_capability",
-              "start_workflow_build",
-              "fill_conversation_draft"
+              "start_workflow_build"
             ],
             "title": "Action",
             "type": "string"
@@ -2325,96 +2250,6 @@
           "completion_schema"
         ],
         "title": "DynamicAgentConfig",
-        "type": "object"
-      },
-      "EditProposalView": {
-        "additionalProperties": false,
-        "properties": {
-          "affected_nodes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Affected Nodes",
-            "type": "array"
-          },
-          "base_revision": {
-            "minimum": 0.0,
-            "title": "Base Revision",
-            "type": "integer"
-          },
-          "build_id": {
-            "title": "Build Id",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "impact_summary": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Impact Summary",
-            "type": "array"
-          },
-          "invalidated_evidence": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Invalidated Evidence",
-            "type": "array"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "patch": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Patch",
-            "type": "array"
-          },
-          "planning_feedback": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Planning Feedback"
-          },
-          "valid": {
-            "title": "Valid",
-            "type": "boolean"
-          },
-          "validation_errors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Validation Errors",
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "build_id",
-          "kind",
-          "base_revision",
-          "patch",
-          "valid",
-          "created_at"
-        ],
-        "title": "EditProposalView",
         "type": "object"
       },
       "ExecutionPlan": {
@@ -5123,121 +4958,6 @@
           }
         },
         "summary": "Apply Edit Proposal"
-      }
-    },
-    "/api/v1/builds/{build_id}/edit-proposals/{proposal_id}/reject": {
-      "post": {
-        "description": "Record an explicit candidate rejection without mutating an immutable graph version.",
-        "operationId": "reject_edit_proposal_api_v1_builds__build_id__edit_proposals__proposal_id__reject_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "build_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Build Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "proposal_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Proposal Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Workspace-ID",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Workspace-Id"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "agent_factory_session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Agent Factory Session"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "agent_factory_workspace",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Agent Factory Workspace"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EditProposalView"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reject Edit Proposal"
       }
     },
     "/api/v1/builds/{build_id}/evaluate": {

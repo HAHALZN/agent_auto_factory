@@ -28,7 +28,7 @@ def envelope(capability_id: str, state: dict) -> InvocationEnvelope:
         run_id=str(uuid4()),
         step_id=str(uuid4()),
         invocation_id=invocation_id,
-        solution_id="generic.test-solution",
+        solution_id="mronj.consultation",
         solution_version="1.0.0",
         solution_lock_sha256="0" * 64,
         capability=CapabilityRef(
@@ -44,32 +44,37 @@ def envelope(capability_id: str, state: dict) -> InvocationEnvelope:
 
 
 @pytest.mark.asyncio
-async def test_worker_executes_generic_structured_generation() -> None:
+async def test_worker_executes_mronj_node_chain() -> None:
     manager = InvocationManager()
-    state = {
-        "prompt": "Return an answer.",
-        "schema": {
-            "type": "object",
-            "properties": {"answer": {"type": "string"}},
-            "required": ["answer"],
+    state: dict = {
+        "message": "患者肺癌，正在使用贝伐珠单抗，计划拔牙，请评估 MRONJ 风险。",
+        "provenance": {
+            "manifest_sha256": "0" * 64,
+            "solution_version": "1.0.0",
+            "ruleset_version": "1.0.0",
         },
-        "fallback_output": {"answer": "ok"},
     }
-    request = envelope("llm.structured-generate", state)
-    queued = await manager.submit(request)
-    assert queued.status == InvocationStatus.QUEUED
-    result = await manager.wait(request.invocation_id)
-    assert result.status == InvocationStatus.SUCCEEDED, result.error
-    assert result.output["structured_output"] == {"answer": "ok"}
+    for capability_id in (
+        "mronj.profile-extract",
+        "structured-data.validate",
+        "mronj.risk-score",
+        "mronj.consultation-generate",
+        "response.compose",
+    ):
+        request = envelope(capability_id, state)
+        queued = await manager.submit(request)
+        assert queued.status == InvocationStatus.QUEUED
+        result = await manager.wait(request.invocation_id)
+        assert result.status == InvocationStatus.SUCCEEDED, result.error
+        state = result.output
+    assert state["result"]["degraded"] is True
+    assert state["result"]["risk_assessment"]["overall_risk_level"] in {"high", "very_high"}
 
 
 @pytest.mark.asyncio
 async def test_worker_reuses_invocation_idempotently() -> None:
     manager = InvocationManager()
-    request = envelope(
-        "evaluation.schema-validity",
-        {"candidate": {"answer": "ok"}, "schema": {"type": "object"}},
-    )
+    request = envelope("mronj.profile-extract", {"message": "地舒单抗"})
     first = await manager.submit(request)
     second = await manager.submit(request)
     assert first == second

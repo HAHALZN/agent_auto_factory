@@ -1,20 +1,13 @@
 from __future__ import annotations
 
-import asyncio
+import base64
 
 import pytest
-from agent_contracts import SolutionManifest
-from agent_contracts.solutions import (
-    ConditionExpression,
-    ConditionOperator,
-    ManifestEdge,
-    ManifestEntrypoint,
-    ManifestNode,
-)
+from agent_contracts.solutions import ConditionExpression, ConditionOperator
+from builder_api.manifest_factory import build_mronj_manifest
 from builtin_capabilities.catalog import builtin_manifests
 from builtin_capabilities.executors import create_executor_registry
 from runtime_api.graph import RuntimeGraphCompiler, evaluate_condition
-from tests.generic_manifest import build_generic_manifest, generic_input
 
 
 def local_invoker():
@@ -31,117 +24,57 @@ def local_invoker():
     return invoke
 
 
+def initial_state(message: str) -> dict:
+    return {
+        "message": message,
+        "provenance": {
+            "manifest_sha256": "0" * 64,
+            "solution_version": "1.0.0",
+            "ruleset_version": "1.0.0",
+        },
+    }
+
+
 @pytest.mark.asyncio
-async def test_generic_entrypoint_compiles_and_runs() -> None:
+async def test_text_entrypoint_compiles_and_runs() -> None:
     graph = RuntimeGraphCompiler().compile(
-        manifest=build_generic_manifest(),
-        entrypoint="generate",
+        manifest=build_mronj_manifest(),
+        entrypoint="consult_text",
         invoker=local_invoker(),
     )
-    result = await graph.ainvoke(generic_input())
-    assert result["structured_output"] == {"answer": "ok"}
+    result = await graph.ainvoke(initial_state("患者肺癌，使用贝伐珠单抗，近期拔牙后创口不愈。"))
+    assert result["result"]["schema_version"] == "mronj.result.v1"
+    assert result["result"]["degraded"] is True
 
 
 @pytest.mark.asyncio
-async def test_parallel_branches_merge_before_join() -> None:
-    capability = build_generic_manifest().nodes[0].capability
-    manifest = SolutionManifest(
-        id="parallel-test",
-        version="1.0.0",
-        name="Parallel test",
-        entrypoints=[
-            ManifestEntrypoint(
-                name="main",
-                input_schema_ref="inline://parallel/input",
-                output_schema_ref="inline://parallel/output",
-                start_nodes=["start"],
-            )
-        ],
-        nodes=[
-            ManifestNode(id=node_id, capability=capability, allowed_capabilities=[])
-            for node_id in ("start", "left", "right", "join")
-        ],
-        edges=[
-            ManifestEdge(source="start", target="left"),
-            ManifestEdge(source="start", target="right"),
-            ManifestEdge(source="left", target="join"),
-            ManifestEdge(source="right", target="join"),
-        ],
+async def test_record_entrypoint_uses_same_manifest() -> None:
+    graph = RuntimeGraphCompiler().compile(
+        manifest=build_mronj_manifest(),
+        entrypoint="consult_record",
+        invoker=local_invoker(),
     )
-    active = 0
-    max_active = 0
-
-    async def invoke(node, state):
-        nonlocal active, max_active
-        if node.id in {"left", "right"}:
-            active += 1
-            max_active = max(max_active, active)
-            await asyncio.sleep(0)
-            active -= 1
-            return {**state, node.id: True, "warnings": [node.id]}
-        if node.id == "join":
-            assert state["left"] is True and state["right"] is True
-            return {**state, "joined": True}
-        return {**state, "started": True}
-
-    result = await RuntimeGraphCompiler().compile(
-        manifest=manifest,
-        entrypoint="main",
-        invoker=invoke,
-    ).ainvoke({})
-
-    assert result["joined"] is True
-    assert set(result["warnings"]) == {"left", "right"}
-    assert max_active == 2
-
-
-@pytest.mark.asyncio
-async def test_conditional_edges_read_unwrapped_business_state() -> None:
-    capability = build_generic_manifest().nodes[0].capability
-    manifest = SolutionManifest(
-        id="conditional-test",
-        version="1.0.0",
-        name="Conditional test",
-        entrypoints=[
-            ManifestEntrypoint(
-                name="main",
-                input_schema_ref="inline://conditional/input",
-                output_schema_ref="inline://conditional/output",
-                start_nodes=["start"],
-            )
-        ],
-        nodes=[
-            ManifestNode(id=node_id, capability=capability, allowed_capabilities=[])
-            for node_id in ("start", "selected", "fallback")
-        ],
-        edges=[
-            ManifestEdge(
-                source="start",
-                target="selected",
-                condition=ConditionExpression(
-                    operator=ConditionOperator.EQ,
-                    path="route",
-                    value="selected",
-                ),
-            ),
-            ManifestEdge(
-                source="start",
-                target="fallback",
-                condition=ConditionExpression(operator=ConditionOperator.ALWAYS),
-            ),
-        ],
-    )
-
-    async def invoke(node, state):
-        return {**state, "visited": node.id}
-
-    result = await RuntimeGraphCompiler().compile(
-        manifest=manifest,
-        entrypoint="main",
-        invoker=invoke,
-    ).ainvoke({"route": "selected"})
-
-    assert result["visited"] == "selected"
+    state = initial_state("请评估这份病历。")
+    state["artifact_payload"] = {
+        "filename": "record.txt",
+        "content_type": "text/plain",
+        "content_base64": base64.b64encode(
+            "乳腺癌患者使用地舒单抗12个月，拔牙后颌骨暴露。".encode()
+        ).decode(),
+    }
+    state["artifact_ref"] = {
+        "artifact_id": "artifact-1",
+        "filename": "record.txt",
+        "content_type": "text/plain",
+        "sha256": "1" * 64,
+        "size_bytes": 64,
+        "sensitivity": "restricted",
+    }
+    result = await graph.ainvoke(state)
+    assert result["file_profile"]["supported"] is True
+    assert result["result"]["risk_assessment"]["overall_risk_level"] == "very_high"
+    assert result["result"]["patient_profile"]["source"] == "medical_record"
+    assert result["result"]["record_source"]["artifact_id"] == "artifact-1"
 
 
 def test_condition_ast_is_bounded_and_deterministic() -> None:
@@ -157,16 +90,16 @@ def test_condition_ast_is_bounded_and_deterministic() -> None:
 
 
 def test_compiled_graph_review_projection_preserves_versions_edges_and_policies() -> None:
-    manifest = build_generic_manifest()
+    manifest = build_mronj_manifest()
     compiler = RuntimeGraphCompiler()
     compiled = compiler.compile(
         manifest=manifest,
-        entrypoint="generate",
+        entrypoint="consult_record",
         invoker=local_invoker(),
     )
     projection = compiler.review_dag(
         manifest=manifest,
-        entrypoint="generate",
+        entrypoint="consult_record",
     )
     langgraph_nodes = {
         node.id for node in compiled.get_graph().nodes.values() if not node.id.startswith("__")

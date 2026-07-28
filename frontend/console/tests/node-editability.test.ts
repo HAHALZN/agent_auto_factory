@@ -19,7 +19,7 @@ describe('node editability', () => {
       nodes: [
         {
           id: 'ingest',
-          capability: { id: 'paper.normalize', version: '1.0.0' },
+          capability: { id: 'paper.ingest', version: '1.0.0' },
           timeout_seconds: 120,
           config: {},
         },
@@ -39,7 +39,7 @@ describe('node editability', () => {
     }
     const capabilities: CapabilityManifest[] = [
       {
-        id: 'paper.normalize',
+        id: 'paper.ingest',
         version: '1.0.0',
         kind: 'tool',
         display_name: 'ingest',

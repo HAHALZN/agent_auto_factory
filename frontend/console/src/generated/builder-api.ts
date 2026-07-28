@@ -140,26 +140,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/builds/{build_id}/edit-proposals/{proposal_id}/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reject Edit Proposal
-         * @description Record an explicit candidate rejection without mutating an immutable graph version.
-         */
-        post: operations["reject_edit_proposal_api_v1_builds__build_id__edit_proposals__proposal_id__reject_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/builds/{build_id}/evaluate": {
         parameters: {
             query?: never;
@@ -871,24 +851,6 @@ export interface components {
             /** Workspace Id */
             workspace_id: string;
         };
-        /**
-         * BusinessBlockLocalizedText
-         * @description Human-facing business-block copy for one BCP-47 locale.
-         */
-        BusinessBlockLocalizedText: {
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /** Display Name */
-            display_name: string;
-            /**
-             * Goal
-             * @default
-             */
-            goal: string;
-        };
         /** BusinessBlockSpec */
         BusinessBlockSpec: {
             /** Configurable Fields */
@@ -916,10 +878,6 @@ export interface components {
              * @default
              */
             goal: string;
-            /** I18N */
-            i18n?: {
-                [key: string]: components["schemas"]["BusinessBlockLocalizedText"];
-            };
             /** Id */
             id: string;
             /** Input Schema Ref */
@@ -983,21 +941,6 @@ export interface components {
          * @enum {string}
          */
         CapabilityKind: "task" | "tool" | "agent" | "evaluator";
-        /**
-         * CapabilityLocalizedText
-         * @description Human-facing capability copy for one BCP-47 locale.
-         */
-        CapabilityLocalizedText: {
-            /** Business Examples */
-            business_examples?: string[];
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /** Display Name */
-            display_name: string;
-        };
         /** CapabilityManifest */
         CapabilityManifest: {
             /** Business Examples */
@@ -1025,10 +968,6 @@ export interface components {
             execution_profile?: components["schemas"]["CapabilityExecutionProfile"];
             /** Executor Ref */
             executor_ref: string;
-            /** I18N */
-            i18n?: {
-                [key: string]: components["schemas"]["CapabilityLocalizedText"];
-            };
             /** Id */
             id: string;
             /**
@@ -1204,7 +1143,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "inspect_capability" | "start_workflow_build" | "fill_conversation_draft";
+            action: "inspect_capability" | "start_workflow_build";
             /** Label */
             label: string;
             /** Message */
@@ -1591,40 +1530,6 @@ export interface components {
              */
             max_total_seconds: number;
             planning_policy?: components["schemas"]["AdaptivePlanningPolicy"] | null;
-        };
-        /** EditProposalView */
-        EditProposalView: {
-            /** Affected Nodes */
-            affected_nodes?: string[];
-            /** Base Revision */
-            base_revision: number;
-            /** Build Id */
-            build_id: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Id */
-            id: string;
-            /** Impact Summary */
-            impact_summary?: string[];
-            /** Invalidated Evidence */
-            invalidated_evidence?: string[];
-            /** Kind */
-            kind: string;
-            /** Patch */
-            patch: {
-                [key: string]: unknown;
-            }[];
-            /** Planning Feedback */
-            planning_feedback?: {
-                [key: string]: unknown;
-            } | null;
-            /** Valid */
-            valid: boolean;
-            /** Validation Errors */
-            validation_errors?: string[];
         };
         /** ExecutionPlan */
         ExecutionPlan: {
@@ -2677,44 +2582,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BuildView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reject_edit_proposal_api_v1_builds__build_id__edit_proposals__proposal_id__reject_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-                "X-Workspace-ID"?: string | null;
-            };
-            path: {
-                build_id: string;
-                proposal_id: string;
-            };
-            cookie?: {
-                agent_factory_session?: string | null;
-                agent_factory_workspace?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EditProposalView"];
                 };
             };
             /** @description Validation Error */

@@ -148,6 +148,9 @@ def _capability_matches(
     capabilities: list[CapabilityManifest],
 ) -> list[CapabilityManifest]:
     aliases = {
+        "风险评分": "mronj.risk-score",
+        "颌骨坏死风险": "mronj.risk-score",
+        "会诊建议": "mronj.consultation-generate",
         "论文分析": "paper.synthesize",
         "论文结构": "paper.structure-parse",
         "知识解析": "paper.knowledge-build",
@@ -183,7 +186,7 @@ def _classify_general_question(message: str) -> GeneralQuestionKind:
         return GeneralQuestionKind.PLATFORM_OVERVIEW
     if any(marker in message for marker in ("天气", "新闻", "股票", "翻译", "写诗")):
         return GeneralQuestionKind.OUT_OF_SCOPE
-    if any(marker in message for marker in ("论文", "风险评估", "投诉")):
+    if any(marker in message for marker in ("论文", "mronj", "颌骨", "风险评估", "投诉")):
         return GeneralQuestionKind.DOMAIN_EXPLANATION
     return GeneralQuestionKind.CLARIFY
 
@@ -204,8 +207,8 @@ def _general_answer(
         )
     if question_kind is GeneralQuestionKind.WORKFLOW_EXAMPLES:
         return (
-            "任何可描述清楚的业务场景都可以开始构建。说明输入、处理目标、预期输出和必要规则后，"
-            "系统会从已注册能力中生成候选流程图供你确认。",
+            "当前可以从三类典型场景开始：论文分析、MRONJ 风险评估和自定义业务自动化。"
+            "描述你的业务输入与希望得到的结果后，系统会生成候选流程图供你确认。",
             _general_actions(),
         )
     if question_kind is GeneralQuestionKind.USAGE_HELP:
@@ -232,10 +235,32 @@ def _general_answer(
             "如果你希望自动化某个业务场景，请描述需要处理的输入和预期结果。",
             [],
         )
+    names = _business_capability_names(capabilities)
+    suffix = f"例如可从{names}开始。" if names else ""
     return (
-        "为了帮你生成合适的流程，请告诉我需要处理什么输入、要完成什么目标，以及最终希望得到什么结果。",
+        "为了帮你生成合适的流程，请告诉我两件事：需要处理什么输入，以及最终希望得到什么结果。"
+        + suffix,
         _general_actions(),
     )
+
+
+def _business_capability_names(capabilities: list[CapabilityManifest]) -> str:
+    selected = [
+        item
+        for item in capabilities
+        if item.id.startswith(("paper.", "mronj.", "structured-data.", "response."))
+    ]
+    return "、".join(_business_name(item) for item in selected[:3])
+
+
+def _business_name(capability: CapabilityManifest) -> str:
+    return {
+        "mronj.profile-extract": "患者风险信息提取",
+        "mronj.risk-score": "MRONJ 风险评估",
+        "mronj.consultation-generate": "会诊建议生成",
+        "paper.ingest": "论文接收与整理",
+        "paper.synthesize": "论文分析报告生成",
+    }.get(capability.id, capability.display_name)
 
 
 def _context_hint(
@@ -256,18 +281,18 @@ def _context_hint(
 def _general_actions() -> list[ConversationSuggestedAction]:
     return [
         ConversationSuggestedAction(
-            action="fill_conversation_draft",
-            label="描述业务目标",
-            message="我想自动化的业务目标是：……",
+            action="start_workflow_build",
+            label="构建论文分析流程",
+            message="构建一个论文分析流程",
         ),
         ConversationSuggestedAction(
-            action="fill_conversation_draft",
-            label="说明输入与输出",
-            message="需要处理的输入是：……；处理目标是：……；预期输出是：……",
+            action="start_workflow_build",
+            label="构建风险评估流程",
+            message="构建一个 MRONJ 风险评估流程",
         ),
         ConversationSuggestedAction(
-            action="fill_conversation_draft",
-            label="补充规则与限制",
-            message="需要遵守的业务规则、审批要求或异常处理方式是：……",
+            action="inspect_capability",
+            label="查看原子能力",
+            message="有哪些原子能力？",
         ),
     ]

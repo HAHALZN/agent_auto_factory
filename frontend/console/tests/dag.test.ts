@@ -13,7 +13,7 @@ describe('ManifestDag', () => {
       nodes: [
         {
           id: 'compose',
-          capability: { id: 'evaluation.schema-validity', version: '1.0.0' },
+          capability: { id: 'response.compose', version: '1.0.0' },
           timeout_seconds: 120,
           config: {},
         },

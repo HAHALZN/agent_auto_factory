@@ -52,19 +52,6 @@
       "title": "Patch",
       "type": "array"
     },
-    "planning_feedback": {
-      "anyOf": [
-        {
-          "additionalProperties": true,
-          "type": "object"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Planning Feedback"
-    },
     "valid": {
       "title": "Valid",
       "type": "boolean"

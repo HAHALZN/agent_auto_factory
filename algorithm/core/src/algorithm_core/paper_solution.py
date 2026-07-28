@@ -31,7 +31,7 @@ PAPER_CAPABILITY_CHAIN = (
     "artifact.bind",
     "artifact.inspect",
     "document.extract",
-    "paper.normalize",
+    "paper.ingest",
     "paper.structure-parse",
     "paper.chunk-understand",
     "paper.section-analyze",
@@ -47,7 +47,7 @@ PAPER_SECTION_CAPABILITY_CHAIN = (
     "artifact.bind",
     "artifact.inspect",
     "document.extract",
-    "paper.normalize",
+    "paper.ingest",
     "paper.structure-parse",
     "paper.chunk-understand",
     "paper.section-analyze",
@@ -60,47 +60,6 @@ LITERATURE_PAPER_CAPABILITY_CHAIN = (
     "literature.fulltext-resolve",
     *PAPER_CAPABILITY_CHAIN,
 )
-
-
-_BUSINESS_BLOCK_ZH_CN: dict[str, dict[str, str]] = {
-    "document_preparation": {
-        "display_name": "文件准备",
-        "goal": "对客户提供的文档完成一次绑定、检查和内容提取。",
-        "description": "执行共享工件校验，并按文件格式提取文档内容。",
-    },
-    "paper_normalization": {
-        "display_name": "论文标准化",
-        "goal": "将提取内容标准化为可追溯的论文单元和章节。",
-        "description": "生成论文标识、来源单元、章节以及受控文本分块。",
-    },
-    "semantic_analysis": {
-        "display_name": "语义分析",
-        "goal": "理解论文分块、章节及其有依据的关系。",
-        "description": "完成分块理解、章节分析和关系分析。",
-    },
-    "knowledge_evidence": {
-        "display_name": "知识与证据构建",
-        "goal": "构建受证据约束的知识及完整的溯源图。",
-        "description": "完成信息抽取、知识构建以及证据溯源图构建。",
-    },
-    "result_delivery": {
-        "display_name": "结果交付",
-        "goal": "汇总有证据支撑的结论并导出不可变交付物。",
-        "description": "完成基于证据的结果综合与交付物导出。",
-    },
-    "literature_acquisition": {
-        "display_name": "文献获取",
-        "goal": "从受治理的文献目录中选择可分析的全文工件。",
-        "description": "完成确定性的目录筛选和全文材料选择。",
-    },
-}
-
-
-def _business_block_i18n(block_id: str) -> dict[str, dict[str, str]]:
-    """Return localized Graph IR copy while keeping English as the source language."""
-
-    localized = _BUSINESS_BLOCK_ZH_CN.get(block_id)
-    return {"zh-CN": localized} if localized else {}
 
 
 def _paper_node_id(index: int, capability_id: str) -> str:
@@ -121,40 +80,6 @@ def _nodes_for_capabilities(
     capability_ids: set[str],
 ) -> list[str]:
     return [node.id for node in nodes if node.capability.id in capability_ids]
-
-
-def _paper_edges(
-    nodes: list[ManifestNode],
-    *,
-    parallel_analysis: bool,
-) -> list[ManifestEdge]:
-    """Build the fixed paper DAG with explicit parallel semantic branches."""
-    if not parallel_analysis:
-        return [
-            ManifestEdge(source=source.id, target=target.id)
-            for source, target in pairwise(nodes)
-        ]
-    by_capability = {node.capability.id: node.id for node in nodes}
-
-    def edge(source: str, target: str) -> ManifestEdge:
-        return ManifestEdge(source=by_capability[source], target=by_capability[target])
-
-    return [
-        edge("artifact.bind", "artifact.inspect"),
-        edge("artifact.inspect", "document.extract"),
-        edge("document.extract", "paper.normalize"),
-        edge("paper.normalize", "paper.structure-parse"),
-        edge("paper.structure-parse", "paper.chunk-understand"),
-        edge("paper.structure-parse", "paper.relation-analyze"),
-        edge("paper.chunk-understand", "paper.section-analyze"),
-        edge("paper.chunk-understand", "paper.extraction-build"),
-        edge("paper.extraction-build", "paper.knowledge-build"),
-        edge("paper.relation-analyze", "paper.graph-build"),
-        edge("paper.knowledge-build", "paper.graph-build"),
-        edge("paper.section-analyze", "paper.synthesize"),
-        edge("paper.graph-build", "paper.synthesize"),
-        edge("paper.synthesize", "paper.export"),
-    ]
 
 
 def paper_scope_excludes_knowledge(text: str) -> bool:
@@ -187,7 +112,6 @@ def build_standard_paper_manifest(
     *,
     solution_version: str = "1.0.0",
     config: PaperAnalysisConfig | None = None,
-    parallel_analysis: bool = True,
 ) -> SolutionManifest:
     analysis_config = config or PaperAnalysisConfig()
     nodes: list[ManifestNode] = []
@@ -239,9 +163,8 @@ def build_standard_paper_manifest(
         version=solution_version,
         name="Traceable Paper Analysis",
         description=(
-            "Paper analysis DAG with shared document preparation, "
-            + ("parallel semantic branches, " if parallel_analysis else "sequential analysis, ")
-            + "evidence lineage, deterministic fallback, and workspace-scoped exports."
+            "Fixed ten-stage paper analysis chain with versioned model resources, evidence links, "
+            "lineage, deterministic fallback, and workspace-scoped exports."
         ),
         entrypoints=[
             ManifestEntrypoint(
@@ -252,40 +175,28 @@ def build_standard_paper_manifest(
             )
         ],
         nodes=nodes,
-        edges=_paper_edges(nodes, parallel_analysis=parallel_analysis),
+        edges=[
+            ManifestEdge(source=source.id, target=target.id) for source, target in pairwise(nodes)
+        ],
         model_profile_refs=paper_model_resource_refs(),
         policy_refs=[policy_ref],
         business_blocks=[
             BusinessBlockSpec(
-                id="document_preparation",
-                display_name="Document preparation",
-                i18n=_business_block_i18n("document_preparation"),
-                goal="Bind, inspect, and extract a customer document once.",
-                description="Shared artifact validation and format-aware document extraction.",
+                id="paper_ingestion",
+                display_name="Paper ingestion",
+                goal="Validate and ingest a customer paper while preserving source identity.",
+                description="Secure source ingest and deterministic structure parsing.",
                 node_ids=_nodes_for_capabilities(
                     nodes,
                     {
                         "artifact.bind",
                         "artifact.inspect",
                         "document.extract",
+                        "paper.ingest",
+                        "paper.structure-parse",
                     },
                 ),
                 input_schema_ref="inline://paper-analysis/input",
-                output_schema_ref="inline://paper-analysis/document-content",
-                configurable_fields=[],
-                execution_mode="static",
-            ),
-            BusinessBlockSpec(
-                id="paper_normalization",
-                display_name="Paper normalization",
-                i18n=_business_block_i18n("paper_normalization"),
-                goal="Normalize extracted content into traceable paper units and sections.",
-                description="Paper identity, source units, sections, and bounded chunks.",
-                node_ids=_nodes_for_capabilities(
-                    nodes,
-                    {"paper.normalize", "paper.structure-parse"},
-                ),
-                input_schema_ref="inline://paper-analysis/document-content",
                 output_schema_ref="inline://paper-analysis/structured-source",
                 configurable_fields=[
                     "/analysis_goal",
@@ -297,16 +208,8 @@ def build_standard_paper_manifest(
             BusinessBlockSpec(
                 id="semantic_analysis",
                 display_name="Semantic analysis",
-                i18n=_business_block_i18n("semantic_analysis"),
                 goal="Understand chunks, sections, and grounded relations.",
-                description=(
-                    (
-                        "Chunk understanding and relation analysis start in parallel; section "
-                        "analysis continues after chunk understanding."
-                    )
-                    if parallel_analysis
-                    else "Chunk, section, and relation analysis execute sequentially."
-                ),
+                description="Chunk, section, and relation understanding.",
                 node_ids=_nodes_for_capabilities(
                     nodes,
                     {
@@ -330,7 +233,6 @@ def build_standard_paper_manifest(
             BusinessBlockSpec(
                 id="knowledge_evidence",
                 display_name="Knowledge and evidence",
-                i18n=_business_block_i18n("knowledge_evidence"),
                 goal="Build evidence-bounded knowledge and a complete lineage graph.",
                 description="Extraction, evidence-bounded knowledge, and lineage graph.",
                 node_ids=_nodes_for_capabilities(
@@ -355,7 +257,6 @@ def build_standard_paper_manifest(
             BusinessBlockSpec(
                 id="result_delivery",
                 display_name="Result delivery",
-                i18n=_business_block_i18n("result_delivery"),
                 goal="Synthesize grounded findings and export immutable artifacts.",
                 description="Grounded synthesis and artifact export.",
                 node_ids=_nodes_for_capabilities(nodes, {"paper.synthesize", "paper.export"}),
@@ -377,7 +278,6 @@ def build_literature_paper_manifest(
     *,
     solution_version: str = "1.0.0",
     config: PaperAnalysisConfig | None = None,
-    parallel_analysis: bool = True,
 ) -> SolutionManifest:
     """Compose controlled literature discovery with the fixed paper analysis chain.
 
@@ -389,7 +289,6 @@ def build_literature_paper_manifest(
         catalog,
         solution_version=solution_version,
         config=config,
-        parallel_analysis=parallel_analysis,
     )
     acquisition_nodes: list[ManifestNode] = []
     for node_id, capability_id in (
@@ -415,7 +314,6 @@ def build_literature_paper_manifest(
     acquisition_block = BusinessBlockSpec(
         id="literature_acquisition",
         display_name="Literature acquisition",
-        i18n=_business_block_i18n("literature_acquisition"),
         goal=(
             "Select a governed full-text artifact from a connector-provided literature catalog."
         ),
@@ -448,9 +346,8 @@ def build_literature_paper_manifest(
             ],
             "nodes": nodes,
             "edges": [
-                ManifestEdge(source=acquisition_nodes[0].id, target=acquisition_nodes[1].id),
-                ManifestEdge(source=acquisition_nodes[1].id, target=standard.nodes[0].id),
-                *standard.edges,
+                ManifestEdge(source=source.id, target=target.id)
+                for source, target in pairwise(nodes)
             ],
             "business_blocks": [acquisition_block, *standard.business_blocks],
         }
@@ -498,7 +395,7 @@ def build_section_paper_manifest(
         version=solution_version,
         name="Paper Structure and Section Analysis",
         description=(
-            "Paper section-analysis chain that intentionally excludes knowledge extraction, "
+            "Six-stage paper analysis chain that intentionally excludes knowledge extraction, "
             "evidence lineage, and knowledge graph construction."
         ),
         entrypoints=[
@@ -520,35 +417,21 @@ def build_section_paper_manifest(
         ],
         business_blocks=[
             BusinessBlockSpec(
-                id="document_preparation",
-                display_name="Document preparation",
-                i18n=_business_block_i18n("document_preparation"),
-                goal="Bind, inspect, and extract a customer document once.",
-                description="Shared artifact validation and format-aware document extraction.",
+                id="paper_ingestion",
+                display_name="Paper ingestion",
+                goal="Validate and ingest a customer paper while preserving source identity.",
+                description="Secure source ingest and deterministic structure parsing.",
                 node_ids=_nodes_for_capabilities(
                     nodes,
                     {
                         "artifact.bind",
                         "artifact.inspect",
                         "document.extract",
+                        "paper.ingest",
+                        "paper.structure-parse",
                     },
                 ),
                 input_schema_ref="inline://paper-analysis/input",
-                output_schema_ref="inline://paper-analysis/document-content",
-                configurable_fields=[],
-                execution_mode="static",
-            ),
-            BusinessBlockSpec(
-                id="paper_normalization",
-                display_name="Paper normalization",
-                i18n=_business_block_i18n("paper_normalization"),
-                goal="Normalize extracted content into traceable paper units and sections.",
-                description="Paper identity, source units, sections, and bounded chunks.",
-                node_ids=_nodes_for_capabilities(
-                    nodes,
-                    {"paper.normalize", "paper.structure-parse"},
-                ),
-                input_schema_ref="inline://paper-analysis/document-content",
                 output_schema_ref="inline://paper-analysis/structured-source",
                 configurable_fields=[
                     "/analysis_goal",
@@ -560,7 +443,6 @@ def build_section_paper_manifest(
             BusinessBlockSpec(
                 id="semantic_analysis",
                 display_name="Structure and section analysis",
-                i18n=_business_block_i18n("semantic_analysis"),
                 goal="Understand paper chunks and analyze each section.",
                 description="Chunk understanding and section-level findings.",
                 node_ids=_nodes_for_capabilities(
@@ -581,7 +463,6 @@ def build_section_paper_manifest(
             BusinessBlockSpec(
                 id="result_delivery",
                 display_name="Section report delivery",
-                i18n=_business_block_i18n("result_delivery"),
                 goal="Synthesize section findings and export the report.",
                 description="Section-focused synthesis and artifact export.",
                 node_ids=_nodes_for_capabilities(

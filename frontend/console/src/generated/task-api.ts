@@ -379,24 +379,6 @@ export interface components {
             /** Max Latency Seconds */
             max_latency_seconds?: number | null;
         };
-        /**
-         * BusinessBlockLocalizedText
-         * @description Human-facing business-block copy for one BCP-47 locale.
-         */
-        BusinessBlockLocalizedText: {
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /** Display Name */
-            display_name: string;
-            /**
-             * Goal
-             * @default
-             */
-            goal: string;
-        };
         /** BusinessBlockSpec */
         BusinessBlockSpec: {
             /** Configurable Fields */
@@ -424,10 +406,6 @@ export interface components {
              * @default
              */
             goal: string;
-            /** I18N */
-            i18n?: {
-                [key: string]: components["schemas"]["BusinessBlockLocalizedText"];
-            };
             /** Id */
             id: string;
             /** Input Schema Ref */
@@ -631,12 +609,6 @@ export interface components {
             customization_request?: components["schemas"]["CustomerCustomizationRequest"] | null;
             /** Customization Request Id */
             customization_request_id?: string | null;
-            /** Historical Manifests */
-            historical_manifests?: components["schemas"]["SolutionManifest"][];
-            /** Historical Reliability */
-            historical_reliability?: {
-                [key: string]: number;
-            };
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

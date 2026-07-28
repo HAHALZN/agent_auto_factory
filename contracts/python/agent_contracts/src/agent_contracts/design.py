@@ -207,7 +207,7 @@ class GeneralQuestionKind(StrEnum):
 
 
 class ConversationSuggestedAction(StrictModel):
-    action: Literal["inspect_capability", "start_workflow_build", "fill_conversation_draft"]
+    action: Literal["inspect_capability", "start_workflow_build"]
     label: str = Field(min_length=1, max_length=200)
     message: str = Field(min_length=1, max_length=20_000)
 

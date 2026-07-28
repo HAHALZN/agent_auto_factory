@@ -70,37 +70,6 @@
       "title": "CapabilityKind",
       "type": "string"
     },
-    "CapabilityLocalizedText": {
-      "additionalProperties": false,
-      "description": "Human-facing capability copy for one BCP-47 locale.",
-      "properties": {
-        "business_examples": {
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 20,
-          "title": "Business Examples",
-          "type": "array"
-        },
-        "description": {
-          "default": "",
-          "maxLength": 4000,
-          "title": "Description",
-          "type": "string"
-        },
-        "display_name": {
-          "maxLength": 300,
-          "minLength": 1,
-          "title": "Display Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "display_name"
-      ],
-      "title": "CapabilityLocalizedText",
-      "type": "object"
-    },
     "CapabilityStatus": {
       "enum": [
         "DRAFT",
@@ -334,13 +303,6 @@
       "minLength": 1,
       "title": "Executor Ref",
       "type": "string"
-    },
-    "i18n": {
-      "additionalProperties": {
-        "$ref": "#/$defs/CapabilityLocalizedText"
-      },
-      "title": "I18N",
-      "type": "object"
     },
     "id": {
       "pattern": "^[a-z0-9][a-z0-9._-]*$",

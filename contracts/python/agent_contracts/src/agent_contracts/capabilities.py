@@ -71,14 +71,6 @@ class ResourceSlotSpec(StrictModel):
     customer_versionable: bool = False
 
 
-class CapabilityLocalizedText(StrictModel):
-    """Human-facing capability copy for one BCP-47 locale."""
-
-    display_name: str = Field(min_length=1, max_length=300)
-    description: str = Field(default="", max_length=4_000)
-    business_examples: list[str] = Field(default_factory=list, max_length=20)
-
-
 class CapabilityManifest(StrictModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")
     version: SemanticVersion
@@ -92,7 +84,6 @@ class CapabilityManifest(StrictModel):
     description: str = ""
     tags: list[str] = Field(default_factory=list)
     business_examples: list[str] = Field(default_factory=list)
-    i18n: dict[str, CapabilityLocalizedText] = Field(default_factory=dict)
     input_schema: JsonObject
     output_schema: JsonObject
     config_schema: JsonObject = Field(
