@@ -8,6 +8,7 @@ dependencies = [
   "model-gateway",
   "jsonschema>=4.23,<5",
   "pydantic>=2.10,<3",
+  "defusedxml>=0.7,<1",
   "pypdf>=5,<7",
   "python-docx>=1.1,<2",
 ]

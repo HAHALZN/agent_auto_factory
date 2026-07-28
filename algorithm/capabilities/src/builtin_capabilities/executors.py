@@ -18,6 +18,18 @@ from builtin_capabilities.literature import (
     literature_evidence_retrieve,
     literature_fulltext_resolve,
 )
+from builtin_capabilities.literature_acquisition import (
+    literature_catalog_merge,
+    literature_keyword_plan_build,
+    literature_oa_download,
+    literature_oa_resolve,
+    literature_pdf_validate,
+    literature_pubmed_fetch_metadata,
+    literature_pubmed_search,
+)
+from builtin_capabilities.mronj.pipeline import _fallback_advice
+from builtin_capabilities.mronj.resources import release_resource_files
+from builtin_capabilities.mronj.rules import build_patient_profile, score_risk, validate_profile
 from builtin_capabilities.paper import (
     paper_chunk_understand,
     paper_export,
@@ -220,6 +232,19 @@ def create_executor_registry(
     registry.register("literature.catalog-query", literature_catalog_query)
     registry.register("literature.fulltext-resolve", literature_fulltext_resolve)
     registry.register("literature.evidence-retrieve", literature_evidence_retrieve)
+    registry.register("literature.keyword-plan-build", literature_keyword_plan_build)
+    registry.register("literature.pubmed-search", literature_pubmed_search)
+    registry.register("literature.pubmed-fetch-metadata", literature_pubmed_fetch_metadata)
+    registry.register("literature.catalog-merge", literature_catalog_merge)
+    registry.register("literature.oa-resolve", literature_oa_resolve)
+    registry.register("literature.oa-download", literature_oa_download)
+    registry.register("literature.pdf-validate", literature_pdf_validate)
+    registry.register("file.inspect", inspect_file)
+    registry.register("document.text-extract", extract_document_text)
+    registry.register("mronj.profile-extract", extract_profile_v1_0_0)
+    registry.register("mronj.profile-extract.v1.0.1", extract_profile)
+    registry.register("structured-data.validate", validate_structured_data)
+    registry.register("mronj.risk-score", score_mronj)
     if model_gateway is not None and model_profile is not None:
         async def configured_structured_generate(state: JsonObject) -> JsonObject:
             return await _structured_generate_with_gateway(
