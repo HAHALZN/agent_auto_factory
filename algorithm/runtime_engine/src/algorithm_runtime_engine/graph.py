@@ -76,6 +76,32 @@ class RuntimeGraphCompiler:
                     graph.add_edge(node_id, edge.target)
         return graph.compile(checkpointer=checkpointer)
 
+    def review_dag(
+        self,
+        *,
+        manifest: SolutionManifest,
+        entrypoint: str,
+    ) -> JsonObject:
+        """Project the exact executable subgraph back into a review-safe DAG."""
+        entry = next(
+            (candidate for candidate in manifest.entrypoints if candidate.name == entrypoint),
+            None,
+        )
+        if entry is None:
+            raise KeyError(f"unknown solution entrypoint: {entrypoint}")
+        reachable = _reachable_nodes(entry.start_nodes, manifest.edges)
+        return {
+            "entrypoint": entry.model_dump(mode="json"),
+            "nodes": [
+                node.model_dump(mode="json") for node in manifest.nodes if node.id in reachable
+            ],
+            "edges": [
+                edge.model_dump(mode="json")
+                for edge in manifest.edges
+                if edge.source in reachable and edge.target in reachable
+            ],
+        }
+
 
 def evaluate_condition(expression: ConditionExpression, state: JsonObject) -> bool:
     if expression.operator is ConditionOperator.EXISTS:

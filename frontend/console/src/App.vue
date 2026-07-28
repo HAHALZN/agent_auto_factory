@@ -32,6 +32,7 @@ import type {
   DeploymentView,
   GraphCommand,
   GraphLayout,
+  PlanCandidate,
   ModelRuntimeStatus,
   RequirementReadinessReport,
   SmartDeleteAnalysis,
@@ -89,6 +90,9 @@ const messages = ref<DesignMessageView[]>([])
 const build = ref<BuildView | null>(null)
 const proposal = ref<ProposalState | null>(null)
 const proposalDetailsOpen = ref(false)
+const recommendedPlan = ref<PlanCandidate | null>(null)
+const alternativePlans = ref<PlanCandidate[]>([])
+const selectedPlan = ref<PlanCandidate | null>(null)
 const readiness = ref<RequirementReadinessReport | null>(null)
 const capabilityAnswer = ref<CapabilityAnswer | null>(null)
 const agentAnswer = ref<AgentAnswer | null>(null)
@@ -170,7 +174,7 @@ let activeConversationAbort: AbortController | null = null
 
 const currentManifest = computed(() => build.value?.manifest ?? designSession.value?.manifest ?? null)
 const candidateManifest = computed(
-  () => proposal.value?.manifest ?? selectedDeleteOption.value?.manifest ?? null,
+  () => selectedPlan.value?.manifest ?? proposal.value?.manifest ?? selectedDeleteOption.value?.manifest ?? null,
 )
 const canvasManifest = computed(() => currentManifest.value ?? candidateManifest.value)
 const smartDeleteUnavailableReason = computed(() => {
@@ -378,6 +382,9 @@ function consumeDesignResult(task: BusinessTaskView): void {
   capabilityAnswer.value = result.capability_answer ?? null
   agentAnswer.value = result.agent_answer ?? null
   smartDeleteAnalysis.value = result.smart_delete_analysis ?? null
+  recommendedPlan.value = result.recommended_plan ?? null
+  alternativePlans.value = result.alternative_plans ?? []
+  selectedPlan.value = recommendedPlan.value
   selectedDeleteOption.value =
     result.smart_delete_analysis?.options.find((item) => item.recommended) ??
     result.smart_delete_analysis?.options[0] ??
@@ -395,6 +402,11 @@ function consumeDesignResult(task: BusinessTaskView): void {
     ? { ...result.proposal, id: result.proposal_id }
     : null
   proposalDetailsOpen.value = false
+}
+
+function previewPlan(candidate: PlanCandidate): void {
+  selectedPlan.value = candidate
+  proposalDetailsOpen.value = true
 }
 
 async function refreshSession(buildId: string): Promise<void> {
@@ -885,13 +897,30 @@ function nextAdvisorFocus(focus: AgentAdvisorFocus): AgentAdvisorFocus | null {
   return next[focus]
 }
 
-function discardProposal(): void {
+async function discardProposal(): Promise<void> {
+  const proposalToReject = proposal.value
+  const shouldRecordRejection = Boolean(recommendedPlan.value && build.value && proposalToReject?.id)
   proposal.value = null
   proposalDetailsOpen.value = false
   pendingCommands.value = []
   selectedDeleteOption.value = null
   smartDeleteAnalysis.value = null
   advisorProposalFocus.value = null
+  recommendedPlan.value = null
+  alternativePlans.value = []
+  selectedPlan.value = null
+  if (shouldRecordRejection && build.value && proposalToReject?.id) {
+    try {
+      await post(
+        `/builder/api/v1/builds/${build.value.id}/edit-proposals/${proposalToReject.id}/reject`,
+        undefined,
+        { 'Idempotency-Key': newIdempotencyKey() },
+      )
+    } catch {
+      notice.value = '候选已在本地放弃；反馈记录暂未写入，请稍后重试。'
+      return
+    }
+  }
   notice.value = '已放弃候选修改，当前 Manifest Revision 保持不变'
 }
 
@@ -1467,6 +1496,35 @@ onUnmounted(() => {
             {{ proposal.validation.errors.join('；') }}
           </p>
           <p v-else class="proposal-valid">已通过算法图校验</p>
+          <section v-if="recommendedPlan" class="planning-explanation">
+            <strong>规划推荐</strong>
+            <p>
+              {{ selectedPlan?.id === recommendedPlan.id ? '当前预览：推荐方案' : '当前预览：备选方案' }}
+              · 评分 {{ (selectedPlan?.score ?? recommendedPlan.score).toFixed(2) }}
+            </p>
+            <ul>
+              <li
+                v-for="item in (selectedPlan ?? recommendedPlan).retrieval_explanations.slice(0, 3)"
+                :key="`${item.source_type}-${item.source_id}`"
+              >
+                {{ item.source_id }}：{{ item.reasons.join('；') || '满足硬约束过滤' }}
+              </li>
+            </ul>
+            <div v-if="alternativePlans.length" class="planning-alternatives">
+              <span>备选方案</span>
+              <button @click="previewPlan(recommendedPlan)">推荐</button>
+              <button
+                v-for="candidate in alternativePlans"
+                :key="candidate.id"
+                @click="previewPlan(candidate)"
+              >
+                {{ candidate.id }}
+              </button>
+            </div>
+            <small v-if="selectedPlan && selectedPlan.id !== recommendedPlan.id">
+              备选方案仅用于比较；确认采用后请在对话中要求生成对应 Proposal。
+            </small>
+          </section>
         </section>
 
         <details class="capability-shelf">

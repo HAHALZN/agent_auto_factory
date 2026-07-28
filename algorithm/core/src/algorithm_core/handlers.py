@@ -19,7 +19,7 @@ from agent_contracts import (
     content_sha256,
 )
 from agent_contracts.base import JsonObject
-from agent_contracts.solutions import ManifestNode
+from agent_contracts.solutions import ManifestNode, WorkflowIntent
 from algorithm_runtime_engine import RuntimeGraphCompiler
 from builtin_capabilities.catalog import builtin_manifests
 from builtin_capabilities.executors import ExecutorRegistry, create_executor_registry
@@ -35,6 +35,7 @@ from evaluation_engine import EvaluationEngine, EvaluationKind, EvaluationOutcom
 from algorithm_core.adaptive import AdaptiveAgentExecutor, DecisionProvider
 from algorithm_core.capability_qa import CapabilityQuestionService
 from algorithm_core.catalog import CapabilityCatalog
+from algorithm_core.constrained_planning import ConstrainedGraphPlanner
 from algorithm_core.customization import CustomerCustomizationEngine
 from algorithm_core.delivery import DeliveryClosureResolver, RuntimeClassifier
 from algorithm_core.design import (
@@ -43,9 +44,13 @@ from algorithm_core.design import (
 )
 from algorithm_core.editing import GraphCommandCompiler, commands_from_instruction
 from algorithm_core.errors import ApprovalRequired
-from algorithm_core.planning import PlanningModel, WorkflowPlanner
+from algorithm_core.errors import CapabilityGapError
+from algorithm_core.planning import PlanningModel
+from algorithm_core.planning_seeds import (
+    HIGH_QUALITY_SEED_RELIABILITY,
+    high_quality_seed_manifests,
+)
 from algorithm_core.smart_deletion import SmartDeletionPlanner
-from algorithm_core.validation import ManifestValidationError
 
 
 @dataclass(frozen=True)
@@ -99,7 +104,13 @@ class PlanSolutionHandler:
         *,
         planning_model: PlanningModel | None = None,
     ) -> None:
-        self.planner = WorkflowPlanner(catalog, model=planning_model)
+        del planning_model
+        self.catalog = catalog
+        self.planner = ConstrainedGraphPlanner(
+            catalog,
+            reliability_overrides=HIGH_QUALITY_SEED_RELIABILITY,
+        )
+        self.high_quality_seeds = high_quality_seed_manifests(catalog)
 
     async def execute(
         self,
@@ -107,10 +118,29 @@ class PlanSolutionHandler:
         payload: object,
     ) -> AlgorithmTaskResult:
         request = PlanSolutionPayload.model_validate(payload)
-        manifest, intent = await self.planner.build(
+        planning = self.planner.plan(
             request.requirement,
             solution_version=request.solution_version,
+            user_message=request.requirement.business_goal,
+            historical_manifests=self.high_quality_seeds,
+            historical_reliability=None,
             workspace_id=context.workspace_id,
+            permissions=context.permissions,
+        )
+        if planning.recommended is None:
+            raise CapabilityGapError(
+                required_input=list(request.requirement.input_schema.get("required", [])),
+                expected_output=list(request.requirement.output_schema.get("required", [])),
+                description="registered capabilities cannot produce the requested workflow outputs",
+            )
+        manifest = planning.recommended.manifest
+        intent = WorkflowIntent(
+            goal=request.requirement.business_goal,
+            required_inputs=list(request.requirement.input_schema.get("required", [])),
+            required_outputs=list(request.requirement.output_schema.get("required", [])),
+            mandatory_steps=list(request.requirement.business_rules),
+            approval_rules=list(request.requirement.approval_requirements),
+            constraints=list(request.requirement.business_rules),
         )
         return AlgorithmTaskResult(
             output={
@@ -285,7 +315,11 @@ class DesignSolutionHandler:
                 execution_plan=execution_plan,
             )
             return AlgorithmTaskResult(output=result.model_dump(mode="json"))
-        result = await self.design_graph.execute(request)
+        result = await self.design_graph.execute(
+            request,
+            workspace_id=context.workspace_id,
+            permissions=context.permissions,
+        )
         return AlgorithmTaskResult(output=result.model_dump(mode="json"))
 
 
@@ -321,7 +355,7 @@ class ReviseSolutionHandler:
         planning_model: PlanningModel | None = None,
     ) -> None:
         self.catalog = catalog
-        self.planning_model = planning_model
+        del planning_model
         self.compiler = GraphCommandCompiler(catalog)
 
     async def execute(
@@ -330,48 +364,21 @@ class ReviseSolutionHandler:
         payload: object,
     ) -> AlgorithmTaskResult:
         request = ReviseSolutionPayload.model_validate(payload)
-        candidates = self.catalog.retrieve(
-            query=request.instruction,
-            workspace_id=context.workspace_id,
-        )
         commands = list(request.commands)
-        validation_errors: list[str] | None = None
-        for attempt in range(3):
-            if not commands:
-                commands = (
-                    await self.planning_model.edit(
-                        request.manifest,
-                        request.instruction,
-                        request.selected_node_ids,
-                        candidates,
-                        validation_errors,
-                    )
-                    if self.planning_model is not None
-                    else commands_from_instruction(
-                        request.manifest,
-                        request.instruction,
-                        selected_node_ids=request.selected_node_ids,
-                        catalog=self.catalog,
-                    )
-                )
-            try:
-                revised, patch, affected = self.compiler.apply(request.manifest, commands)
-                _require_edit_scope(
-                    request.manifest,
-                    affected,
-                    selected_node_ids=request.selected_node_ids,
-                    instruction=request.instruction,
-                )
-                break
-            except (ManifestValidationError, ValueError) as exc:
-                if self.planning_model is None or attempt >= 2 or request.commands:
-                    raise
-                validation_errors = (
-                    exc.errors if isinstance(exc, ManifestValidationError) else [str(exc)]
-                )
-                commands = []
-        else:
-            raise ValueError("graph edit could not be repaired")
+        if not commands:
+            commands = commands_from_instruction(
+                request.manifest,
+                request.instruction,
+                selected_node_ids=request.selected_node_ids,
+                catalog=self.catalog,
+            )
+        revised, patch, affected = self.compiler.apply(request.manifest, commands)
+        _require_edit_scope(
+            request.manifest,
+            affected,
+            selected_node_ids=request.selected_node_ids,
+            instruction=request.instruction,
+        )
         return AlgorithmTaskResult(
             output={
                 "base_revision": request.base_revision,

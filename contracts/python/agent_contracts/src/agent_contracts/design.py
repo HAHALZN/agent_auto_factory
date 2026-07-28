@@ -48,6 +48,116 @@ class RequirementReadinessReport(StrictModel):
     release_gaps: list[str] = Field(default_factory=list)
 
 
+class RequirementDelta(StrictModel):
+    """Structured, attributable change extracted from one design turn.
+
+    It deliberately describes the business problem rather than graph topology.
+    The deterministic planner is the only component that converts this data
+    into nodes and edges.
+    """
+
+    business_goal: str | None = None
+    input_fields: list[str] = Field(default_factory=list)
+    output_fields: list[str] = Field(default_factory=list)
+    entities: JsonObject = Field(default_factory=dict)
+    constraints: list[str] = Field(default_factory=list)
+    excluded_actions: list[str] = Field(default_factory=list)
+    confidence: dict[str, float] = Field(default_factory=dict)
+    source_message: str = ""
+
+
+class GoalNode(StrictModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    description: str = Field(min_length=1, max_length=2_000)
+    required_fields: list[str] = Field(default_factory=list)
+    produced_fields: list[str] = Field(default_factory=list)
+    depends_on: list[str] = Field(default_factory=list)
+
+
+class GoalDAG(StrictModel):
+    goals: list[GoalNode] = Field(default_factory=list, max_length=30)
+
+
+class MissingDecision(StrictModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    question: str = Field(min_length=1, max_length=1_000)
+    category: Literal["business_rule", "approval", "failure", "integration", "budget"]
+    graph_impact: float = Field(ge=0, le=1)
+    uncertainty: float = Field(ge=0, le=1)
+    risk: float = Field(ge=0, le=1)
+    user_cost: float = Field(gt=0, le=1)
+    blocking: bool = False
+    suggested_answers: list[str] = Field(default_factory=list, max_length=5)
+
+
+class GraphSignature(StrictModel):
+    manifest_id: str
+    manifest_version: str
+    domains: list[str] = Field(default_factory=list)
+    intents: list[str] = Field(default_factory=list)
+    input_fields: list[str] = Field(default_factory=list)
+    output_fields: list[str] = Field(default_factory=list)
+    capability_ids: list[str] = Field(default_factory=list)
+    side_effect_modes: list[str] = Field(default_factory=list)
+    reliability: float = Field(default=0.5, ge=0, le=1)
+    estimated_cost: float = Field(default=0, ge=0)
+    estimated_latency_seconds: float = Field(default=0, ge=0)
+
+
+class GraphOperation(StrictModel):
+    """Stable-ID operation used by planning and session overlays.
+
+    ``payload`` is deliberately constrained to JSON data so the operation can
+    be persisted and translated to the legacy JSON Patch representation.
+    """
+
+    op: Literal[
+        "insert_before",
+        "insert_after",
+        "replace_node",
+        "skip_node",
+        "connect_nodes",
+        "add_validator",
+        "add_fallback",
+        "update_config",
+    ]
+    target_node_id: str | None = None
+    source_node_id: str | None = None
+    payload: JsonObject = Field(default_factory=dict)
+    layer: Literal["base", "workspace", "session"] = "session"
+    reason: str = ""
+
+
+class RetrievalExplanation(StrictModel):
+    source_type: Literal["capability", "full_graph", "subgraph"]
+    source_id: str
+    score: float = Field(ge=0)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class PlanCandidate(StrictModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    manifest: SolutionManifest
+    score: float = Field(ge=0)
+    score_breakdown: dict[str, float] = Field(default_factory=dict)
+    operations: list[GraphOperation] = Field(default_factory=list)
+    retrieval_explanations: list[RetrievalExplanation] = Field(default_factory=list)
+    pending_decisions: list[MissingDecision] = Field(default_factory=list)
+    is_recommended: bool = False
+
+
+class PlanningFeedback(StrictModel):
+    token: str = Field(min_length=1)
+    candidate_id: str
+    accepted: bool | None = None
+    changed_after_acceptance: bool | None = None
+    evaluation_passed: bool | None = None
+    run_succeeded: bool | None = None
+    cost_usd: float | None = Field(default=None, ge=0)
+    latency_seconds: float | None = Field(default=None, ge=0)
+    required_human_intervention: bool | None = None
+
+
 class DesignMessageContext(StrictModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=20_000)
@@ -222,6 +332,8 @@ class DesignSolutionPayload(StrictModel):
     solution_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
     customization_request_id: str | None = None
     customization_request: CustomerCustomizationRequest | None = None
+    historical_manifests: list[SolutionManifest] = Field(default_factory=list, max_length=50)
+    historical_reliability: dict[str, float] = Field(default_factory=dict)
 
 
 class DesignTurnResult(StrictModel):
@@ -236,6 +348,13 @@ class DesignTurnResult(StrictModel):
     proposal: GraphEditProposal | None = None
     execution_plan: ExecutionPlan | None = None
     customization_decision: CustomizationDecision | None = None
+    requirement_delta: RequirementDelta | None = None
+    goal_dag: GoalDAG | None = None
+    recommended_plan: PlanCandidate | None = None
+    alternative_plans: list[PlanCandidate] = Field(default_factory=list, max_length=2)
+    retrieval_explanations: list[RetrievalExplanation] = Field(default_factory=list)
+    pending_decision: MissingDecision | None = None
+    planning_feedback_token: str | None = None
 
     @model_validator(mode="after")
     def response_matches_payload(self) -> DesignTurnResult:

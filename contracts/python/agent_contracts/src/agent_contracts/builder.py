@@ -79,6 +79,7 @@ class CreateEditProposalRequest(StrictModel):
 
 class EditProposalView(ManifestEditProposal):
     created_at: datetime
+    planning_feedback: JsonObject | None = None
 
 
 class SandboxRunRequest(StrictModel):

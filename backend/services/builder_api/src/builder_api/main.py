@@ -600,6 +600,7 @@ async def create_design_session(
         build_id = build.id
         requirement_id = requirement.id
         message_id = message.id
+        historical_manifests, historical_reliability = await repository.published_planning_context()
     payload = DesignSolutionPayload(
         requirement=initial_spec,
         requirement_version=1,
@@ -607,6 +608,8 @@ async def create_design_session(
         user_message=planning_context,
         recent_messages=[DesignMessageContext(role="user", content=planning_context)],
         solution_version=request.solution_version,
+        historical_manifests=historical_manifests,
+        historical_reliability=historical_reliability,
     )
     try:
         task = await _submit_design_task(
@@ -773,6 +776,7 @@ async def create_design_turn(
             DesignMessageContext(role=item.role, content=item.content)
             for item in [*prior_messages, message][-20:]
         ]
+        historical_manifests, historical_reliability = await repository.published_planning_context()
     payload = DesignSolutionPayload(
         requirement=spec,
         requirement_version=request.requirement_base_version,
@@ -783,6 +787,8 @@ async def create_design_turn(
         agent_advisor_focus=request.agent_advisor_focus,
         recent_messages=recent_messages,
         solution_version=manifest.version if manifest else "1.0.0",
+        historical_manifests=historical_manifests,
+        historical_reliability=historical_reliability,
     )
     try:
         task = await _submit_design_task(
@@ -1303,6 +1309,25 @@ async def apply_edit_proposal(
         proposal = await repository.require_edit_proposal(build_id, proposal_id)
         await BuilderService(repository).apply_edit(build=build, proposal=proposal)
         return await build_view(repository, build)
+
+
+@app.post(
+    "/api/v1/builds/{build_id}/edit-proposals/{proposal_id}/reject",
+    response_model=EditProposalView,
+)
+async def reject_edit_proposal(
+    build_id: UUID,
+    proposal_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> EditProposalView:
+    """Record an explicit candidate rejection without mutating an immutable graph version."""
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        proposal = await repository.require_edit_proposal(build_id, proposal_id)
+        await BuilderService(repository).reject_edit(build=build, proposal=proposal)
+        return proposal_view(proposal)
 
 
 @app.post("/api/v1/builds/{build_id}/evaluate")

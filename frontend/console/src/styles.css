@@ -1003,6 +1003,39 @@ button.discard-proposal {
   line-height: 1.5;
 }
 
+.planning-explanation {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--clinical-border);
+}
+
+.planning-explanation p,
+.planning-explanation ul,
+.planning-explanation small {
+  margin: 0;
+  color: var(--clinical-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.planning-explanation ul {
+  padding-left: 18px;
+}
+
+.planning-alternatives {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.planning-alternatives span {
+  color: var(--clinical-text-secondary);
+  font-size: 12px;
+}
+
 .proposal-valid {
   color: var(--clinical-success);
 }

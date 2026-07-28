@@ -1,5 +1,14 @@
 from algorithm_core.capability_qa import CapabilityQuestionService, DesignTurnIntentClassifier
 from algorithm_core.catalog import CapabilityCatalog
+from algorithm_core.constrained_planning import (
+    ConstrainedGraphPlanner,
+    EmbeddingProvider,
+    HybridRetriever,
+    PlanningResult,
+    RetrievalContext,
+    extract_reusable_subgraph,
+    graph_signature,
+)
 from algorithm_core.customization import CustomerCustomizationEngine
 from algorithm_core.delivery import DeliveryClosureResolver, RuntimeClassifier
 from algorithm_core.design import (
@@ -24,6 +33,7 @@ from algorithm_core.paper_solution import (
     build_standard_paper_manifest,
 )
 from algorithm_core.planning import StructuredPlanningModel, WorkflowPlanner
+from algorithm_core.planning_seeds import high_quality_seed_manifests
 from algorithm_core.requirement_agent import (
     RequirementAgentUnavailable,
     RequirementUnderstandingAgent,
@@ -40,13 +50,18 @@ __all__ = [
     "AlgorithmTaskHandler",
     "AlgorithmTaskResult",
     "CapabilityCatalog",
+    "ConstrainedGraphPlanner",
     "CapabilityQuestionService",
     "CustomerCustomizationEngine",
     "DeliveryClosureResolver",
     "DesignSolutionGraph",
     "DesignTurnIntentClassifier",
     "GraphCommandCompiler",
+    "EmbeddingProvider",
+    "HybridRetriever",
     "ManifestValidationError",
+    "PlanningResult",
+    "RetrievalContext",
     "RequirementAgentUnavailable",
     "RequirementUnderstandingAgent",
     "RuntimeClassifier",
@@ -58,4 +73,7 @@ __all__ = [
     "create_handler_registry",
     "detect_clarification_questions",
     "evaluate_requirement_readiness",
+    "extract_reusable_subgraph",
+    "graph_signature",
+    "high_quality_seed_manifests",
 ]

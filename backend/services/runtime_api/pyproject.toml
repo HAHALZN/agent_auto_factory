@@ -6,6 +6,7 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
   "agent-sdk",
+  "algorithm-runtime-engine",
   "capability-registry",
   "task-api",
   "asyncpg>=0.29,<1",
@@ -27,5 +28,6 @@ packages = ["src/runtime_api"]
 [tool.uv.sources]
 agent-contracts = { workspace = true }
 agent-sdk = { workspace = true }
+algorithm-runtime-engine = { workspace = true }
 capability-registry = { workspace = true }
 task-api = { workspace = true }

@@ -355,6 +355,36 @@ export interface SmartDeleteAnalysis {
   options: SmartDeleteOption[]
 }
 
+export interface RetrievalExplanation {
+  source_type: 'capability' | 'full_graph' | 'subgraph'
+  source_id: string
+  score: number
+  reasons: string[]
+}
+
+export interface GraphOperation {
+  op: string
+  target_node_id?: string | null
+  source_node_id?: string | null
+  reason: string
+}
+
+export interface PlanCandidate {
+  id: string
+  manifest: SolutionManifest
+  score: number
+  score_breakdown: Record<string, number>
+  operations: GraphOperation[]
+  retrieval_explanations: RetrievalExplanation[]
+  is_recommended: boolean
+}
+
+export interface MissingDecision {
+  id: string
+  question: string
+  suggested_answers: string[]
+}
+
 export interface DesignTurnResult {
   response_kind:
     | 'CAPABILITY_ANSWER'
@@ -380,6 +410,10 @@ export interface DesignTurnResult {
   agent_answer?: AgentAnswer | null
   smart_delete_analysis?: SmartDeleteAnalysis | null
   execution_plan: ExecutionPlan | null
+  recommended_plan?: PlanCandidate | null
+  alternative_plans?: PlanCandidate[]
+  retrieval_explanations?: RetrievalExplanation[]
+  pending_decision?: MissingDecision | null
   proposal_id?: string | null
 }
 

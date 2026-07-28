@@ -274,6 +274,16 @@ class BuilderService:
             ManifestValidator(await self._registry(), runtime_version="1.0.0").validate(manifest)
         revision = await self.repository.add_manifest_revision(build, manifest)
         proposal.applied_revision = revision.revision
+        planning_feedback = proposal.validation.get("planning_feedback")
+        if isinstance(planning_feedback, dict):
+            proposal.validation = {
+                **proposal.validation,
+                "planning_feedback": {
+                    **planning_feedback,
+                    "accepted": True,
+                    "changed_after_acceptance": False,
+                },
+            }
         if customization is not None:
             customization.status = "APPLIED"
         readiness = proposal.validation.get("readiness")
@@ -286,9 +296,38 @@ class BuilderService:
             action="manifest.edit_applied",
             resource_type="build",
             resource_id=str(build.id),
-            detail={"proposal_id": str(proposal.id), "revision": revision.revision},
+            detail={
+                "proposal_id": str(proposal.id),
+                "revision": revision.revision,
+                "planning_feedback_token": (
+                    planning_feedback.get("token") if isinstance(planning_feedback, dict) else None
+                ),
+            },
         )
         return manifest
+
+    async def reject_edit(self, *, build: Build, proposal: EditProposalRecord) -> None:
+        if proposal.applied_revision is not None:
+            raise Conflict("an applied edit proposal cannot be rejected")
+        planning_feedback = proposal.validation.get("planning_feedback")
+        if not isinstance(planning_feedback, dict):
+            raise InvalidRequest("proposal has no planning feedback context")
+        proposal.validation = {
+            **proposal.validation,
+            "planning_feedback": {
+                **planning_feedback,
+                "accepted": False,
+            },
+        }
+        await self.repository.audit(
+            action="planning.candidate_rejected",
+            resource_type="build",
+            resource_id=str(build.id),
+            detail={
+                "proposal_id": str(proposal.id),
+                "planning_feedback_token": planning_feedback.get("token"),
+            },
+        )
 
     async def start_evaluation(self, build: Build) -> None:
         current = BuildStatus(build.status)
@@ -381,6 +420,11 @@ class BuilderService:
             build=build,
             report=report.model_dump(mode="json"),
             artifact_id=None,
+        )
+        await self.repository.record_planning_evaluation(
+            build=build,
+            manifest_revision=build.current_manifest_revision,
+            passed=report.passed,
         )
         return report
 
@@ -568,6 +612,11 @@ def proposal_view(proposal: EditProposalRecord) -> EditProposalView:
         invalidated_evidence=validation.get("invalidated_evidence", []),
         valid=bool(validation.get("valid")),
         validation_errors=validation.get("validation_errors", []),
+        planning_feedback=(
+            validation.get("planning_feedback")
+            if isinstance(validation.get("planning_feedback"), dict)
+            else None
+        ),
         created_at=proposal.created_at,
     )
 

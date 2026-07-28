@@ -575,6 +575,41 @@ class BuilderRepository:
             raise ResourceNotFound("current manifest has no evaluation report")
         return evaluation
 
+    async def record_planning_evaluation(
+        self,
+        *,
+        build: Build,
+        manifest_revision: int,
+        passed: bool,
+    ) -> None:
+        """Attach test feedback to the candidate that created this revision.
+
+        The JSON payload keeps the first release lightweight while retaining a
+        durable, auditable record suitable for a later ranking-materialization
+        job.
+        """
+        proposal = await self.session.scalar(
+            select(EditProposalRecord)
+            .where(
+                EditProposalRecord.build_id == build.id,
+                EditProposalRecord.applied_revision == manifest_revision,
+            )
+            .order_by(EditProposalRecord.created_at.desc())
+            .limit(1)
+        )
+        if proposal is None:
+            return
+        planning_feedback = proposal.validation.get("planning_feedback")
+        if not isinstance(planning_feedback, dict):
+            return
+        proposal.validation = {
+            **proposal.validation,
+            "planning_feedback": {
+                **planning_feedback,
+                "evaluation_passed": passed,
+            },
+        }
+
     async def create_review(self, build: Build) -> Review:
         review = Review(
             workspace_id=self.principal.workspace_id,
@@ -722,6 +757,59 @@ class BuilderRepository:
         if release is None:
             raise ResourceNotFound("published solution not found for build")
         return release
+
+    async def published_solution_manifests(self, *, limit: int = 50) -> list[SolutionManifest]:
+        """Return immutable, workspace-scoped workflow seeds for design planning."""
+        releases = await self.session.scalars(
+            select(PublishedSolution)
+            .where(PublishedSolution.workspace_id == self.principal.workspace_id)
+            .order_by(PublishedSolution.created_at.desc())
+            .limit(limit)
+        )
+        return [SolutionManifest.model_validate(release.manifest) for release in releases]
+
+    async def published_planning_context(
+        self,
+        *,
+        limit: int = 50,
+    ) -> tuple[list[SolutionManifest], dict[str, float]]:
+        """Return released graphs plus smoothed reliability from planning feedback.
+
+        The statistics remain rule-based in this release: acceptance and
+        evaluation each contribute one bounded observation, with a neutral
+        Beta(1, 1) prior so newly released workflows are neither promoted nor
+        permanently excluded.
+        """
+        manifests = await self.published_solution_manifests(limit=limit)
+        feedback_records = await self.session.scalars(
+            select(EditProposalRecord)
+            .where(EditProposalRecord.workspace_id == self.principal.workspace_id)
+            .order_by(EditProposalRecord.created_at.desc())
+            .limit(500)
+        )
+        observations: dict[str, list[float]] = {}
+        for proposal in feedback_records:
+            feedback = proposal.validation.get("planning_feedback")
+            candidate = proposal.validation.get("candidate_manifest")
+            if not isinstance(feedback, dict) or not isinstance(candidate, dict):
+                continue
+            candidate_id = candidate.get("id")
+            candidate_version = candidate.get("version")
+            if not isinstance(candidate_id, str) or not isinstance(candidate_version, str):
+                continue
+            values = observations.setdefault(f"{candidate_id}@{candidate_version}", [])
+            for field in ("accepted", "evaluation_passed", "run_succeeded"):
+                value = feedback.get(field)
+                if isinstance(value, bool):
+                    values.append(1.0 if value else 0.0)
+        reliability = {
+            f"{manifest.id}@{manifest.version}": (
+                (1.0 + sum(observations.get(f"{manifest.id}@{manifest.version}", [])))
+                / (2.0 + len(observations.get(f"{manifest.id}@{manifest.version}", [])))
+            )
+            for manifest in manifests
+        }
+        return manifests, reliability
 
     async def release_artifact(self, artifact_id: UUID) -> Artifact:
         artifact = await self.session.scalar(select(Artifact).where(Artifact.id == artifact_id))

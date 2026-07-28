@@ -8,6 +8,7 @@ from agent_contracts import (
     DesignSolutionPayload,
     DesignTurnResponseKind,
     DesignTurnResult,
+    MissingDecision,
     GraphEditProposal,
     RequirementReadinessReport,
     RequirementSpec,
@@ -25,13 +26,19 @@ from agent_contracts.solutions import (
 from langgraph.graph import END, START, StateGraph
 
 from algorithm_core.catalog import CapabilityCatalog
+from algorithm_core.constrained_planning import ConstrainedGraphPlanner, PlanningResult
 from algorithm_core.delivery import RuntimeClassifier
 from algorithm_core.editing import GraphCommandCompiler, commands_from_instruction
+from algorithm_core.errors import CapabilityGapError
 from algorithm_core.paper_solution import (
     build_section_paper_manifest,
     paper_scope_excludes_knowledge,
 )
-from algorithm_core.planning import PlanningModel, WorkflowPlanner
+from algorithm_core.planning_seeds import (
+    HIGH_QUALITY_SEED_RELIABILITY,
+    high_quality_seed_manifests,
+)
+from algorithm_core.planning import PlanningModel
 from algorithm_core.validation import AlgorithmManifestValidator, ManifestValidationError
 
 
@@ -49,6 +56,10 @@ class DesignGraphState(TypedDict, total=False):
     readiness: RequirementReadinessReport
     execution_plan: object
     response: str
+    workspace_id: str | None
+    permissions: frozenset[str]
+    planning_result: PlanningResult
+    pending_decision: MissingDecision
 
 
 class DesignSolutionGraph:
@@ -60,19 +71,32 @@ class DesignSolutionGraph:
         runtime_version: str = "1.0.0",
     ) -> None:
         self.catalog = catalog
-        self.planning_model = planning_model
-        self.planner = WorkflowPlanner(
-            catalog,
-            model=planning_model,
-            runtime_version=runtime_version,
-        )
+        del planning_model
         self.compiler = GraphCommandCompiler(catalog)
         self.validator = AlgorithmManifestValidator(catalog)
         self.classifier = RuntimeClassifier(catalog)
+        self.constrained_planner = ConstrainedGraphPlanner(
+            catalog,
+            runtime_version=runtime_version,
+            reliability_overrides=HIGH_QUALITY_SEED_RELIABILITY,
+        )
+        self.high_quality_seeds = high_quality_seed_manifests(catalog)
         self.graph = self._compile()
 
-    async def execute(self, payload: DesignSolutionPayload) -> DesignTurnResult:
-        state = await self.graph.ainvoke({"request": payload})
+    async def execute(
+        self,
+        payload: DesignSolutionPayload,
+        *,
+        workspace_id: str | None = None,
+        permissions: frozenset[str] = frozenset(),
+    ) -> DesignTurnResult:
+        state = await self.graph.ainvoke(
+            {
+                "request": payload,
+                "workspace_id": workspace_id,
+                "permissions": permissions,
+            }
+        )
         proposal = None
         candidate = state.get("candidate_manifest")
         commands = state.get("commands", [])
@@ -91,6 +115,7 @@ class DesignSolutionGraph:
                 ),
             )
         plan = state.get("execution_plan")
+        planning = state.get("planning_result")
         return DesignTurnResult(
             response_kind=(
                 DesignTurnResponseKind.GRAPH_EDIT_PROPOSAL
@@ -107,6 +132,20 @@ class DesignSolutionGraph:
             readiness=state["readiness"],
             proposal=proposal,
             execution_plan=plan,
+            requirement_delta=planning.requirement_delta if planning is not None else None,
+            goal_dag=planning.goal_dag if planning is not None else None,
+            recommended_plan=planning.recommended if planning is not None else None,
+            alternative_plans=planning.alternatives if planning is not None else [],
+            retrieval_explanations=(
+                planning.retrieval_explanations if planning is not None else []
+            ),
+            pending_decision=state.get("pending_decision"),
+            planning_feedback_token=(
+                f"{payload.requirement_version}:{payload.manifest_revision}:"
+                f"{planning.recommended.id}"
+                if planning is not None and planning.recommended is not None
+                else None
+            ),
         )
 
     def _compile(self) -> Any:
@@ -297,6 +336,17 @@ class DesignSolutionGraph:
 
     def _retrieve_capabilities(self, state: DesignGraphState) -> JsonObject:
         request = state["request"]
+        if state["action"] == "plan":
+            planning = self.constrained_planner.plan(
+                state["requirement"],
+                solution_version=request.solution_version,
+                user_message=request.user_message,
+                historical_manifests=[*request.historical_manifests, *self.high_quality_seeds],
+                historical_reliability=request.historical_reliability,
+                workspace_id=state.get("workspace_id"),
+                permissions=state.get("permissions", frozenset()),
+            )
+            return {"planning_result": planning}
         candidates = self.catalog.retrieve(
             query=f"{state['requirement'].business_goal} {request.user_message}",
             workspace_id=None,
@@ -308,21 +358,26 @@ class DesignSolutionGraph:
 
     async def _plan_graph(self, state: DesignGraphState) -> JsonObject:
         request = state["request"]
-        manifest, _ = await self.planner.build(
-            state["requirement"],
-            solution_version=request.solution_version,
+        planning = state.get("planning_result")
+        if planning is not None and planning.recommended is not None:
+            manifest = planning.recommended.manifest
+            commands: list[GraphCommand] = [AddNodeCommand(node=node) for node in manifest.nodes]
+            commands.extend(ConnectNodesCommand(edge=edge) for edge in manifest.edges)
+            commands.extend(
+                SetEntrypointCommand(entrypoint=entrypoint) for entrypoint in manifest.entrypoints
+            )
+            return {
+                "commands": commands,
+                "patch": [{"op": "add", "path": "", "value": manifest.model_dump(mode="json")}],
+                "candidate_manifest": manifest,
+                "affected_nodes": sorted(node.id for node in manifest.nodes),
+                "pending_decision": _select_pending_decision(state.get("questions", [])),
+            }
+        raise CapabilityGapError(
+            required_input=list(state["requirement"].input_schema.get("required", [])),
+            expected_output=list(state["requirement"].output_schema.get("required", [])),
+            description="当前工作区中没有满足硬约束的数据契约组合",
         )
-        commands: list[GraphCommand] = [AddNodeCommand(node=node) for node in manifest.nodes]
-        commands.extend(ConnectNodesCommand(edge=edge) for edge in manifest.edges)
-        commands.extend(
-            SetEntrypointCommand(entrypoint=entrypoint) for entrypoint in manifest.entrypoints
-        )
-        return {
-            "commands": commands,
-            "patch": [{"op": "add", "path": "", "value": manifest.model_dump(mode="json")}],
-            "candidate_manifest": manifest,
-            "affected_nodes": sorted(node.id for node in manifest.nodes),
-        }
 
     async def _edit_graph(self, state: DesignGraphState) -> JsonObject:
         request = state["request"]
@@ -358,74 +413,39 @@ class DesignSolutionGraph:
                     }
                 ),
             }
-        candidates = self.catalog.retrieve(
-            query=request.user_message,
-            limit=20,
-        )
-        validation_errors: list[str] | None = None
-        for attempt in range(3):
-            try:
-                try:
-                    deterministic_commands = commands_from_instruction(
-                        request.manifest,
-                        request.user_message,
-                        selected_node_ids=request.selected_node_ids,
-                        catalog=self.catalog,
-                        agent_advisor_focus=request.agent_advisor_focus,
-                    )
-                except ValueError:
-                    deterministic_commands = None
-                commands = deterministic_commands
-                if commands is None and self.planning_model is not None:
-                    commands = await self.planning_model.edit(
-                        request.manifest,
-                        request.user_message,
-                        request.selected_node_ids,
-                        candidates,
-                        validation_errors,
-                    )
-                if commands is None:
-                    raise ValueError(
-                        "instruction requires a configured planning model "
-                        "or an explicit graph command"
-                    )
-                if not commands:
-                    return {
-                        "commands": [],
-                        "patch": [],
-                        "candidate_manifest": request.manifest,
-                        "affected_nodes": [],
-                    }
-                candidate, patch, affected = self.compiler.apply(
-                    request.manifest,
-                    commands,
-                )
-                _require_edit_scope(
-                    request.manifest,
-                    affected,
-                    selected_node_ids=request.selected_node_ids,
-                    instruction=request.user_message,
-                )
-                return {
-                    "commands": commands,
-                    "patch": patch,
-                    "candidate_manifest": candidate,
-                    "affected_nodes": affected,
-                }
-            except (ManifestValidationError, ValueError) as exc:
-                if self.planning_model is None:
-                    return {
-                        "commands": [],
-                        "patch": [],
-                        "candidate_manifest": request.manifest,
-                        "affected_nodes": [],
-                    }
-                if attempt >= 2:
-                    raise
-                validation_errors = (
-                    exc.errors if isinstance(exc, ManifestValidationError) else [str(exc)]
-                )
-        raise AssertionError("unreachable edit repair state")
+        try:
+            commands = commands_from_instruction(
+                request.manifest,
+                request.user_message,
+                selected_node_ids=request.selected_node_ids,
+                catalog=self.catalog,
+                agent_advisor_focus=request.agent_advisor_focus,
+            )
+            if not commands:
+                raise ValueError("no deterministic graph operation matched the instruction")
+            candidate, patch, affected = self.compiler.apply(request.manifest, commands)
+            _require_edit_scope(
+                request.manifest,
+                affected,
+                selected_node_ids=request.selected_node_ids,
+                instruction=request.user_message,
+            )
+            return {
+                "commands": commands,
+                "patch": patch,
+                "candidate_manifest": candidate,
+                "affected_nodes": affected,
+            }
+        except (ManifestValidationError, ValueError):
+            # Do not delegate topology creation to an LLM. The next turn can
+            # collect the missing business decision and re-enter constrained
+            # planning instead.
+            return {
+                "commands": [],
+                "patch": [],
+                "candidate_manifest": request.manifest,
+                "affected_nodes": [],
+            }
 
     @staticmethod
     def _apply_commands(_: DesignGraphState) -> JsonObject:
@@ -478,6 +498,20 @@ class DesignSolutionGraph:
     def _compose_response(state: DesignGraphState) -> JsonObject:
         readiness = state["readiness"]
         questions = state.get("questions", [])
+        planning = state.get("planning_result")
+        candidate = state.get("candidate_manifest")
+        change = (
+            _change_summary(state["request"].manifest, candidate)
+            if candidate is not None
+            else []
+        )
+        recommendation = ""
+        if planning is not None and planning.recommended is not None:
+            recommendation = "推荐依据：" + "；".join(
+                reason
+                for item in planning.recommended.retrieval_explanations[:2]
+                for reason in item.reasons[:1]
+            )
         if questions:
             question_text = "\n".join(
                 f"{index + 1}. {item.question}" for index, item in enumerate(questions)
@@ -487,13 +521,41 @@ class DesignSolutionGraph:
                 if state.get("candidate_manifest") is not None
                 else "我已经记录了当前需求。"
             )
-            response = f"{prefix}为了继续完善，请确认：\n{question_text}"
+            response = "\n".join(
+                [
+                    prefix,
+                    f"本轮图变更：{'；'.join(change) or '尚未产生结构变更'}。",
+                    recommendation or "推荐依据：当前仅使用通过硬约束过滤的能力。",
+                    f"本轮最高优先级问题：{question_text}",
+                ]
+            )
         elif readiness.ready_for_release:
-            response = "需求和候选流程已满足发布级完整度，可以确认 Proposal 并进行沙箱测试。"
+            response = "\n".join(
+                [
+                    "当前理解：需求和候选流程已满足发布级完整度。",
+                    f"本轮图变更：{'；'.join(change) or '无'}。",
+                    recommendation or "推荐依据：能力契约、策略和输出覆盖均已通过。",
+                    "下一步：确认 Proposal 并进行沙箱测试。",
+                ]
+            )
         elif readiness.ready_for_test:
-            response = "候选流程已经可以沙箱测试，但发布前仍需补齐发布级约束。"
+            response = "\n".join(
+                [
+                    "当前理解：候选流程已经可以沙箱测试。",
+                    f"本轮图变更：{'；'.join(change) or '无'}。",
+                    recommendation or "推荐依据：当前候选满足可测试数据契约。",
+                    "下一步：补齐发布级约束或进入沙箱测试。",
+                ]
+            )
         else:
-            response = "当前信息已更新，但候选流程尚未达到可测试状态。"
+            response = "\n".join(
+                [
+                    "当前理解：需求信息已更新。",
+                    f"本轮图变更：{'；'.join(change) or '尚未产生可测试图'}。",
+                    recommendation or "推荐依据：仍需补齐必要约束。",
+                    "下一步：补齐最高优先级问题后重新生成候选图。",
+                ]
+            )
         return {"response": response}
 
 
@@ -558,6 +620,51 @@ def detect_clarification_questions(
             )
         )
     return questions
+
+
+def _select_pending_decision(questions: list[ClarificationQuestion]) -> MissingDecision | None:
+    """Choose one question by expected value, keeping business phrasing intact."""
+
+    if not questions:
+        return None
+    category_scores = {
+        "approval": (0.95, 0.80, 0.80, True),
+        "integration": (0.90, 0.75, 0.70, True),
+        "failure": (0.75, 0.70, 0.60, True),
+        "business_rule": (0.80, 0.70, 0.55, False),
+        "assumption": (0.65, 0.60, 0.45, True),
+        "input": (0.65, 0.70, 0.35, False),
+        "output": (0.80, 0.70, 0.45, False),
+    }
+    decisions: list[MissingDecision] = []
+    for question in questions:
+        impact, uncertainty, risk, blocking = category_scores[question.category]
+        if question.blocking_level == "release":
+            blocking = True
+        decisions.append(
+            MissingDecision(
+                id=question.id,
+                question=question.question,
+                category=(
+                    question.category
+                    if question.category in {"business_rule", "approval", "failure", "integration"}
+                    else "business_rule"
+                ),
+                graph_impact=impact,
+                uncertainty=uncertainty,
+                risk=risk,
+                user_cost=0.25,
+                blocking=blocking,
+                suggested_answers=question.suggested_answers,
+            )
+        )
+    return max(
+        decisions,
+        key=lambda item: (
+            item.graph_impact * item.uncertainty * item.risk / item.user_cost,
+            item.id,
+        ),
+    )
 
 
 def evaluate_requirement_readiness(

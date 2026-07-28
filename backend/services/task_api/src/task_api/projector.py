@@ -313,6 +313,26 @@ class BusinessDomainProjector:
                         if result.execution_plan
                         else None
                     ),
+                    "planning_feedback": (
+                        {
+                            "token": result.planning_feedback_token,
+                            "candidate_id": result.recommended_plan.id,
+                            "accepted": None,
+                            "operations": [
+                                operation.model_dump(mode="json")
+                                for operation in result.recommended_plan.operations
+                            ],
+                            "alternatives": [
+                                candidate.id for candidate in result.alternative_plans
+                            ],
+                            "retrieval_sources": [
+                                item.model_dump(mode="json")
+                                for item in result.retrieval_explanations
+                            ],
+                        }
+                        if result.planning_feedback_token and result.recommended_plan
+                        else None
+                    ),
                 },
                 created_by=task.created_by,
             )

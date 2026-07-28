@@ -174,23 +174,34 @@ class AlgorithmManifestValidator:
             node_id for entrypoint in manifest.entrypoints for node_id in entrypoint.start_nodes
         }
         node_by_id = {node.id: node for node in manifest.nodes}
-        available: set[str] = set()
-        for node_id in start_nodes:
-            capability = capability_by_node.get(node_id)
-            if capability is not None:
-                available.update(capability.requires)
         indegree = {node.id: len(incoming[node.id]) for node in manifest.nodes}
         queue = deque(sorted(node_id for node_id, degree in indegree.items() if degree == 0))
+        must_after: dict[str, set[str]] = {}
+        may_after: dict[str, set[str]] = {}
         while queue:
             node_id = queue.popleft()
             capability = capability_by_node.get(node_id)
             if capability is not None:
-                missing = set(capability.requires) - available
+                predecessors = sorted(incoming[node_id])
+                if not predecessors:
+                    # The entrypoint schema is checked by the API. A start node may
+                    # consume any declared runtime input, but it cannot satisfy a
+                    # non-start node on a different path.
+                    must_before = set(capability.requires)
+                    may_before = set(capability.requires)
+                else:
+                    predecessor_must = [must_after[source] for source in predecessors]
+                    predecessor_may = [may_after[source] for source in predecessors]
+                    must_before = set.intersection(*predecessor_must)
+                    may_before = set().union(*predecessor_may)
+                missing = set(capability.requires) - must_before
                 if missing and node_id not in start_nodes:
                     errors.append(
-                        f"node {node_id} requires unavailable state fields: {sorted(missing)}"
+                        f"node {node_id} requires fields not guaranteed on every incoming path: "
+                        f"{sorted(missing)}"
                     )
-                available.update(capability.provides)
+                must_after[node_id] = must_before | set(capability.provides)
+                may_after[node_id] = may_before | set(capability.provides)
                 if capability.id == "control.dynamic-agent":
                     dynamic_config = DynamicAgentConfig.model_validate(node_by_id[node_id].config)
                     completion_required = dynamic_config.completion_schema.get(
@@ -198,14 +209,22 @@ class AlgorithmManifestValidator:
                         [],
                     )
                     if isinstance(completion_required, list):
-                        available.update(str(item) for item in completion_required)
+                        dynamic_fields = {str(item) for item in completion_required}
+                        must_after[node_id].update(dynamic_fields)
+                        may_after[node_id].update(dynamic_fields)
             for target in sorted(outgoing[node_id]):
                 indegree[target] -= 1
                 if indegree[target] == 0:
                     queue.append(target)
-        missing_outputs = set(required_outputs) - available
+        terminals = [node.id for node in manifest.nodes if not outgoing[node.id]]
+        terminal_states = [must_after[node_id] for node_id in terminals if node_id in must_after]
+        guaranteed_outputs = set.intersection(*terminal_states) if terminal_states else set()
+        missing_outputs = set(required_outputs) - guaranteed_outputs
         if missing_outputs:
-            errors.append(f"workflow cannot produce required outputs: {sorted(missing_outputs)}")
+            errors.append(
+                "workflow cannot produce required outputs on every terminal path: "
+                f"{sorted(missing_outputs)}"
+            )
 
     def _validate_dynamic_node(
         self,
