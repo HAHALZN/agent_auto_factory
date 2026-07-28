@@ -110,6 +110,35 @@
       "title": "BudgetSpec",
       "type": "object"
     },
+    "BusinessBlockLocalizedText": {
+      "additionalProperties": false,
+      "description": "Human-facing business-block copy for one BCP-47 locale.",
+      "properties": {
+        "description": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Description",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "goal": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Goal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "display_name"
+      ],
+      "title": "BusinessBlockLocalizedText",
+      "type": "object"
+    },
     "BusinessBlockSpec": {
       "additionalProperties": false,
       "properties": {
@@ -148,6 +177,13 @@
           "default": "",
           "title": "Goal",
           "type": "string"
+        },
+        "i18n": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BusinessBlockLocalizedText"
+          },
+          "title": "I18N",
+          "type": "object"
         },
         "id": {
           "pattern": "^[a-z][a-z0-9_-]*$",
@@ -872,6 +908,21 @@
       ],
       "default": null,
       "title": "Customization Request Id"
+    },
+    "historical_manifests": {
+      "items": {
+        "$ref": "#/$defs/SolutionManifest"
+      },
+      "maxItems": 50,
+      "title": "Historical Manifests",
+      "type": "array"
+    },
+    "historical_reliability": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Historical Reliability",
+      "type": "object"
     },
     "kind": {
       "const": "DESIGN_SOLUTION",

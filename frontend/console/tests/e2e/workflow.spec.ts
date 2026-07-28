@@ -8,13 +8,13 @@ test('general questions are answered without creating an algorithm task', async 
   })
   await page.goto('/')
 
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
   await goal.fill('你好，有哪些业务流程？')
   await goal.press('Enter')
 
-  await expect(page.getByText('当前可以从三类典型场景开始：')).toBeVisible()
+  await expect(page.getByText('任何可描述清楚的业务场景都可以开始构建。')).toBeVisible()
   await expect(page.getByText('当前状态：尚未开始构建流程。')).toBeVisible()
-  await expect(page.getByRole('button', { name: '构建论文分析流程' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '描述业务目标' })).toBeVisible()
   await expect.poll(() => designTaskRequests).toBe(0)
   await expect(page.locator('.processing-banner')).toHaveCount(0)
 })
@@ -48,7 +48,7 @@ test('design submission shows an elapsed processing timer', async ({ page }) => 
     await route.abort()
   })
   await page.goto('/')
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
   await goal.fill('分析上传的论文')
   await goal.press('Enter')
 
@@ -62,8 +62,8 @@ test('selected dynamic Agent actively guides a business user through configurati
   page,
 }) => {
   await page.goto('/')
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
-  await goal.fill('动态选择 MRONJ 原子能力完成风险评估')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
+  await goal.fill('动态选择通用原子能力完成结构化内容处理')
   await goal.press('Enter')
   await expect(page.getByText('正在预览候选修改')).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: '应用为新版本' }).click()
@@ -91,8 +91,8 @@ test('candidate controls live beside layout and can discard without changing rev
   page,
 }) => {
   await page.goto('/')
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
-  await goal.fill('动态选择 MRONJ 原子能力完成风险评估')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
+  await goal.fill('动态选择通用原子能力完成结构化内容处理')
   await goal.press('Enter')
 
   const actions = page.locator('.canvas-actions')
@@ -117,8 +117,8 @@ test('designer can clarify, confirm, and sandbox a conversational design', async
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '对话式 Agent 自动工厂' })).toBeVisible()
 
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
-  await goal.fill('构建 MRONJ 风险评估 Agent，根据患者描述生成结构化评估结果')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
+  await goal.fill('构建结构化内容处理 Agent，根据输入生成符合约束的结果')
   await goal.press('Enter')
 
   await expect(
@@ -188,8 +188,8 @@ test('designer can clarify, confirm, and sandbox a conversational design', async
 
 test('designer can click an Agent and change its budget through chat', async ({ page }) => {
   await page.goto('/')
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
-  await goal.fill('动态选择 MRONJ 原子能力完成风险评估')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
+  await goal.fill('动态选择通用原子能力完成结构化内容处理')
   await goal.press('Enter')
 
   await expect(page.getByText('正在预览候选修改')).toBeVisible({
@@ -226,7 +226,7 @@ test('designer can click an Agent and change its budget through chat', async ({ 
 
 test('paper QA can remove knowledge analysis and explain node editability', async ({ page }) => {
   await page.goto('/')
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
   await goal.fill('分析上传的论文并生成完整的可追溯分析结果')
   await goal.press('Enter')
 
@@ -271,7 +271,7 @@ test('paper knowledge deletion shows validated related-flow options before apply
   page,
 }) => {
   await page.goto('/')
-  const goal = page.getByPlaceholder('例如：读取投诉并分类……')
+  const goal = page.getByPlaceholder('例如：输入是什么，需要完成什么处理，最终希望得到什么结果……')
   await goal.fill('分析上传的论文并生成完整的可追溯分析结果')
   await goal.press('Enter')
 

@@ -43,7 +43,10 @@ class PersistedResultClient:
 
 @pytest.mark.asyncio
 async def test_worker_client_falls_back_to_persisted_result_without_redis() -> None:
-    request = envelope("mronj.profile-extract", {"message": "地舒单抗"})
+    request = envelope(
+        "evaluation.schema-validity",
+        {"candidate": {"answer": "ok"}, "schema": {"type": "object"}},
+    )
     client = WorkerClient(
         Settings(
             _env_file=None,

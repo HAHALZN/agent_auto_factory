@@ -10,18 +10,18 @@ from builder_api.conversation import route_conversation
 
 def _capability() -> CapabilityManifest:
     return CapabilityManifest(
-        id="mronj.risk-score",
+        id="paper.synthesize",
         version="1.0.0",
         owner="algorithm",
         kind=CapabilityKind.TASK,
         status=CapabilityStatus.STABLE,
-        display_name="计算颌骨坏死风险",
-        description="根据结构化病历计算 MRONJ 风险。",
-        tags=["风险评估", "MRONJ"],
-        business_examples=["评估患者颌骨坏死风险"],
+        display_name="生成论文分析报告",
+        description="根据已有的证据和知识生成论文分析报告。",
+        tags=["论文", "分析"],
+        business_examples=["生成结构化论文分析报告"],
         input_schema={"type": "object"},
         output_schema={"type": "object"},
-        executor_ref="mronj.risk-score",
+        executor_ref="paper.synthesize",
     )
 
 
@@ -52,7 +52,7 @@ def test_help_and_workflow_examples_have_specific_answers() -> None:
     )
 
     assert examples.question_kind is GeneralQuestionKind.WORKFLOW_EXAMPLES
-    assert "论文分析" in examples.reply
+    assert "任何可描述清楚的业务场景" in examples.reply
     assert help_answer.question_kind is GeneralQuestionKind.USAGE_HELP
     assert "候选流程图" in help_answer.reply
 
@@ -72,14 +72,14 @@ def test_ambiguous_question_is_clarified_with_current_context() -> None:
 
 def test_capability_question_returns_catalog_backed_card_data() -> None:
     result = route_conversation(
-        "计算颌骨坏死风险这个原子能力做什么？",
+        "生成论文分析报告这个原子能力做什么？",
         has_active_design=False,
         selected_node_ids=[],
         capabilities=[_capability()],
     )
 
     assert result.intent is ConversationIntent.CAPABILITY_QA
-    assert [item.id for item in result.capabilities] == ["mronj.risk-score"]
+    assert [item.id for item in result.capabilities] == ["paper.synthesize"]
 
 
 def test_only_explicit_goal_starts_workflow_build() -> None:

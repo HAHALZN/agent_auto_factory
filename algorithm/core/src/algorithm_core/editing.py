@@ -395,18 +395,6 @@ def commands_from_instruction(
     ):
         return [CreateParallelGroupCommand(node_ids=selected)]
 
-    if _requests_consultation_removal(instruction):
-        removable_capabilities = {
-            "mronj.consultation-generate",
-            "response.compose",
-        }
-        removable_nodes = [
-            node.id for node in manifest.nodes if node.capability.id in removable_capabilities
-        ]
-        if not removable_nodes:
-            raise ValueError("manifest does not contain a consultation output path")
-        return [RemoveNodeCommand(node_id=node_id) for node_id in removable_nodes]
-
     if any(
         marker in lowered
         for marker in (
@@ -615,13 +603,8 @@ def _referenced_capabilities(
     instruction: str,
 ) -> list[CapabilityManifest]:
     aliases = {
-        "提取患者风险画像": "mronj.profile-extract",
-        "校验结构化信息": "structured-data.validate",
-        "计算颌骨坏死风险": "mronj.risk-score",
-        "生成会诊建议": "mronj.consultation-generate",
-        "整理最终业务结果": "response.compose",
         "按结构生成内容": "llm.structured-generate",
-        "接收并整理论文": "paper.ingest",
+        "规范化论文内容": "paper.normalize",
         "解析论文结构": "paper.structure-parse",
         "理解论文片段": "paper.chunk-understand",
         "分析论文章节": "paper.section-analyze",
@@ -750,29 +733,6 @@ def _coerce_open_config_value(raw_value: str, schema: dict[str, object]) -> obje
     if value_type == "number":
         return float(raw_value)
     return raw_value
-
-
-def _requests_consultation_removal(instruction: str) -> bool:
-    normalized = re.sub(r"\s+", "", instruction.lower())
-    return any(
-        marker in normalized
-        for marker in (
-            "不需要会诊",
-            "不要会诊",
-            "不生成会诊",
-            "不想生成会诊",
-            "不想要会诊",
-            "不用生成会诊",
-            "删除会诊",
-            "移除会诊",
-            "去掉会诊",
-            "取消会诊",
-            "只输出风险评估",
-            "仅输出风险评估",
-            "只需要风险评估",
-            "仅需要风险评估",
-        )
-    )
 
 
 def _node_index(data: dict[str, object], node_id: str) -> int:

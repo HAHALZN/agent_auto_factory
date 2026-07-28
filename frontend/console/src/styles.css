@@ -108,6 +108,28 @@ body {
   justify-content: flex-end;
 }
 
+.capability-language-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  color: var(--clinical-text-secondary);
+  font-size: 12px;
+  background: white;
+  border: 1px solid var(--clinical-border);
+  border-radius: 999px;
+}
+
+.capability-language-selector select {
+  min-width: 82px;
+  padding: 2px 4px;
+  color: var(--clinical-text-primary);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
 .model-runtime-chip {
   padding: 7px 10px;
   color: var(--clinical-warning);
@@ -130,14 +152,21 @@ body {
 
 .processing-banner {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 11px;
+  min-height: 148px;
   margin-bottom: 14px;
   padding: 10px 13px;
   color: var(--clinical-brand);
   background: var(--clinical-brand-soft);
   border: 1px solid var(--clinical-border-selected);
   border-radius: 10px;
+}
+
+.processing-banner:not(.active) {
+  color: var(--clinical-text-secondary);
+  background: var(--clinical-surface-quiet);
+  border-color: var(--clinical-border);
 }
 
 .processing-banner > div {
@@ -154,18 +183,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.processing-stop {
-  margin-left: auto;
-  padding: 5px 11px;
-  color: var(--clinical-danger);
-  font-size: 12px;
-  font-weight: 700;
-  background: var(--clinical-surface);
-  border: 1px solid #f0c9c6;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
 .processing-spinner {
   width: 16px;
   height: 16px;
@@ -174,6 +191,13 @@ body {
   border-top-color: var(--clinical-brand);
   border-radius: 50%;
   animation: processing-spin 0.8s linear infinite;
+}
+
+.processing-banner:not(.active) .processing-spinner {
+  margin-top: 1px;
+  border-color: var(--clinical-border-selected);
+  border-top-color: var(--clinical-text-secondary);
+  animation: none;
 }
 
 @keyframes processing-spin {
@@ -498,6 +522,12 @@ body {
   border: 1px solid var(--clinical-border-selected);
   border-radius: 999px;
   cursor: pointer;
+}
+
+button.pause-analysis {
+  color: var(--clinical-danger);
+  background: var(--clinical-surface);
+  border-color: #f0c9c6;
 }
 
 .capability-answer-facts,
@@ -889,6 +919,234 @@ button.suggestion {
   min-width: 180px;
   padding: 10px 12px;
   text-align: left;
+}
+
+.vue-flow__node.fold-group-context {
+  min-width: 230px;
+  background: #f2f7ff;
+  border: 1px solid #89afe9;
+  border-radius: 12px;
+  box-shadow: 0 5px 18px rgb(38 113 214 / 12%);
+}
+
+.vue-flow__node.fold-group-context.expanded {
+  min-width: 260px;
+  background: #f8fbff;
+  border-style: dashed;
+}
+
+.fold-group-node {
+  display: grid;
+  gap: 5px;
+  padding: 11px 13px;
+  cursor: grab;
+  user-select: none;
+}
+
+.fold-group-context.expanded .fold-group-node {
+  cursor: grab;
+}
+
+.vue-flow__edge.expanded-bypass .vue-flow__edge-path {
+  stroke: #7b8798;
+  stroke-width: 1.5;
+  stroke-dasharray: 7 5;
+}
+
+.vue-flow__edge.expanded-detail-edge .vue-flow__edge-path {
+  stroke: #2f72c7;
+  stroke-width: 2.25;
+}
+
+.fold-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fold-group-title strong {
+  color: var(--clinical-brand);
+  font-size: 13px;
+}
+
+.fold-group-title span,
+.fold-group-node small {
+  color: var(--clinical-text-secondary);
+  font-size: 10px;
+}
+
+.business-block-detail > p {
+  margin: 0;
+  color: var(--clinical-text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.business-block-member-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.business-block-member-list > strong {
+  color: var(--clinical-text-primary);
+  font-size: 12px;
+}
+
+.business-block-member-list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 9px;
+  text-align: left;
+  cursor: pointer;
+  background: #f7faff;
+  border: 1px solid #c8daf4;
+  border-radius: 7px;
+}
+
+.business-block-member-list button:hover {
+  background: #edf5ff;
+  border-color: #86ade5;
+}
+
+.business-block-member-list button span {
+  color: var(--clinical-brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.business-block-member-list button small {
+  color: var(--clinical-text-secondary);
+  font-size: 10px;
+}
+
+.vue-flow__node.boundary-node {
+  min-width: 72px;
+  padding: 0;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  background: #3779cb;
+  border: 1px solid #1e5fa9;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgb(30 95 169 / 18%);
+}
+
+.vue-flow__node.boundary-node.end {
+  background: #3c8a5d;
+  border-color: #22633e;
+}
+
+.boundary-block-node {
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+
+.vue-flow__edge.boundary-edge .vue-flow__edge-path {
+  stroke: #8db4e9;
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.subflow-inspector {
+  position: absolute;
+  z-index: 7;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(520px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  min-height: 300px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #89afe9;
+  border-radius: 12px;
+  box-shadow: 0 16px 42px rgb(26 73 137 / 22%);
+}
+
+.subflow-inspector-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  background: #f2f7ff;
+  border-bottom: 1px solid #c8daf4;
+}
+
+.subflow-inspector-header > div {
+  display: grid;
+  gap: 3px;
+}
+
+.subflow-inspector-header strong {
+  color: var(--clinical-brand);
+  font-size: 14px;
+}
+
+.subflow-inspector-header small {
+  color: var(--clinical-text-secondary);
+  font-size: 11px;
+}
+
+.subflow-graph-scroll {
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+  background:
+    linear-gradient(#edf2f8 1px, transparent 1px),
+    linear-gradient(90deg, #edf2f8 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.subflow-graph {
+  position: relative;
+}
+
+.subflow-edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.subflow-edges path {
+  fill: none;
+  stroke: #5d8fd7;
+  stroke-width: 2;
+}
+
+.subflow-step {
+  position: absolute;
+  display: grid;
+  gap: 3px;
+  width: 184px;
+  min-height: 64px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #9fbde5;
+  border-radius: 8px;
+  box-shadow: 0 2px 7px rgb(33 87 155 / 12%);
+}
+
+.subflow-step strong {
+  color: var(--clinical-text-primary);
+  font-size: 12px;
+}
+
+.subflow-step small,
+.subflow-step span {
+  overflow: hidden;
+  color: var(--clinical-text-secondary);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .node-title {
@@ -1330,6 +1588,115 @@ button.discard-proposal {
 .processing-event-cards {
   margin-top: 8px;
   min-width: min(480px, 72vw);
+}
+
+.planning-progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.planning-progress-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(112px, 1fr);
+  gap: 1px 7px;
+  flex: 1 0 142px;
+  min-width: 142px;
+  padding: 2px 12px 4px 0;
+  color: var(--clinical-text-secondary);
+}
+
+.planning-progress-stage:not(:last-child)::after {
+  position: absolute;
+  top: 9px;
+  right: 0;
+  left: 18px;
+  height: 2px;
+  content: '';
+  background: var(--clinical-border);
+}
+
+.planning-progress-marker {
+  z-index: 1;
+  grid-row: span 2;
+  width: 12px;
+  height: 12px;
+  margin: 3px;
+  background: var(--clinical-surface);
+  border: 2px solid var(--clinical-border);
+  border-radius: 50%;
+}
+
+.planning-progress-stage strong,
+.planning-progress-stage small {
+  z-index: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.planning-progress-stage strong {
+  color: var(--clinical-text-secondary);
+  font-size: 11px;
+}
+
+.planning-progress-stage small {
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.planning-progress-stage.running .planning-progress-marker {
+  border-color: var(--clinical-brand);
+  box-shadow: 0 0 0 4px rgb(38 110 185 / 13%);
+  animation: planning-progress-pulse 1.2s ease-in-out infinite;
+}
+
+.planning-progress-stage.succeeded,
+.planning-progress-stage.waiting_user {
+  color: var(--clinical-success);
+}
+
+.planning-progress-stage.succeeded .planning-progress-marker,
+.planning-progress-stage.waiting_user .planning-progress-marker {
+  background: var(--clinical-success);
+  border-color: var(--clinical-success);
+}
+
+.planning-progress-stage.succeeded:not(:last-child)::after,
+.planning-progress-stage.waiting_user:not(:last-child)::after {
+  background: var(--clinical-success);
+}
+
+.planning-progress-stage.succeeded strong,
+.planning-progress-stage.waiting_user strong {
+  color: var(--clinical-success);
+}
+
+.planning-progress-stage.failed .planning-progress-marker {
+  background: var(--clinical-danger);
+  border-color: var(--clinical-danger);
+}
+
+.planning-progress-stage.failed strong {
+  color: var(--clinical-danger);
+}
+
+.processing-event-details {
+  margin-top: 8px;
+}
+
+.processing-event-details summary {
+  cursor: pointer;
+  color: var(--clinical-text-secondary);
+  font-size: 11px;
+}
+
+@keyframes planning-progress-pulse {
+  50% { transform: scale(1.15); }
 }
 
 .sandbox-details {

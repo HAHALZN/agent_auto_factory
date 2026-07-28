@@ -5,7 +5,6 @@ from typing import Any
 from pydantic import BaseModel
 
 from agent_contracts.capabilities import CapabilityManifest
-from agent_contracts.mronj import MRONJRecordInput, MRONJResult, MRONJTextInput
 from agent_contracts.requirements import RequirementSpec
 from agent_contracts.runtime import CapabilityResult, InvocationEnvelope, RunEvent
 from agent_contracts.solutions import SolutionLock, SolutionManifest
@@ -18,9 +17,6 @@ PUBLIC_CONTRACTS: tuple[type[BaseModel], ...] = (
     InvocationEnvelope,
     CapabilityResult,
     RunEvent,
-    MRONJTextInput,
-    MRONJRecordInput,
-    MRONJResult,
 )
 
 

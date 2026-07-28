@@ -34,20 +34,20 @@ def capability_ref(name: str) -> CapabilityRef:
 
 def manifest(*, edges: list[ManifestEdge] | None = None) -> SolutionManifest:
     return SolutionManifest(
-        id="mronj.consultation",
+        id="generic.analysis",
         version="1.0.0",
-        name="MRONJ Consultation",
+        name="Generic Analysis",
         entrypoints=[
             ManifestEntrypoint(
-                name="consult_text",
-                input_schema_ref="schemas/mronj-text-input.v1.json",
-                output_schema_ref="schemas/mronj-result.v1.json",
+                name="generate",
+                input_schema_ref="schemas/generic-structured-input.v1.json",
+                output_schema_ref="schemas/generic-structured-output.v1.json",
                 start_nodes=["extract"],
             )
         ],
         nodes=[
-            ManifestNode(id="extract", capability=capability_ref("mronj.profile-extract")),
-            ManifestNode(id="score", capability=capability_ref("mronj.risk-score")),
+            ManifestNode(id="extract", capability=capability_ref("document.extract")),
+            ManifestNode(id="score", capability=capability_ref("evaluation.schema-validity")),
         ],
         edges=edges or [ManifestEdge(source="extract", target="score")],
     )
@@ -57,8 +57,8 @@ def test_contracts_reject_unknown_fields() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         RequirementSpec.model_validate(
             {
-                "business_goal": "Assess MRONJ risk",
-                "audience_roles": ["oral_clinician"],
+                "business_goal": "Validate structured output",
+                "audience_roles": ["operator"],
                 "input_schema": {"type": "object"},
                 "output_schema": {"type": "object"},
                 "unknown": "must not be silently accepted",
@@ -88,9 +88,9 @@ def test_run_request_cannot_forge_workspace_from_body() -> None:
             {
                 "workspace_id": "forged-workspace",
                 "thread_id": "thread-id",
-                "solution_id": "mronj.consultation",
+                "solution_id": "generic.analysis",
                 "solution_version": "1.0.0",
-                "entrypoint": "consult_text",
+                "entrypoint": "generate",
                 "input": {"message": "redacted"},
             }
         )
@@ -98,8 +98,8 @@ def test_run_request_cannot_forge_workspace_from_body() -> None:
 
 def test_requirement_cannot_confirm_with_blockers() -> None:
     requirement = RequirementSpec(
-        business_goal="Assess MRONJ risk",
-        audience_roles=["oral_clinician"],
+        business_goal="Validate structured output",
+        audience_roles=["operator"],
         input_schema={"type": "object"},
         output_schema={"type": "object"},
         data_sensitivity=DataSensitivity.RESTRICTED,
@@ -181,14 +181,14 @@ def test_design_payload_is_discriminated_and_bootstrap_revision_is_zero() -> Non
 
 def test_capability_answer_contract_cannot_carry_graph_mutations() -> None:
     spec = RequirementSpec(
-        business_goal="Assess MRONJ risk",
+        business_goal="Validate structured output",
         audience_roles=["designer"],
         input_schema={"type": "object", "properties": {"message": {}}},
         output_schema={"type": "object", "properties": {"result": {}}},
     )
     answer = CapabilityAnswer(
         selected_node_ids=["score"],
-        capability_refs=[capability_ref("mronj.risk-score")],
+        capability_refs=[capability_ref("evaluation.schema-validity")],
         answer="The selected capability scores risk.",
         purpose="Calculate a risk assessment from a validated profile.",
         required_inputs=["patient_profile"],
@@ -236,7 +236,7 @@ def test_agent_answer_contract_is_read_only() -> None:
         selected_node_ids=["dynamic_agent"],
         answer="The Agent selects the next allowed capability.",
         goals=["Complete the requested analysis"],
-        allowed_capabilities=[capability_ref("mronj.risk-score")],
+        allowed_capabilities=[capability_ref("evaluation.schema-validity")],
         max_steps=12,
         max_total_seconds=300,
         max_model_tokens=30_000,

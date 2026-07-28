@@ -118,6 +118,28 @@ class FakePlanningModel:
         return []
 
 
+class PlanningStageObserver:
+    def __init__(self) -> None:
+        self.events: list[dict[str, object]] = []
+
+    async def planning_stage(
+        self,
+        *,
+        stage: str,
+        status: str,
+        summary: str,
+        metrics: dict[str, int | float],
+    ) -> None:
+        self.events.append(
+            {
+                "stage": stage,
+                "status": status,
+                "summary": summary,
+                "metrics": metrics,
+            }
+        )
+
+
 class BranchingPlanningModel(FakePlanningModel):
     async def plan(
         self,
@@ -214,6 +236,41 @@ async def test_design_graph_creates_bootstrap_proposal_without_confirming_infere
     assert result.requirement.confirmed_information["latest_user_statement"] == source.business_goal
     assert result.readiness.ready_for_test is True
     assert result.readiness.ready_for_release is False
+
+
+@pytest.mark.asyncio
+async def test_design_graph_emits_safe_planning_stage_progress() -> None:
+    catalog = CapabilityCatalog(
+        [
+            capability("complaint.classify", requires=["message"], provides=["category"]),
+            capability("complaint.reply", requires=["category"], provides=["reply"]),
+        ]
+    )
+    observer = PlanningStageObserver()
+
+    await DesignSolutionGraph(catalog).execute(
+        DesignSolutionPayload(
+            requirement=requirement(),
+            requirement_version=1,
+            manifest_revision=0,
+            user_message="读取投诉、分类并生成回复草稿",
+        ),
+        observer=observer,
+    )
+
+    assert [(event["stage"], event["status"]) for event in observer.events] == [
+        ("requirement_understanding", "running"),
+        ("requirement_understanding", "succeeded"),
+        ("capability_retrieval", "running"),
+        ("capability_retrieval", "succeeded"),
+        ("goal_decomposition", "succeeded"),
+        ("candidate_synthesis", "running"),
+        ("candidate_synthesis", "succeeded"),
+        ("graph_validation", "running"),
+        ("graph_validation", "succeeded"),
+        ("candidate_ready", "waiting_user"),
+    ]
+    assert all("读取投诉" not in str(event) for event in observer.events)
 
 
 def test_gap_detector_is_stable_and_limits_are_applied_by_graph() -> None:

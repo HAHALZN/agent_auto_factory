@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from time import monotonic
@@ -45,9 +46,33 @@ class ModelGateway:
         secret_resolver: SecretResolver,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        client: httpx.AsyncClient | None = None,
     ) -> None:
+        if transport is not None and client is not None:
+            raise ValueError("transport and client cannot be configured together")
         self.secret_resolver = secret_resolver
         self.transport = transport
+        self.client = client
+
+    @asynccontextmanager
+    async def _request_client(self, profile: ModelProfile) -> AsyncIterator[httpx.AsyncClient]:
+        """Use an injected lifecycle client when one is available.
+
+        Short-lived callers retain the existing behaviour. API services can inject a
+        client created during application startup, which preserves HTTP keep-alive
+        connections across model calls without giving the gateway ownership of its
+        lifecycle.
+        """
+
+        if self.client is not None:
+            yield self.client
+            return
+        async with httpx.AsyncClient(
+            base_url=profile.base_url.rstrip("/"),
+            timeout=profile.timeout_seconds,
+            transport=self.transport,
+        ) as client:
+            yield client
 
     async def structured_generate(
         self,
@@ -62,15 +87,12 @@ class ModelGateway:
         body: object | None = None
         for attempt in range(profile.max_retries + 1):
             try:
-                async with httpx.AsyncClient(
-                    base_url=profile.base_url.rstrip("/"),
-                    timeout=profile.timeout_seconds,
-                    transport=self.transport,
-                ) as client:
+                async with self._request_client(profile) as client:
                     response = await client.post(
                         endpoint,
                         headers={"Authorization": f"Bearer {api_key}"},
                         json=payload,
+                        timeout=profile.timeout_seconds,
                     )
                     response.raise_for_status()
                     body = response.json()
@@ -121,16 +143,13 @@ class ModelGateway:
         api_key = await self.secret_resolver.resolve(profile.api_key_secret_ref)
         endpoint, payload = _text_stream_request(profile, messages)
         try:
-            async with httpx.AsyncClient(
-                base_url=profile.base_url.rstrip("/"),
-                timeout=profile.timeout_seconds,
-                transport=self.transport,
-            ) as client:
+            async with self._request_client(profile) as client:
                 async with client.stream(
                     "POST",
                     endpoint,
                     headers={"Authorization": f"Bearer {api_key}"},
                     json=payload,
+                    timeout=profile.timeout_seconds,
                 ) as response:
                     response.raise_for_status()
                     async for line in response.aiter_lines():

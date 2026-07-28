@@ -1,9 +1,10 @@
 # Agent Auto Factory
 
 Agent Auto Factory is a manifest-driven platform for turning structured business
-requirements into reviewed, evaluated, immutable agent solutions. Version 1
-ships the complete MRONJ pilot path while keeping business rules out of the
-runtime service. The algorithm plane also includes a traceable paper-analysis
+requirements into reviewed, evaluated, immutable agent solutions. The built-in
+layer focuses on reusable file, document, structured-generation, evaluation,
+and orchestration capabilities; domain workflows are installed separately.
+The algorithm plane also includes a traceable paper-analysis
 sandbox and customer customization engine with versioned resources,
 deterministic fallbacks, evidence links, lineage, and workspace-scoped artifacts.
 

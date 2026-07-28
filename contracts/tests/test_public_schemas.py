@@ -11,10 +11,6 @@ def test_public_contract_bundle_is_strict_and_versioned() -> None:
         "InvocationEnvelope",
         "CapabilityResult",
         "RunEvent",
-        "MRONJTextInput",
-        "MRONJRecordInput",
-        "MRONJResult",
     }
     assert set(schemas) == expected
     assert all(schema.get("additionalProperties") is False for schema in schemas.values())
-    assert schemas["MRONJResult"]["properties"]["schema_version"]["const"] == "mronj.result.v1"

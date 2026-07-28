@@ -57,17 +57,9 @@ against the 500 ms ordinary-API target. The 100-way saturation sample measured
 p95 1858.2 ms; this is retained as capacity evidence, not represented as meeting
 the ordinary-load latency target.
 
-Text and real PDF paths both produced `mronj.result.v1`; PDF provenance recorded
-`pypdf`, a reviewed `patient_profile_override` was applied by
-`mronj.profile-extract@1.0.1`, deterministic scoring returned `very_high`, and
-the public result excluded the original message. Two Runs pinned to Solution
-`1.0.0` returned byte-equivalent JSON results with the same Manifest hash after
-newer releases existed.
-
 Published manifests pin every release Schema, Prompt, Policy, Knowledge file,
 Model Profile, and Evaluation Set by semantic version and SHA-256. The release
 integration test re-hashes each locked file directly from the ZIP. The
-OpenAI-compatible Gateway records model usage when configured and produces
-`rules_fallback` without changing deterministic risk scores on timeout or
-invalid output. A post-E2E scan of application and Prefect logs found none of
-the exercised medical phrases, bearer tokens, prompts, or development secrets.
+OpenAI-compatible Gateway records model usage when configured and validates
+structured output against its bound schema. A post-E2E scan of application and
+Prefect logs found none of the exercised bearer tokens, prompts, or development secrets.
