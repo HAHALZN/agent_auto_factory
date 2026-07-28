@@ -5,14 +5,6 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 from agent_contracts.base import JsonObject
-from agent_contracts.mronj import (
-    ConsultationAdvice,
-    MRONJPatientProfile,
-    MRONJProvenance,
-    MRONJResult,
-    ProfileValidation,
-    RiskAssessment,
-)
 from jsonschema import Draft202012Validator
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 
@@ -20,7 +12,6 @@ from builtin_capabilities.files import (
     bind_artifact,
     extract_document_text,
     inspect_artifact,
-    inspect_file,
 )
 from builtin_capabilities.literature import (
     literature_catalog_query,
@@ -44,7 +35,7 @@ from builtin_capabilities.paper import (
     paper_export,
     paper_extraction_build,
     paper_graph_build,
-    paper_ingest,
+    paper_normalize,
     paper_knowledge_build,
     paper_relation_analyze,
     paper_section_analyze,
@@ -64,9 +55,6 @@ ContextExecutor = Callable[
     [CapabilityExecutionContext, JsonObject],
     Awaitable[JsonObject | CapabilityExecutionResult],
 ]
-CONSULTATION_PROMPT = release_resource_files()["prompts/consultation.v1.md"].decode("utf-8")
-
-
 class ExecutorRegistry:
     def __init__(self) -> None:
         self._executors: dict[str, Executor] = {}
@@ -122,121 +110,6 @@ class ExecutorRegistry:
             return self._executors[name]
         except KeyError as exc:
             raise KeyError(f"unknown executor: {name}") from exc
-
-
-async def extract_profile_v1_0_0(state: JsonObject) -> JsonObject:
-    return _extract_profile(state, allow_record_override=False)
-
-
-async def extract_profile(state: JsonObject) -> JsonObject:
-    return _extract_profile(state, allow_record_override=True)
-
-
-def _extract_profile(state: JsonObject, *, allow_record_override: bool) -> JsonObject:
-    raw_profile = state.get("patient_profile")
-    if allow_record_override and not isinstance(raw_profile, (dict, MRONJPatientProfile)):
-        raw_profile = state.get("patient_profile_override")
-    extracted = state.get("extracted_content")
-    record_text = str(extracted.get("text") or "") if isinstance(extracted, dict) else ""
-    message = "\n".join(value for value in (record_text, str(state.get("message") or "")) if value)
-    profile = build_patient_profile(
-        message=message,
-        raw_profile=raw_profile if isinstance(raw_profile, (dict, MRONJPatientProfile)) else None,
-    )
-    if record_text:
-        profile = profile.model_copy(update={"source": "medical_record"})
-    return {**state, "patient_profile": profile.model_dump(mode="json")}
-
-
-async def validate_structured_data(state: JsonObject) -> JsonObject:
-    profile = MRONJPatientProfile.model_validate(state["patient_profile"])
-    validation = validate_profile(profile)
-    return {**state, "profile_validation": validation.model_dump(mode="json")}
-
-
-async def score_mronj(state: JsonObject) -> JsonObject:
-    profile = MRONJPatientProfile.model_validate(state["patient_profile"])
-    assessment = score_risk(profile)
-    return {**state, "risk_assessment": assessment.model_dump(mode="json")}
-
-
-async def generate_consultation(state: JsonObject) -> JsonObject:
-    return _fallback_consultation(state, reason="model_not_configured")
-
-
-async def _generate_consultation_with_gateway(
-    state: JsonObject,
-    *,
-    gateway: ModelGateway,
-    profile: ModelProfile,
-) -> JsonObject:
-    assessment = RiskAssessment.model_validate(state["risk_assessment"])
-    try:
-        response = await gateway.structured_generate(
-            profile=profile,
-            messages=[
-                {"role": "system", "content": CONSULTATION_PROMPT},
-                {
-                    "role": "user",
-                    "content": assessment.model_dump_json(),
-                },
-            ],
-            output_schema=ConsultationAdvice.model_json_schema(),
-        )
-        advice = ConsultationAdvice.model_validate(response.output)
-    except (ModelGatewayError, ValueError):
-        return _fallback_consultation(state, reason="model_request_failed")
-    provenance = dict(state.get("provenance") or {})
-    metadata = dict(provenance.get("metadata") or {})
-    metadata["model_usage"] = {
-        "model": response.model,
-        "prompt_tokens": response.usage.prompt_tokens,
-        "completion_tokens": response.usage.completion_tokens,
-        "total_tokens": response.usage.total_tokens,
-        "latency_seconds": response.usage.latency_seconds,
-    }
-    provenance.update(
-        {
-            "model_profile": f"{profile.id}@{profile.version}",
-            "metadata": metadata,
-        }
-    )
-    return {
-        **state,
-        "consultation": advice.model_dump(mode="json"),
-        "degraded": False,
-        "generation_mode": "model",
-        "warnings": [],
-        "provenance": provenance,
-    }
-
-
-def _fallback_consultation(state: JsonObject, *, reason: str) -> JsonObject:
-    assessment = RiskAssessment.model_validate(state["risk_assessment"])
-    advice = _fallback_advice(assessment)
-    return {
-        **state,
-        "consultation": advice.model_dump(mode="json"),
-        "degraded": True,
-        "generation_mode": "rules_fallback",
-        "warnings": ["模型服务不可用或未配置，已使用确定性规则与固定建议模板。"],
-        "model_fallback_reason": reason,
-    }
-
-
-async def compose_response(state: JsonObject) -> JsonObject:
-    result = MRONJResult(
-        patient_profile=MRONJPatientProfile.model_validate(state["patient_profile"]),
-        profile_validation=ProfileValidation.model_validate(state["profile_validation"]),
-        risk_assessment=RiskAssessment.model_validate(state["risk_assessment"]),
-        consultation=ConsultationAdvice.model_validate(state["consultation"]),
-        record_source=state.get("record_source"),
-        degraded=bool(state.get("degraded", False)),
-        generation_mode=str(state.get("generation_mode") or "rules_fallback"),
-        warnings=[str(item) for item in state.get("warnings", [])],
-        provenance=MRONJProvenance.model_validate(state["provenance"]),
-    )
-    return {**state, "result": result.model_dump(mode="json")}
 
 
 async def structured_generate(state: JsonObject) -> JsonObject:
@@ -373,14 +246,6 @@ def create_executor_registry(
     registry.register("structured-data.validate", validate_structured_data)
     registry.register("mronj.risk-score", score_mronj)
     if model_gateway is not None and model_profile is not None:
-
-        async def configured_consultation(state: JsonObject) -> JsonObject:
-            return await _generate_consultation_with_gateway(
-                state,
-                gateway=model_gateway,
-                profile=model_profile,
-            )
-
         async def configured_structured_generate(state: JsonObject) -> JsonObject:
             return await _structured_generate_with_gateway(
                 state,
@@ -388,15 +253,12 @@ def create_executor_registry(
                 profile=model_profile,
             )
 
-        registry.register("mronj.consultation-generate", configured_consultation)
         registry.register("llm.structured-generate", configured_structured_generate)
     else:
-        registry.register("mronj.consultation-generate", generate_consultation)
         registry.register("llm.structured-generate", structured_generate)
-    registry.register("response.compose", compose_response)
     registry.register("evaluation.schema-validity", evaluate_schema_validity)
     registry.register("evaluation.rule-assertion", evaluate_rule_assertions)
-    registry.register("paper.ingest", paper_ingest)
+    registry.register("paper.normalize", paper_normalize)
     registry.register("paper.structure-parse", paper_structure_parse)
     registry.register("paper.extraction-build", paper_extraction_build)
     registry.register("paper.graph-build", paper_graph_build)

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from agent_sdk.settings import Settings
 from builtin_capabilities.executors import ExecutorRegistry, create_executor_registry
-from builtin_capabilities.mronj.resources import DEFAULT_MODEL_PROFILE
+from builtin_capabilities.model_resources import DEFAULT_MODEL_PROFILE
 from model_gateway import ModelGateway
 from pydantic import SecretStr
 

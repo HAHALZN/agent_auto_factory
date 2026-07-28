@@ -17,6 +17,7 @@ from agent_contracts.builder import (
 from agent_contracts.capabilities import (
     CapabilityExecutionProfile,
     CapabilityKind,
+    CapabilityLocalizedText,
     CapabilityManifest,
     CapabilityRef,
     CapabilityStatus,
@@ -86,7 +87,6 @@ from agent_contracts.literature import (
     LiteratureSort,
 )
 from agent_contracts.model_runtime import ModelRuntimeStatus
-from agent_contracts.mronj import MRONJRecordInput, MRONJResult, MRONJTextInput
 from agent_contracts.paper import (
     ChunkRelation,
     ChunkUnderstanding,
@@ -122,6 +122,7 @@ from agent_contracts.runtime import (
 from agent_contracts.solutions import (
     AdaptivePlanningPolicy,
     AdaptivePlanSpecV2,
+    BusinessBlockLocalizedText,
     BusinessBlockSpec,
     CapabilityGap,
     CreateParallelGroupCommand,
@@ -189,6 +190,7 @@ __all__ = [
     "ArtifactView",
     "BuildStatus",
     "BuildView",
+    "BusinessBlockLocalizedText",
     "BusinessBlockSpec",
     "BusinessTaskEventView",
     "BusinessTaskStatus",
@@ -201,6 +203,7 @@ __all__ = [
     "CapabilityGap",
     "CapabilityKind",
     "CapabilityManifest",
+    "CapabilityLocalizedText",
     "CapabilityRef",
     "CapabilityResult",
     "CapabilityStatus",
@@ -269,9 +272,6 @@ __all__ = [
     "LiteratureSort",
     "LocalTokenRequest",
     "LocalTokenResponse",
-    "MRONJRecordInput",
-    "MRONJResult",
-    "MRONJTextInput",
     "MissingDecision",
     "ModelRuntimeStatus",
     "PaperAnalysisConfig",

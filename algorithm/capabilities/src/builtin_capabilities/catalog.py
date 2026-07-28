@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from agent_contracts import (
     CapabilityKind,
+    CapabilityLocalizedText,
     CapabilityManifest,
     CapabilityStatus,
     DynamicAgentConfig,
@@ -10,6 +11,115 @@ from agent_contracts import (
     content_sha256,
 )
 from agent_contracts.capabilities import CapabilityExecutionProfile
+
+
+_ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
+    "artifact.bind": CapabilityLocalizedText(
+        display_name="接收上传文件",
+        description="将上传文件内容转换为后续流程可安全访问的文件引用。",
+        business_examples=["接收论文、合同、病历等上传文件"],
+    ),
+    "artifact.inspect": CapabilityLocalizedText(
+        display_name="检查上传文件",
+        description="检查文件类型、大小和内容特征，确认文件是否可以继续处理。",
+        business_examples=["识别文件格式并拦截不支持的文件"],
+    ),
+    "document.extract": CapabilityLocalizedText(
+        display_name="解析文档内容",
+        description="从受支持的文档中提取正文、表格和元数据。",
+        business_examples=["读取合同、报告或论文中的文本和表格"],
+    ),
+    "literature.catalog-query": CapabilityLocalizedText(
+        display_name="检索受控文献目录",
+        description="在平台已接入的文献目录中筛选、排序和分页展示候选文献。",
+        business_examples=["筛选与当前课题相关的候选论文"],
+    ),
+    "literature.fulltext-resolve": CapabilityLocalizedText(
+        display_name="获取受控文献全文",
+        description="为已选文献选择平台已保存且可访问的全文来源。",
+        business_examples=["将选定论文交给后续全文分析流程"],
+    ),
+    "literature.evidence-retrieve": CapabilityLocalizedText(
+        display_name="检索论文证据",
+        description="从已完成的论文分析中检索有来源依据的相关片段。",
+        business_examples=["针对问题返回可追溯的论文证据"],
+    ),
+    "llm.structured-generate": CapabilityLocalizedText(
+        display_name="按结构生成内容",
+        description="在既定数据结构约束下生成结构化内容。",
+        business_examples=["生成格式固定的摘要、表单或结构化字段"],
+    ),
+    "evaluation.schema-validity": CapabilityLocalizedText(
+        display_name="校验结果结构",
+        description="验证候选结果是否满足约定的数据结构和必填字段。",
+        business_examples=["阻止格式不正确的结果进入下游系统"],
+    ),
+    "evaluation.rule-assertion": CapabilityLocalizedText(
+        display_name="校验业务规则",
+        description="依据明确断言检查结果是否符合关键业务规则。",
+        business_examples=["验证高风险场景是否按规则处理"],
+    ),
+    "control.dynamic-agent": CapabilityLocalizedText(
+        display_name="受控动态决策",
+        description="在预先锁定的原子能力白名单内，根据当前结果选择下一步操作。",
+        business_examples=["处理需要动态判断的复杂业务流程"],
+    ),
+    "paper.normalize": CapabilityLocalizedText(
+        display_name="规范化论文内容",
+        description="将通用文档解析结果转换为带来源信息的论文内容单元。",
+        business_examples=["将已解析论文整理为可分析的标准结构"],
+    ),
+    "paper.structure-parse": CapabilityLocalizedText(
+        display_name="解析论文结构",
+        description="识别章节并将内容切分为可分析的片段，同时保留出处。",
+        business_examples=["识别摘要、方法和结果等章节"],
+    ),
+    "paper.chunk-understand": CapabilityLocalizedText(
+        display_name="理解论文片段",
+        description="提炼每个片段中的概念、主张、方法和实体，并关联原文证据。",
+        business_examples=["抽取可核查的研究事实"],
+    ),
+    "paper.section-analyze": CapabilityLocalizedText(
+        display_name="分析论文章节",
+        description="分析各章节的目的、发现和局限性。",
+        business_examples=["形成章节级论文解读"],
+    ),
+    "paper.section-synthesize": CapabilityLocalizedText(
+        display_name="生成章节分析报告",
+        description="汇总论文结构和章节分析，不构建知识或溯源图。",
+        business_examples=["生成轻量论文解读"],
+    ),
+    "paper.relation-analyze": CapabilityLocalizedText(
+        display_name="分析内容关系",
+        description="识别论文片段之间有证据支持的关联关系。",
+        business_examples=["关联方法、结果和结论"],
+    ),
+    "paper.extraction-build": CapabilityLocalizedText(
+        display_name="构建证据提取项",
+        description="将片段理解结果整理为类型化提取项及对应证据链接。",
+        business_examples=["沉淀论文中的关键事实"],
+    ),
+    "paper.knowledge-build": CapabilityLocalizedText(
+        display_name="构建可审查知识",
+        description="根据提取项生成受证据约束的知识陈述，并标记需要复核的内容。",
+        business_examples=["沉淀可信知识卡片"],
+    ),
+    "paper.graph-build": CapabilityLocalizedText(
+        display_name="构建知识溯源图",
+        description="将证据、提取项、知识和关系组织成无环溯源图。",
+        business_examples=["查看结论的证据链"],
+    ),
+    "paper.synthesize": CapabilityLocalizedText(
+        display_name="生成论文分析报告",
+        description="汇总已验证的论文结构、证据和知识，形成质量受控的分析结果。",
+        business_examples=["输出带依据的论文分析"],
+    ),
+    "paper.export": CapabilityLocalizedText(
+        display_name="导出论文分析结果",
+        description="将结构化分析导出为 JSON、JSONL 或 Markdown 等交付物。",
+        business_examples=["下载或交付论文分析报告"],
+    ),
+}
 
 
 def builtin_manifests() -> list[CapabilityManifest]:
@@ -48,7 +158,7 @@ def builtin_manifests() -> list[CapabilityManifest]:
                 "without accessing external storage."
             ),
             tags=["literature", "catalog", "retrieval"],
-            business_examples=["从受控文献目录中筛选与课题相关的候选论文"],
+            business_examples=["Filter candidate papers from the governed literature catalog"],
         ),
         _manifest(
             "literature.fulltext-resolve",
@@ -60,7 +170,7 @@ def builtin_manifests() -> list[CapabilityManifest]:
                 "and hand it to the secure artifact pipeline."
             ),
             tags=["literature", "fulltext", "artifact"],
-            business_examples=["为选定论文选择已受控保存的开放全文"],
+            business_examples=["Select a governed open full-text source for a chosen paper"],
         ),
         _manifest(
             "literature.evidence-retrieve",
@@ -155,9 +265,9 @@ def builtin_manifests() -> list[CapabilityManifest]:
             CapabilityKind.AGENT,
             requires=[],
             provides=[],
-            description="在锁定的原子能力白名单内动态选择下一步并完成目标",
-            tags=["动态规划", "agent", "编排"],
-            business_examples=["根据当前处理结果灵活选择下一项能力"],
+            description="Select the next step from a fixed atomic-capability allowlist to complete the goal.",
+            tags=["dynamic-planning", "agent", "orchestration"],
+            business_examples=["Choose the next permitted capability from the current processing result"],
             config_schema=DynamicAgentConfig.model_json_schema(),
         ),
         *_paper_manifests(),
@@ -194,6 +304,7 @@ def _manifest(
         description=description or f"Built-in {capability_id} capability",
         tags=tags or capability_id.split("."),
         business_examples=business_examples or [],
+        i18n=_localized_text(capability_id),
         input_schema=_state_schema(requires),
         output_schema=_state_schema(provides),
         config_schema=config_schema
@@ -207,6 +318,11 @@ def _manifest(
         quality_gates=[],
         execution_profile=execution_profile or CapabilityExecutionProfile(),
     )
+
+
+def _localized_text(capability_id: str) -> dict[str, CapabilityLocalizedText]:
+    localized = _ZH_CN_CAPABILITY_TEXT.get(capability_id)
+    return {"zh-CN": localized} if localized is not None else {}
 
 
 def _state_schema(required: list[str]) -> dict[str, object]:
@@ -326,11 +442,11 @@ def _paper_manifests() -> list[CapabilityManifest]:
     )
     definitions = [
         (
-            "paper.ingest",
+            "paper.normalize",
             CapabilityKind.TOOL,
-            ["artifact_payload"],
+            ["artifact_ref", "document_content"],
             ["paper_config", "paper_identity", "raw_content_units"],
-            "Ingest an uploaded paper into traceable raw content units.",
+            "Normalize extracted document content into traceable paper content units.",
             [],
             background,
         ),
@@ -522,7 +638,9 @@ def _paper_manifests() -> list[CapabilityManifest]:
                 provides=provides,
                 description=description,
                 tags=["paper", "knowledge", capability_id.rsplit(".", 1)[-1]],
-                business_examples=["将客户上传的论文转换为可追溯的结构化知识与证据链"],
+                business_examples=[
+                    "Transform a customer-uploaded paper into traceable structured knowledge and evidence"
+                ],
                 config_schema=config_schema,
                 customer_overridable_fields=overridable,
                 resource_slots=resource_slots,

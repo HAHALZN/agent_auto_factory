@@ -56,7 +56,7 @@ async def bind_artifact(state: JsonObject) -> JsonObject:
 
 async def inspect_artifact(state: JsonObject) -> JsonObject:
     inspected = await inspect_file(state)
-    return {**inspected, "artifact_profile": inspected["file_profile"]}
+    return {**state, "artifact_profile": inspected["file_profile"]}
 
 
 async def extract_document_text(state: JsonObject) -> JsonObject:
@@ -66,46 +66,66 @@ async def extract_document_text(state: JsonObject) -> JsonObject:
     content = _decode(payload)
     warnings: list[str] = []
     tables: list[dict[str, Any]] = []
+    pages: list[dict[str, Any]] = []
     if extension in {".txt", ".md"}:
         text = content.decode("utf-8-sig")
+        pages = [{"page_number": 1, "text": text}]
         method = "utf8_text"
     elif extension == ".json":
         parsed = json.loads(content.decode("utf-8-sig"))
         text = json.dumps(parsed, ensure_ascii=False, indent=2)
+        pages = [{"page_number": 1, "text": text}]
         method = "json"
     elif extension == ".docx":
-        document = Document(io.BytesIO(content))
-        text = "\n".join(paragraph.text for paragraph in document.paragraphs if paragraph.text)
+        if not content.startswith(b"PK"):
+            raise ValueError("invalid DOCX container")
+        try:
+            document = Document(io.BytesIO(content))
+        except Exception as exc:
+            raise ValueError("DOCX document cannot be parsed") from exc
+        blocks = [paragraph.text for paragraph in document.paragraphs if paragraph.text]
         for index, table in enumerate(document.tables, start=1):
+            rows = [[cell.text for cell in row.cells] for row in table.rows]
             tables.append(
                 {
                     "title": f"Table {index}",
-                    "rows": [[cell.text for cell in row.cells] for row in table.rows],
+                    "rows": rows,
                 }
             )
+            blocks.append("\n".join(" | ".join(row) for row in rows))
+        text = "\n\n".join(blocks)
+        pages = [{"page_number": 1, "text": text}]
         method = "python-docx"
     elif extension == ".pdf":
-        reader = PdfReader(io.BytesIO(content))
-        text = "\n".join((page.extract_text() or "") for page in reader.pages).strip()
+        if not content.startswith(b"%PDF-"):
+            raise ValueError("invalid PDF signature")
+        try:
+            reader = PdfReader(io.BytesIO(content))
+        except Exception as exc:
+            raise ValueError("PDF document cannot be parsed") from exc
+        pages = [
+            {"page_number": index, "text": page.extract_text() or ""}
+            for index, page in enumerate(reader.pages, start=1)
+        ]
+        text = "\n".join(str(page["text"]) for page in pages).strip()
         method = "pypdf"
         if not text:
             warnings.append("PDF 未提取到文本，可能为扫描文档；v1 不提供 OCR。")
     else:
         raise ValueError(f"unsupported document extension: {extension}")
     artifact_ref = state.get("artifact_ref")
-    record_source = None
-    if isinstance(artifact_ref, dict):
-        record_source = {
-            "artifact_id": str(artifact_ref.get("artifact_id") or ""),
-            "filename": filename,
-            "content_type": str(payload.get("content_type") or "application/octet-stream"),
-            "sha256": str(artifact_ref.get("sha256") or ""),
-            "extraction_method": method,
-        }
     document_content = {
+        "artifact_id": (
+            str(artifact_ref.get("artifact_id") or "")
+            if isinstance(artifact_ref, dict)
+            else str(payload.get("artifact_id") or "")
+        ),
         "filename": filename,
         "content_type": str(payload.get("content_type") or "application/octet-stream"),
-        "text": text[:24_000],
+        "content_sha256": hashlib.sha256(content).hexdigest(),
+        "size_bytes": len(content),
+        "text": text,
+        "pages": pages,
         "tables": tables[:8],
         "warnings": warnings,
         "extraction_method": method,
@@ -113,9 +133,7 @@ async def extract_document_text(state: JsonObject) -> JsonObject:
     }
     return {
         **state,
-        "extracted_content": document_content,
         "document_content": document_content,
-        "record_source": record_source,
     }
 
 

@@ -48,11 +48,11 @@ be added to manifests, invocation envelopes, events, or logs. Rotate the JWT
 signing key, MinIO credentials, and all database role passwords before any
 shared deployment.
 
-The versioned MRONJ Model Profile contains only deployment-setting references.
+The default built-in Model Profile contains only deployment-setting references.
 To enable model generation, configure `LLM_BASE_URL`, `LLM_MODEL`, and
 `LLM_API_KEY`; all three are required. Missing configuration, timeout,
-transport failure, or invalid structured output activates the reviewed rules
-fallback and does not alter deterministic scoring.
+transport failure, or invalid structured output activates the capability's
+schema-validated fallback when one was supplied.
 
 ## Migration and release procedure
 

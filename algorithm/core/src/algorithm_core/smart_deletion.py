@@ -34,7 +34,7 @@ from algorithm_core.planning import DeletePreference
 from algorithm_core.validation import AlgorithmManifestValidator, ManifestValidationError
 
 _FIXED_BOUNDARY_CAPABILITIES = {
-    "paper.ingest",
+    "paper.normalize",
     "paper.structure-parse",
     "paper.export",
 }

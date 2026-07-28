@@ -9,7 +9,7 @@ export interface DagNodePosition {
 }
 
 const HORIZONTAL_GAP = 260
-const VERTICAL_GAP = 190
+const VERTICAL_GAP = 140
 const PADDING_X = 48
 const PADDING_Y = 56
 

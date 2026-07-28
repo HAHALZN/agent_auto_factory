@@ -32,6 +32,7 @@ from agent_contracts import (
     CustomizationRequestView,
     DeploymentStatus,
     DeploymentView,
+    EditProposalView,
     DesignMessageContext,
     DesignMessageView,
     DesignSessionView,
@@ -1510,7 +1511,7 @@ async def publish_build(
         build = await repository.require_build(build_id)
         release_package = await BuilderService(repository).prepare_release(build)
     if settings.is_production and not release_package.clinical_approved:
-        raise Conflict("clinical signoff is required for a production MRONJ release")
+        raise Conflict("clinical signoff is required for a production clinical release")
     if settings.is_production and any(
         capability.image_digest is None for capability in release_package.solution_lock.capabilities
     ):

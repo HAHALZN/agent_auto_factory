@@ -5,7 +5,7 @@ import type {
 } from './types'
 
 const FIXED_BOUNDARY_CAPABILITIES = new Set([
-  'paper.ingest',
+  'paper.normalize',
   'paper.structure-parse',
   'paper.export',
 ])

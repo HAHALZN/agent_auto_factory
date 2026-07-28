@@ -26,10 +26,11 @@ from algorithm_core.handlers import RunSolutionHandler
 from algorithm_core.validation import AlgorithmManifestValidator
 from algorithm_task_worker.worker import _persisted_output, _step_state_summary
 from builtin_capabilities.catalog import builtin_manifests
+from builtin_capabilities.files import bind_artifact, extract_document_text
 from builtin_capabilities.paper import (
     paper_chunk_understand,
     paper_extraction_build,
-    paper_ingest,
+    paper_normalize,
 )
 from builtin_capabilities.runtime import (
     CapabilityExecutionContext,
@@ -81,6 +82,15 @@ def _source(text: str = PAPER_TEXT) -> dict[str, object]:
     }
 
 
+async def _normalize_source(
+    context: CapabilityExecutionContext,
+    source: dict[str, object],
+):
+    state = await bind_artifact({"paper_source": source})
+    state = await extract_document_text(state)
+    return await paper_normalize(context, state)
+
+
 @pytest.mark.parametrize(
     "builder",
     [build_standard_paper_manifest, build_section_paper_manifest],
@@ -96,6 +106,17 @@ def test_paper_manifests_validate_with_shared_file_capabilities(builder: object)
     ]
     assert shared_nodes
     assert all(node.config == {} for node in shared_nodes)
+
+
+def test_standard_paper_manifest_can_disable_parallel_analysis() -> None:
+    catalog = CapabilityCatalog(builtin_manifests())
+    manifest = build_standard_paper_manifest(catalog, parallel_analysis=False)
+
+    assert len(manifest.edges) == len(manifest.nodes) - 1
+    assert [(edge.source, edge.target) for edge in manifest.edges] == [
+        (source.id, target.id)
+        for source, target in zip(manifest.nodes, manifest.nodes[1:], strict=True)
+    ]
 
 
 @pytest.mark.asyncio
@@ -155,7 +176,7 @@ async def test_standard_paper_manifest_runs_in_sandbox_with_traceable_output() -
         "artifact.bind",
         "artifact.inspect",
         "document.extract",
-        "paper.ingest",
+        "paper.normalize",
         "paper.structure-parse",
         "paper.chunk-understand",
         "paper.section-analyze",
@@ -167,11 +188,30 @@ async def test_standard_paper_manifest_runs_in_sandbox_with_traceable_output() -
         "paper.export",
     ]
     assert [block.id for block in manifest.business_blocks] == [
-        "paper_ingestion",
+        "document_preparation",
+        "paper_normalization",
         "semantic_analysis",
         "knowledge_evidence",
         "result_delivery",
     ]
+    node_by_capability = {node.capability.id: node.id for node in manifest.nodes}
+    edges = {(edge.source, edge.target) for edge in manifest.edges}
+    assert (
+        node_by_capability["paper.structure-parse"],
+        node_by_capability["paper.chunk-understand"],
+    ) in edges
+    assert (
+        node_by_capability["paper.structure-parse"],
+        node_by_capability["paper.relation-analyze"],
+    ) in edges
+    assert (
+        node_by_capability["paper.chunk-understand"],
+        node_by_capability["paper.section-analyze"],
+    ) in edges
+    assert (
+        node_by_capability["paper.chunk-understand"],
+        node_by_capability["paper.extraction-build"],
+    ) in edges
     assert analysis.knowledge
     assert analysis.evidence_links
     assert all(1 <= len(item.evidence_link_ids) <= 3 for item in analysis.knowledge)
@@ -233,7 +273,7 @@ async def test_paper_sandbox_is_deterministic_without_model() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ingest_rejects_invalid_pdf_and_unsafe_artifact_paths() -> None:
+async def test_shared_extractor_rejects_invalid_paper_files_and_unsafe_artifact_paths() -> None:
     store = MemoryWorkspaceArtifactStore("workspace-a", "run-a")
     context = CapabilityExecutionContext(
         workspace_id="workspace-a",
@@ -242,24 +282,22 @@ async def test_ingest_rejects_invalid_pdf_and_unsafe_artifact_paths() -> None:
         artifact_workspace=store,
     )
     with pytest.raises(ValueError, match="invalid PDF signature"):
-        await paper_ingest(
-            context,
+        await extract_document_text(
             {
                 "paper_source": {
                     "filename": "broken.pdf",
                     "content_base64": base64.b64encode(b"not a PDF").decode("ascii"),
                 }
-            },
+            }
         )
     with pytest.raises(ValueError, match="invalid DOCX container"):
-        await paper_ingest(
-            context,
+        await extract_document_text(
             {
                 "paper_source": {
                     "filename": "broken.docx",
                     "content_base64": base64.b64encode(b"not a DOCX").decode("ascii"),
                 }
-            },
+            }
         )
     with pytest.raises(ValueError, match="relative paths"):
         await store.write_json("../escape.json", {})
@@ -268,12 +306,12 @@ async def test_ingest_rejects_invalid_pdf_and_unsafe_artifact_paths() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ingest_supports_docx_scanned_pdf_and_typed_source_units() -> None:
+async def test_normalization_supports_docx_scanned_pdf_and_typed_source_units() -> None:
     context = CapabilityExecutionContext(
         workspace_id="workspace-a",
-        run_id="ingest-formats",
-        invocation_id="ingest",
-        artifact_workspace=MemoryWorkspaceArtifactStore("workspace-a", "ingest-formats"),
+        run_id="normalize-formats",
+        invocation_id="normalize",
+        artifact_workspace=MemoryWorkspaceArtifactStore("workspace-a", "normalize-formats"),
     )
     document = Document()
     document.add_heading("Traceable Research", level=1)
@@ -281,13 +319,11 @@ async def test_ingest_supports_docx_scanned_pdf_and_typed_source_units() -> None
     document.add_paragraph("The study reports evidence-grounded results.")
     docx_buffer = io.BytesIO()
     document.save(docx_buffer)
-    docx_result = await paper_ingest(
+    docx_result = await _normalize_source(
         context,
         {
-            "paper_source": {
-                "filename": "paper.docx",
-                "content_base64": base64.b64encode(docx_buffer.getvalue()).decode("ascii"),
-            }
+            "filename": "paper.docx",
+            "content_base64": base64.b64encode(docx_buffer.getvalue()).decode("ascii"),
         },
     )
     assert docx_result.output["paper_identity"]["title"] == "Traceable Research"
@@ -296,31 +332,27 @@ async def test_ingest_supports_docx_scanned_pdf_and_typed_source_units() -> None
     writer.add_blank_page(width=612, height=792)
     pdf_buffer = io.BytesIO()
     writer.write(pdf_buffer)
-    scanned_result = await paper_ingest(
+    scanned_result = await _normalize_source(
         context,
         {
-            "paper_source": {
-                "filename": "scanned.pdf",
-                "content_base64": base64.b64encode(pdf_buffer.getvalue()).decode("ascii"),
-            }
+            "filename": "scanned.pdf",
+            "content_base64": base64.b64encode(pdf_buffer.getvalue()).decode("ascii"),
         },
     )
     assert any("scanned-pdf fallback" in warning for warning in scanned_result.warnings)
     assert scanned_result.output["raw_content_units"]
 
-    typed_result = await paper_ingest(
+    typed_result = await _normalize_source(
         context,
         {
-            "paper_source": {
-                "filename": "typed.md",
-                "text": (
-                    "Typed Units\n\n"
-                    "Figure 1 Workflow overview\n\n"
-                    "$$y = f(x)$$\n\n"
-                    "| Metric | Value |\n\n"
-                    "[1] Example et al. Traceable systems."
-                ),
-            }
+            "filename": "typed.md",
+            "text": (
+                "Typed Units\n\n"
+                "Figure 1 Workflow overview\n\n"
+                "$$y = f(x)$$\n\n"
+                "| Metric | Value |\n\n"
+                "[1] Example et al. Traceable systems."
+            ),
         },
     )
     units = typed_result.output["raw_content_units"]
@@ -531,7 +563,7 @@ def test_new_ocr_requirement_returns_capability_gap_without_fake_node() -> None:
     request = CustomerCustomizationRequest(
         base_revision=1,
         instruction="为扫描论文接入新的 OCR 方法和客户外部接口",
-        selected_block_ids=["paper_ingestion"],
+        selected_block_ids=["document_preparation"],
     )
     decision, proposal = CustomerCustomizationEngine(catalog).analyze(
         request_id="customization-gap",

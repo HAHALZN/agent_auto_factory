@@ -104,6 +104,25 @@ class DatabaseStepObserver(AlgorithmExecutionObserver):
                 ),
             )
 
+    async def planning_stage(
+        self,
+        *,
+        stage: str,
+        status: str,
+        summary: str,
+        metrics: dict[str, int | float],
+    ) -> None:
+        """Forward planner progress without exposing requirement or model data."""
+
+        async with self.database.session() as session:
+            await AlgorithmTaskRepository(session).record_planning_stage(
+                self.task_id,
+                stage=stage,
+                status=status,
+                summary=summary,
+                metrics=metrics,
+            )
+
 
 class AlgorithmTaskWorker:
     def __init__(

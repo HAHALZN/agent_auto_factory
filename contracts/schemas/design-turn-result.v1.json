@@ -340,6 +340,35 @@
       "title": "BudgetSpec",
       "type": "object"
     },
+    "BusinessBlockLocalizedText": {
+      "additionalProperties": false,
+      "description": "Human-facing business-block copy for one BCP-47 locale.",
+      "properties": {
+        "description": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Description",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "goal": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Goal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "display_name"
+      ],
+      "title": "BusinessBlockLocalizedText",
+      "type": "object"
+    },
     "BusinessBlockSpec": {
       "additionalProperties": false,
       "properties": {
@@ -378,6 +407,13 @@
           "default": "",
           "title": "Goal",
           "type": "string"
+        },
+        "i18n": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BusinessBlockLocalizedText"
+          },
+          "title": "I18N",
+          "type": "object"
         },
         "id": {
           "pattern": "^[a-z][a-z0-9_-]*$",
@@ -1156,6 +1192,64 @@
       "title": "ExternalIntegration",
       "type": "object"
     },
+    "GoalDAG": {
+      "additionalProperties": false,
+      "properties": {
+        "goals": {
+          "items": {
+            "$ref": "#/$defs/GoalNode"
+          },
+          "maxItems": 30,
+          "title": "Goals",
+          "type": "array"
+        }
+      },
+      "title": "GoalDAG",
+      "type": "object"
+    },
+    "GoalNode": {
+      "additionalProperties": false,
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "produced_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Produced Fields",
+          "type": "array"
+        },
+        "required_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Fields",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "description"
+      ],
+      "title": "GoalNode",
+      "type": "object"
+    },
     "GraphEditProposal": {
       "additionalProperties": false,
       "properties": {
@@ -1338,6 +1432,75 @@
       "title": "GraphEditProposal",
       "type": "object"
     },
+    "GraphOperation": {
+      "additionalProperties": false,
+      "description": "Stable-ID operation used by planning and session overlays.\n\n``payload`` is deliberately constrained to JSON data so the operation can\nbe persisted and translated to the legacy JSON Patch representation.",
+      "properties": {
+        "layer": {
+          "default": "session",
+          "enum": [
+            "base",
+            "workspace",
+            "session"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "insert_before",
+            "insert_after",
+            "replace_node",
+            "skip_node",
+            "connect_nodes",
+            "add_validator",
+            "add_fallback",
+            "update_config"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "source_node_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Node Id"
+        },
+        "target_node_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Node Id"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "GraphOperation",
+      "type": "object"
+    },
     "GraphValidationReport": {
       "additionalProperties": false,
       "properties": {
@@ -1513,6 +1676,139 @@
       "title": "ManifestNode",
       "type": "object"
     },
+    "MissingDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "blocking": {
+          "default": false,
+          "title": "Blocking",
+          "type": "boolean"
+        },
+        "category": {
+          "enum": [
+            "business_rule",
+            "approval",
+            "failure",
+            "integration",
+            "budget"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "graph_impact": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Graph Impact",
+          "type": "number"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "question": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "risk": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Risk",
+          "type": "number"
+        },
+        "suggested_answers": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Suggested Answers",
+          "type": "array"
+        },
+        "uncertainty": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Uncertainty",
+          "type": "number"
+        },
+        "user_cost": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "User Cost",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "category",
+        "graph_impact",
+        "uncertainty",
+        "risk",
+        "user_cost"
+      ],
+      "title": "MissingDecision",
+      "type": "object"
+    },
+    "PlanCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "is_recommended": {
+          "default": false,
+          "title": "Is Recommended",
+          "type": "boolean"
+        },
+        "manifest": {
+          "$ref": "#/$defs/SolutionManifest"
+        },
+        "operations": {
+          "items": {
+            "$ref": "#/$defs/GraphOperation"
+          },
+          "title": "Operations",
+          "type": "array"
+        },
+        "pending_decisions": {
+          "items": {
+            "$ref": "#/$defs/MissingDecision"
+          },
+          "title": "Pending Decisions",
+          "type": "array"
+        },
+        "retrieval_explanations": {
+          "items": {
+            "$ref": "#/$defs/RetrievalExplanation"
+          },
+          "title": "Retrieval Explanations",
+          "type": "array"
+        },
+        "score": {
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        },
+        "score_breakdown": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Score Breakdown",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "manifest",
+        "score"
+      ],
+      "title": "PlanCandidate",
+      "type": "object"
+    },
     "RemoveBusinessBlockCommand": {
       "additionalProperties": false,
       "properties": {
@@ -1575,6 +1871,71 @@
         "capability"
       ],
       "title": "ReplaceCapabilityCommand",
+      "type": "object"
+    },
+    "RequirementDelta": {
+      "additionalProperties": false,
+      "description": "Structured, attributable change extracted from one design turn.\n\nIt deliberately describes the business problem rather than graph topology.\nThe deterministic planner is the only component that converts this data\ninto nodes and edges.",
+      "properties": {
+        "business_goal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Business Goal"
+        },
+        "confidence": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Confidence",
+          "type": "object"
+        },
+        "constraints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "entities": {
+          "additionalProperties": true,
+          "title": "Entities",
+          "type": "object"
+        },
+        "excluded_actions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Excluded Actions",
+          "type": "array"
+        },
+        "input_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Input Fields",
+          "type": "array"
+        },
+        "output_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Output Fields",
+          "type": "array"
+        },
+        "source_message": {
+          "default": "",
+          "title": "Source Message",
+          "type": "string"
+        }
+      },
+      "title": "RequirementDelta",
       "type": "object"
     },
     "RequirementReadinessReport": {
@@ -1796,6 +2157,43 @@
         "target_slot"
       ],
       "title": "ResourceDraft",
+      "type": "object"
+    },
+    "RetrievalExplanation": {
+      "additionalProperties": false,
+      "properties": {
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "score": {
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "capability",
+            "full_graph",
+            "subgraph"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_type",
+        "source_id",
+        "score"
+      ],
+      "title": "RetrievalExplanation",
       "type": "object"
     },
     "RetryPolicy": {
@@ -2485,6 +2883,14 @@
       ],
       "default": null
     },
+    "alternative_plans": {
+      "items": {
+        "$ref": "#/$defs/PlanCandidate"
+      },
+      "maxItems": 2,
+      "title": "Alternative Plans",
+      "type": "array"
+    },
     "assistant_message": {
       "maxLength": 20000,
       "minLength": 1,
@@ -2524,6 +2930,40 @@
       ],
       "default": null
     },
+    "goal_dag": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalDAG"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "pending_decision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MissingDecision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "planning_feedback_token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Planning Feedback Token"
+    },
     "proposal": {
       "anyOf": [
         {
@@ -2546,12 +2986,41 @@
     "readiness": {
       "$ref": "#/$defs/RequirementReadinessReport"
     },
+    "recommended_plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlanCandidate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "requirement": {
       "$ref": "#/$defs/RequirementSpec"
+    },
+    "requirement_delta": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RequirementDelta"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "response_kind": {
       "$ref": "#/$defs/DesignTurnResponseKind",
       "default": "GENERAL_ANSWER"
+    },
+    "retrieval_explanations": {
+      "items": {
+        "$ref": "#/$defs/RetrievalExplanation"
+      },
+      "title": "Retrieval Explanations",
+      "type": "array"
     },
     "smart_delete_analysis": {
       "anyOf": [

@@ -594,6 +594,35 @@ def business_task_event_view(event: BusinessTaskEvent) -> BusinessTaskEventView:
 
 
 def _callback_stream_event(callback: AlgorithmTaskCallback) -> dict[str, object] | None:
+    if callback.event_type == "planning.stage":
+        stage = str(callback.payload.get("stage") or "")
+        status = str(callback.payload.get("status") or "")
+        summary = str(callback.payload.get("summary") or "")
+        if not stage or status not in {"running", "succeeded", "failed", "waiting_user"}:
+            return None
+        title = {
+            "requirement_understanding": "理解需求",
+            "capability_retrieval": "检索流程与能力",
+            "goal_decomposition": "拆解业务目标",
+            "candidate_synthesis": "生成候选流程",
+            "graph_validation": "校验候选流程",
+            "candidate_ready": "候选流程就绪",
+        }.get(stage, "规划流程")
+        metrics = callback.payload.get("metrics")
+        safe_metrics = metrics if isinstance(metrics, dict) else {}
+        return {
+            "event_type": "task.lifecycle",
+            "display": {
+                "title": title,
+                "summary": summary or "正在更新规划状态。",
+                "status": status,
+            },
+            "payload": {
+                "stage": stage,
+                "status": status,
+                "metrics": safe_metrics,
+            },
+        }
     if callback.event_type != "workflow.step":
         return None
     phase = str(callback.payload.get("phase") or "")

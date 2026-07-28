@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import base64
 import hashlib
 import html
-import io
 import json
 import re
 from collections import defaultdict
@@ -31,11 +29,9 @@ from agent_contracts import (
 )
 from agent_contracts.base import JsonObject
 from agent_contracts.paper import LineageEdge, LineageNode, PaperQualityIssue
-from docx import Document
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
-from pypdf import PdfReader
 
 from builtin_capabilities.paper_resources import (
     PAPER_BLOCK_CLASSIFIER,
@@ -69,18 +65,17 @@ WORD_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}|[\u4e00-\u9fff]{2,}")
 SENTENCE_PATTERN = re.compile(r"(?<=[.!?。！？])\s+|\n+")
 
 
-async def paper_ingest(
+async def paper_normalize(
     context: CapabilityExecutionContext,
     state: JsonObject,
 ) -> CapabilityExecutionResult:
-    payload = _source_payload(state)
-    filename = str(payload["filename"])
-    content = _decode_payload(payload)
+    document = _document_content(state)
+    filename = str(document["filename"])
     extension = PurePath(filename).suffix.lower()
     if extension not in {".pdf", ".docx", ".txt", ".md"}:
-        raise ValueError("paper ingest supports PDF, DOCX, TXT, and Markdown sources")
-    pages = _extract_pages(content, extension)
-    warnings: list[str] = []
+        raise ValueError("paper normalization supports PDF, DOCX, TXT, and Markdown sources")
+    pages = _document_pages(document)
+    warnings = [str(item) for item in document.get("warnings", [])]
     text = "\n".join(pages).strip()
     if not text:
         if extension != ".pdf":
@@ -88,10 +83,14 @@ async def paper_ingest(
         pages = ["[Scanned PDF page 1: no extractable text; OCR required]"]
         text = pages[0]
         warnings.append(
-            "paper.ingest used scanned-pdf fallback because no extractable text was available"
+            "paper.normalize used scanned-pdf fallback because no extractable text was available"
         )
-    digest = hashlib.sha256(content).hexdigest()
-    artifact_id = str(payload.get("artifact_id") or f"source-{digest[:16]}")
+    digest = str(document.get("content_sha256") or hashlib.sha256(text.encode()).hexdigest())
+    artifact_ref = state.get("artifact_ref")
+    artifact_id = str(document.get("artifact_id") or "")
+    if not artifact_id and isinstance(artifact_ref, dict):
+        artifact_id = str(artifact_ref.get("artifact_id") or "")
+    artifact_id = artifact_id or f"source-{digest[:16]}"
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     identity = PaperDocumentIdentity(
         document_id=f"paper-{digest[:20]}",
@@ -145,7 +144,7 @@ async def paper_ingest(
             ordinal += 1
         document_offset += len(page) + 1
     artifact = await context.artifact_workspace.write_json(
-        "01-ingest.json",
+        "01-paper-normalization.json",
         {
             "identity": identity.model_dump(mode="json"),
             "raw_content_units": [unit.model_dump(mode="json") for unit in units],
@@ -959,53 +958,26 @@ async def paper_export(
     )
 
 
-def _source_payload(state: JsonObject) -> JsonObject:
-    value = state.get("paper_source", state.get("artifact_payload"))
+def _document_content(state: JsonObject) -> JsonObject:
+    value = state.get("document_content")
     if not isinstance(value, dict):
-        raise ValueError("paper_source or artifact_payload must be an object")
+        raise ValueError("document_content must be an object")
     if not value.get("filename"):
-        raise ValueError("paper source requires filename")
-    if not value.get("content_base64") and value.get("text") is None:
-        raise ValueError("paper source requires content_base64 or text")
+        raise ValueError("document_content requires filename")
     return value
 
 
-def _decode_payload(payload: JsonObject) -> bytes:
-    if payload.get("content_base64"):
-        try:
-            return base64.b64decode(str(payload["content_base64"]), validate=True)
-        except (ValueError, TypeError) as exc:
-            raise ValueError("paper source is not valid base64") from exc
-    return str(payload.get("text") or "").encode("utf-8")
-
-
-def _extract_pages(content: bytes, extension: str) -> list[str]:
-    if extension == ".pdf":
-        if not content.startswith(b"%PDF-"):
-            raise ValueError("invalid PDF signature")
-        try:
-            reader = PdfReader(io.BytesIO(content))
-            return [(page.extract_text() or "").strip() for page in reader.pages]
-        except Exception as exc:
-            raise ValueError("paper PDF cannot be parsed") from exc
-    if extension == ".docx":
-        if not content.startswith(b"PK"):
-            raise ValueError("invalid DOCX container")
-        try:
-            document = Document(io.BytesIO(content))
-            blocks = [paragraph.text.strip() for paragraph in document.paragraphs]
-            blocks.extend(
-                " | ".join(cell.text.strip() for cell in row.cells)
-                for table in document.tables
-                for row in table.rows
-            )
-            return ["\n\n".join(block for block in blocks if block)]
-        except Exception as exc:
-            raise ValueError("paper DOCX cannot be parsed") from exc
-    try:
-        return [content.decode("utf-8-sig")]
-    except UnicodeDecodeError as exc:
-        raise ValueError("paper text must be UTF-8") from exc
+def _document_pages(document: JsonObject) -> list[str]:
+    raw_pages = document.get("pages")
+    if isinstance(raw_pages, list):
+        pages = [
+            str(item.get("text") or "")
+            for item in raw_pages
+            if isinstance(item, dict)
+        ]
+        if pages:
+            return pages
+    return [str(document.get("text") or "")]
 
 
 def _paragraphs(text: str) -> list[str]:
@@ -1218,7 +1190,7 @@ async def _model_or_fallback(
 
 def _config(state: JsonObject) -> PaperAnalysisConfig:
     # The runtime injects the active manifest node config under ``config``.
-    # Prefer it over the ingest snapshot so block-scoped customizations take
+    # Prefer it over the normalization snapshot so block-scoped customizations take
     # effect at the exact capability where they were approved.
     value = state.get("config") or state.get("paper_config") or {}
     return PaperAnalysisConfig.model_validate(value)

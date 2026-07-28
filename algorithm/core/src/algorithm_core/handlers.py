@@ -23,7 +23,6 @@ from agent_contracts.solutions import ManifestNode, WorkflowIntent
 from algorithm_runtime_engine import RuntimeGraphCompiler
 from builtin_capabilities.catalog import builtin_manifests
 from builtin_capabilities.executors import ExecutorRegistry, create_executor_registry
-from builtin_capabilities.mronj.pipeline import run_text_consultation
 from builtin_capabilities.runtime import (
     CapabilityExecutionContext,
     CapabilityExecutionResult,
@@ -319,6 +318,7 @@ class DesignSolutionHandler:
             request,
             workspace_id=context.workspace_id,
             permissions=context.permissions,
+            observer=context.observer,
         )
         return AlgorithmTaskResult(output=result.model_dump(mode="json"))
 
@@ -422,34 +422,13 @@ class EvaluateSolutionHandler:
                 message="manifest passed deterministic algorithm validation",
             )
         ]
-        sample_result: JsonObject = {}
-        if any(node.capability.id.startswith("mronj.") for node in request.manifest.nodes):
-            result = run_text_consultation(
-                message=(
-                    "lung cancer patient taking bevacizumab, recently had a tooth extraction "
-                    "that failed to heal and revealed bone exposure."
-                ),
-                manifest_sha256=content_sha256(request.manifest),
-                solution_version=request.manifest.version,
-            )
-            sample_result = result.model_dump(mode="json")
-            outcomes.append(
-                EvaluationOutcome(
-                    case_id="mronj.reference-case",
-                    kind=EvaluationKind.DETERMINISTIC_REGRESSION,
-                    passed=result.risk_assessment.overall_risk_level in {"high", "very_high"},
-                    severity=Severity.HIGH,
-                    message="reference case must identify elevated MRONJ risk",
-                    actual=result.model_dump(mode="json"),
-                )
-            )
         report = EvaluationEngine().build_report(outcomes)
         execution_plan = self.classifier.classify(request.manifest)
         solution_lock, delivery_manifest = self.delivery.resolve(request.manifest)
         return AlgorithmTaskResult(
             output={
                 "evaluation_report": report.model_dump(mode="json"),
-                "sample_result": sample_result,
+                "sample_result": {},
                 "execution_plan": execution_plan.model_dump(mode="json"),
                 "solution_lock": solution_lock.model_dump(mode="json"),
                 "delivery_manifest": delivery_manifest.model_dump(mode="json"),
