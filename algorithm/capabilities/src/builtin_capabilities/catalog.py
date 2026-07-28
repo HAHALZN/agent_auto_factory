@@ -74,6 +74,7 @@ def builtin_manifests() -> list[CapabilityManifest]:
             tags=["literature", "evidence", "rag"],
             business_examples=["基于论文证据链检索可用于问答的原文片段"],
         ),
+        *_literature_acquisition_manifests(),
         _manifest(
             "file.inspect",
             CapabilityKind.TOOL,
@@ -215,6 +216,96 @@ def _state_schema(required: list[str]) -> dict[str, object]:
         "required": required,
         "additionalProperties": True,
     }
+
+
+def _literature_acquisition_manifests() -> list[CapabilityManifest]:
+    external = CapabilityExecutionProfile(
+        p50_seconds=2,
+        p95_seconds=30,
+        hard_timeout_seconds=90,
+        resource_type="io",
+        scheduling="background",
+    )
+    download = CapabilityExecutionProfile(
+        p50_seconds=5,
+        p95_seconds=60,
+        hard_timeout_seconds=120,
+        resource_type="io",
+        scheduling="background",
+    )
+    definitions = [
+        (
+            "literature.keyword-plan-build",
+            CapabilityKind.TASK,
+            ["keyword_rows"],
+            ["pubmed_query_plans"],
+            "Normalize keyword rows into independent PubMed query plans; "
+            "fan-out remains graph-owned.",
+            external,
+        ),
+        (
+            "literature.pubmed-search",
+            CapabilityKind.TOOL,
+            ["pubmed_query"],
+            ["pubmed_search", "pubmed_pmids"],
+            "Search PubMed ESearch with bounded result pages and traceable query metadata.",
+            external,
+        ),
+        (
+            "literature.pubmed-fetch-metadata",
+            CapabilityKind.TOOL,
+            ["pubmed_pmids"],
+            ["pubmed_records"],
+            "Fetch normalized PubMed metadata for a bounded PMID batch.",
+            external,
+        ),
+        (
+            "literature.catalog-merge",
+            CapabilityKind.TASK,
+            ["literature_catalog", "pubmed_records"],
+            ["literature_catalog"],
+            "Merge PubMed records by normalized DOI or PMID without accessing connector storage.",
+            external,
+        ),
+        (
+            "literature.oa-resolve",
+            CapabilityKind.TOOL,
+            ["pubmed_records"],
+            ["oa_candidates"],
+            "Resolve legally available full-text PDF candidates through Unpaywall "
+            "without downloading them.",
+            external,
+        ),
+        (
+            "literature.oa-download",
+            CapabilityKind.TOOL,
+            ["oa_candidate"],
+            ["artifact_payload", "literature_fulltext_source", "oa_download"],
+            "Download one Unpaywall-approved open-access PDF into the run artifact workspace.",
+            download,
+        ),
+        (
+            "literature.pdf-validate",
+            CapabilityKind.TOOL,
+            ["artifact_payload"],
+            ["pdf_validation"],
+            "Verify a materialized PDF is readable before paper analysis begins.",
+            external,
+        ),
+    ]
+    return [
+        _manifest(
+            capability_id,
+            kind,
+            requires=requires,
+            provides=provides,
+            description=description,
+            tags=["literature", "pubmed", capability_id.rsplit(".", 1)[-1]],
+            business_examples=["检索 PubMed、筛选合法开放全文并进入可追溯论文分析流程"],
+            execution_profile=profile,
+        )
+        for capability_id, kind, requires, provides, description, profile in definitions
+    ]
 
 
 def _paper_manifests() -> list[CapabilityManifest]:
