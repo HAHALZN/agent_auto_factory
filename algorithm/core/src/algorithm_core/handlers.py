@@ -6,16 +6,25 @@ from typing import Protocol, cast
 
 from agent_contracts import (
     AlgorithmArtifactRef,
+    BlockSubgraphDraft,
+    BlueprintBlockStatus,
     BusinessTaskType,
+    CandidatePlacement,
+    ConstructionPhase,
+    ConstructionState,
     DesignSolutionPayload,
     DesignTurnIntent,
     DesignTurnResponseKind,
     DesignTurnResult,
     EvaluateSolutionPayload,
+    NextNodeCandidate,
     PlanSolutionPayload,
+    RequirementReadinessReport,
     ReviseSolutionPayload,
     RunSolutionPayload,
+    SolutionBlueprint,
     SolutionManifest,
+    ValidationLevel,
     content_sha256,
 )
 from agent_contracts.base import JsonObject
@@ -35,6 +44,12 @@ from algorithm_core.adaptive import AdaptiveAgentExecutor, DecisionProvider
 from algorithm_core.capability_qa import CapabilityQuestionService
 from algorithm_core.catalog import CapabilityCatalog
 from algorithm_core.constrained_planning import ConstrainedGraphPlanner
+from algorithm_core.construction import (
+    BlockAccessResolver,
+    BlueprintCompiler,
+    GreedyConstructionPlanner,
+    construction_readiness,
+)
 from algorithm_core.customization import CustomerCustomizationEngine
 from algorithm_core.delivery import DeliveryClosureResolver, RuntimeClassifier
 from algorithm_core.design import (
@@ -42,8 +57,7 @@ from algorithm_core.design import (
     evaluate_requirement_readiness,
 )
 from algorithm_core.editing import GraphCommandCompiler, commands_from_instruction
-from algorithm_core.errors import ApprovalRequired
-from algorithm_core.errors import CapabilityGapError
+from algorithm_core.errors import ApprovalRequired, CapabilityGapError
 from algorithm_core.planning import PlanningModel
 from algorithm_core.planning_seeds import (
     HIGH_QUALITY_SEED_RELIABILITY,
@@ -168,6 +182,14 @@ class DesignSolutionHandler:
             catalog,
             preference_model=planning_model,
         )
+        self.construction = GreedyConstructionPlanner(
+            catalog,
+            model=planning_model,
+            reliability=HIGH_QUALITY_SEED_RELIABILITY,
+        )
+        self.block_access = BlockAccessResolver()
+        self.blueprint_compiler = BlueprintCompiler(catalog)
+        self.high_quality_seeds = high_quality_seed_manifests(catalog)
 
     async def execute(
         self,
@@ -203,6 +225,12 @@ class DesignSolutionHandler:
                     "customization_decision": decision.model_dump(mode="json"),
                 }
             )
+        construction_active = request.blueprint is not None and (
+            request.construction_state.phase is not ConstructionPhase.MANIFEST_COMPILED
+            or request.construction_action is not None
+        )
+        if request.manifest is None or construction_active:
+            return await self._execute_construction(request)
         classified = self.capability_questions.classify(
             request.user_message,
             selected_node_ids=request.selected_node_ids,
@@ -236,9 +264,7 @@ class DesignSolutionHandler:
                     "系统不会立即修改画布，请确认其中一个方案。"
                 )
             else:
-                assistant_message = (
-                    "该节点当前不能安全删除。请先查看平台边界或输出依赖限制。"
-                )
+                assistant_message = "该节点当前不能安全删除。请先查看平台边界或输出依赖限制。"
             result = DesignTurnResult(
                 response_kind=DesignTurnResponseKind.SMART_DELETE_ANALYSIS,
                 assistant_message=assistant_message,
@@ -319,6 +345,305 @@ class DesignSolutionHandler:
             workspace_id=context.workspace_id,
             permissions=context.permissions,
             observer=context.observer,
+        )
+        return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+
+    async def _execute_construction(
+        self,
+        request: DesignSolutionPayload,
+    ) -> AlgorithmTaskResult:
+        readiness = construction_readiness()
+        if request.blueprint is None:
+            recommended, alternatives = await self.construction.propose_blueprints(
+                request.requirement,
+                solution_version=request.solution_version,
+                historical_manifests=[
+                    *request.historical_manifests,
+                    *self.high_quality_seeds,
+                ],
+            )
+            state = ConstructionState(
+                phase=ConstructionPhase.WAIT_BLUEPRINT_CONFIRM,
+                blueprint_revision=request.blueprint_revision,
+                pending_proposal_id=recommended.proposal_id,
+            )
+            result = DesignTurnResult(
+                response_kind=DesignTurnResponseKind.BLUEPRINT_PROPOSAL,
+                assistant_message=(
+                    "已生成父级业务流程候选。请先整体确认业务块及其先后关系，"
+                    "确认后再进入业务块逐步选择原子能力。"
+                ),
+                requirement=request.requirement,
+                readiness=readiness,
+                blueprint_proposal=recommended,
+                alternative_blueprints=alternatives,
+                construction_state=state,
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+
+        blueprint = request.blueprint
+        action = request.construction_action
+        draft_by_block = {draft.block_id: draft for draft in request.block_subgraphs}
+        state = request.construction_state.model_copy(
+            update={"blueprint_revision": request.blueprint_revision}
+        )
+
+        def state_with_access(
+            access_blueprint: SolutionBlueprint = blueprint,
+            **updates: object,
+        ) -> ConstructionState:
+            updated = state.model_copy(update=updates)
+            return updated.model_copy(
+                update={
+                    "block_access": self.block_access.resolve(
+                        access_blueprint,
+                        focused_block_id=updated.focused_block_id,
+                    )
+                }
+            )
+
+        if action is not None and action.action == "return_parent":
+            result = DesignTurnResult(
+                response_kind=DesignTurnResponseKind.GENERAL_ANSWER,
+                assistant_message="已返回父级业务流程。请选择要继续细化的业务块。",
+                requirement=request.requirement,
+                readiness=readiness,
+                blueprint=blueprint,
+                construction_state=state_with_access(
+                    phase=ConstructionPhase.SELECT_BLOCK,
+                    focused_block_id=None,
+                    focused_node_ids=[],
+                ),
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+
+        if action is not None and action.action == "reject_candidate":
+            rejected = sorted({*state.rejected_candidate_ids, action.candidate_id})
+            state = state.model_copy(update={"rejected_candidate_ids": rejected})
+        if action is not None and action.action == "undo":
+            state = state.model_copy(
+                update={
+                    "phase": ConstructionPhase.RECOMMEND_NODE,
+                    "pending_proposal_id": None,
+                }
+            )
+
+        block_id = (
+            getattr(action, "block_id", None)
+            if action is not None and action.action in {"focus_block", "finish_block"}
+            else state.focused_block_id
+        )
+        if block_id is None:
+            result = DesignTurnResult(
+                response_kind=DesignTurnResponseKind.GENERAL_ANSWER,
+                assistant_message="父业务图已确认，请选择一个业务块开始细化。",
+                requirement=request.requirement,
+                readiness=readiness,
+                blueprint=blueprint,
+                construction_state=state_with_access(phase=ConstructionPhase.SELECT_BLOCK),
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+        try:
+            block = next(item for item in blueprint.blocks if item.id == block_id)
+        except StopIteration as exc:
+            raise ValueError(f"unknown blueprint block: {block_id}") from exc
+        access = next(
+            item for item in self.block_access.resolve(blueprint) if item.block_id == block_id
+        )
+        if not access.allowed:
+            result = DesignTurnResult(
+                response_kind=DesignTurnResponseKind.BLOCK_SELECTION_BLOCKED,
+                assistant_message=access.reason,
+                requirement=request.requirement,
+                readiness=readiness,
+                blueprint=blueprint,
+                construction_state=state_with_access(
+                    phase=ConstructionPhase.SELECT_BLOCK,
+                    focused_block_id=None,
+                    focused_node_ids=[],
+                    pending_proposal_id=None,
+                ),
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+        draft = draft_by_block.get(
+            block_id,
+            BlockSubgraphDraft(block_id=block_id, target_fields=block.required_outputs),
+        )
+
+        if action is not None and action.action == "finish_block":
+            validation = self.construction.block_validator.validate(
+                draft,
+                initial_fields=block.required_inputs,
+                complete=True,
+            )
+            if not validation.valid:
+                candidates = await self.construction.recommend_next(
+                    requirement=request.requirement,
+                    block=block,
+                    draft=draft,
+                    rejected_candidate_ids=state.rejected_candidate_ids,
+                )
+                result = DesignTurnResult(
+                    response_kind=(
+                        DesignTurnResponseKind.NEXT_NODE_CANDIDATES
+                        if candidates
+                        else DesignTurnResponseKind.GENERAL_ANSWER
+                    ),
+                    assistant_message="当前业务块尚未满足完成条件：" + "；".join(validation.errors),
+                    requirement=request.requirement,
+                    readiness=readiness,
+                    next_node_candidates=candidates,
+                    blueprint=blueprint,
+                    construction_state=state_with_access(
+                        phase=ConstructionPhase.WAIT_NODE_CHOICE,
+                        focused_block_id=block_id,
+                        available_fields=sorted(self.construction.available_fields(block, draft)),
+                        missing_fields=sorted(
+                            set(block.required_outputs)
+                            - self.construction.available_fields(block, draft)
+                        ),
+                    ),
+                )
+                return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+            updated_blocks = [
+                item.model_copy(
+                    update={
+                        "status": BlueprintBlockStatus.CONFIRMED,
+                        "child_graph_revision": draft.revision,
+                    }
+                )
+                if item.id == block_id
+                else item
+                for item in blueprint.blocks
+            ]
+            updated_blueprint = blueprint.model_copy(update={"blocks": updated_blocks})
+            all_confirmed = all(
+                item.status is BlueprintBlockStatus.CONFIRMED for item in updated_blocks
+            )
+            compiled = None
+            response_kind = DesignTurnResponseKind.BLOCK_COMPLETE
+            next_phase = ConstructionPhase.SELECT_BLOCK
+            message = "当前业务块已确认，请选择下一个业务块继续细化。"
+            if all_confirmed:
+                compiled = self.blueprint_compiler.compile(
+                    blueprint=updated_blueprint,
+                    drafts=request.block_subgraphs,
+                    level=ValidationLevel.RELEASE,
+                )
+                response_kind = DesignTurnResponseKind.MANIFEST_COMPILED
+                next_phase = ConstructionPhase.MANIFEST_COMPILED
+                readiness = RequirementReadinessReport(
+                    ready_for_draft=True,
+                    ready_for_test=True,
+                    ready_for_release=True,
+                )
+                message = "所有业务块均已确认，已编译并校验最终流程。"
+            result = DesignTurnResult(
+                response_kind=response_kind,
+                assistant_message=message,
+                requirement=request.requirement,
+                readiness=readiness,
+                blueprint=updated_blueprint,
+                compiled_manifest=compiled,
+                construction_state=state_with_access(
+                    updated_blueprint,
+                    phase=next_phase,
+                    focused_block_id=None,
+                    focused_node_ids=[],
+                    pending_proposal_id=None,
+                ),
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+
+        candidates = await self.construction.recommend_next(
+            requirement=request.requirement,
+            block=block,
+            draft=draft,
+            rejected_candidate_ids=state.rejected_candidate_ids,
+        )
+        selected_candidate_id = (
+            action.candidate_id
+            if action is not None and action.action == "select_candidate"
+            else _candidate_choice_from_text(request.user_message, candidates)
+        )
+        if selected_candidate_id is not None:
+            try:
+                selected = next(
+                    item for item in candidates if item.candidate_id == selected_candidate_id
+                )
+            except StopIteration as exc:
+                raise ValueError("selected candidate is stale or no longer eligible") from exc
+            proposal = self.construction.propose_candidate(
+                block=block,
+                draft=draft,
+                candidate=selected,
+                placement=(
+                    action.placement
+                    if action is not None and action.action == "select_candidate"
+                    else CandidatePlacement.AFTER
+                ),
+                source_node_ids=(
+                    action.source_node_ids
+                    if action is not None and action.action == "select_candidate"
+                    else state.focused_node_ids
+                ),
+                branch_paths=(
+                    action.branch_paths
+                    if action is not None and action.action == "select_candidate"
+                    else []
+                ),
+                parallel_branch_node_ids=(
+                    action.parallel_branch_node_ids
+                    if action is not None and action.action == "select_candidate"
+                    else []
+                ),
+                parallel_join_target_id=(
+                    action.parallel_join_target_id
+                    if action is not None and action.action == "select_candidate"
+                    else None
+                ),
+            )
+            result = DesignTurnResult(
+                response_kind=DesignTurnResponseKind.BLOCK_GRAPH_PROPOSAL,
+                assistant_message=(
+                    "已生成局部子图提案。应用后才会写入业务块；未应用不会改变当前设计。"
+                ),
+                requirement=request.requirement,
+                readiness=readiness,
+                block_proposal=proposal,
+                blueprint=blueprint,
+                construction_state=state_with_access(
+                    phase=ConstructionPhase.WAIT_PROPOSAL_APPLY,
+                    focused_block_id=block_id,
+                    pending_proposal_id=proposal.proposal_id,
+                ),
+            )
+            return AlgorithmTaskResult(output=result.model_dump(mode="json"))
+
+        result = DesignTurnResult(
+            response_kind=(
+                DesignTurnResponseKind.NEXT_NODE_CANDIDATES
+                if candidates
+                else DesignTurnResponseKind.GENERAL_ANSWER
+            ),
+            assistant_message=(
+                f"已为“{block.display_name}”筛选后续原子能力，请选择一个候选。"
+                if candidates
+                else "当前没有满足输入依赖的后续原子能力，请调整业务块接口或能力范围。"
+            ),
+            requirement=request.requirement,
+            readiness=readiness,
+            next_node_candidates=candidates,
+            blueprint=blueprint,
+            construction_state=state_with_access(
+                phase=ConstructionPhase.WAIT_NODE_CHOICE,
+                focused_block_id=block_id,
+                available_fields=sorted(self.construction.available_fields(block, draft)),
+                missing_fields=sorted(
+                    set(block.required_outputs) - self.construction.available_fields(block, draft)
+                ),
+                pending_proposal_id=None,
+            ),
         )
         return AlgorithmTaskResult(output=result.model_dump(mode="json"))
 
@@ -577,6 +902,24 @@ def create_handler_registry(
         ),
     ]
     return {handler.task_type: handler for handler in handlers}
+
+
+def _candidate_choice_from_text(
+    message: str,
+    candidates: list[NextNodeCandidate],
+) -> str | None:
+    """Recognize only explicit ordinal choices; ambiguous text never mutates the graph."""
+
+    normalized = "".join(message.lower().split())
+    ordinal_markers = (
+        (0, ("第一个", "第1个", "选择1", "选1", "用推荐的", "选择推荐")),
+        (1, ("第二个", "第2个", "选择2", "选2")),
+        (2, ("第三个", "第3个", "选择3", "选3")),
+    )
+    for index, markers in ordinal_markers:
+        if any(marker in normalized for marker in markers) and index < len(candidates):
+            return candidates[index].candidate_id
+    return None
 
 
 def _require_edit_scope(

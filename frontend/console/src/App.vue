@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { api, newIdempotencyKey, post, postEventStream, subscribeEventStream } from './api'
 import {
@@ -9,7 +9,18 @@ import {
   type CapabilityDisplayLocale,
   type CapabilityPresentation,
 } from './capability-presentation'
+import { capabilityDetailNavigation } from './capability-detail-navigation'
+import { designMessagesAfterHandoff } from './conversation-handoff'
+import {
+  blueprintCanvasBusinessTitle,
+  blueprintCandidateDisplayName,
+  conciseBlueprintGoal,
+  conciseRequirementGoal,
+  resolveBlueprintNavigation,
+} from './blueprint-navigation'
 import ManifestDag from './components/ManifestDag.vue'
+import BlueprintDag from './components/BlueprintDag.vue'
+import { effectiveBlueprintBlockAccess } from './blueprint-access'
 import {
   configurationFieldName,
   nodeEditability,
@@ -19,6 +30,9 @@ import type {
   AgentAnswer,
   AgentAdvisorFocus,
   BusinessBlockDetail,
+  BlockGraphProposal,
+  BlueprintBlock,
+  BlueprintProposal,
   BuildView,
   BusinessTaskView,
   CapabilityAnswer,
@@ -34,15 +48,47 @@ import type {
   DeploymentView,
   GraphCommand,
   GraphLayout,
+  NextNodeCandidate,
   PlanCandidate,
   ModelRuntimeStatus,
   RequirementReadinessReport,
   SmartDeleteAnalysis,
   SmartDeleteOption,
   SolutionManifest,
+  SolutionBlueprint,
 } from './types'
 
 type ProposalState = DesignTurnResult['proposal'] & { id?: string | null }
+type ConstructionAction =
+  | { action: 'focus_block'; block_id: string }
+  | { action: 'return_parent' }
+  | {
+      action: 'select_candidate'
+      candidate_id: string
+      placement: 'after' | 'branch' | 'parallel'
+      source_node_ids: string[]
+      branch_paths: Array<{
+        target_node_id: string
+        condition: { operator: 'eq' | 'always'; path?: string; value?: unknown; operands: never[] }
+        is_default: boolean
+      }>
+      parallel_branch_node_ids: string[]
+      parallel_join_target_id: string | null
+    }
+  | { action: 'reject_candidate'; candidate_id: string }
+  | { action: 'finish_block'; block_id: string }
+  | { action: 'undo' }
+
+type ConstructionWizardStep = 'candidate' | 'placement' | 'connection' | 'review'
+type AutoBuildStatus = 'idle' | 'running' | 'waiting_decision' | 'paused' | 'completed'
+
+type AutoBuildDecision = {
+  kind: 'risk' | 'interaction' | 'structure'
+  title: string
+  question: string
+  candidate: NextNodeCandidate
+  reason: string
+}
 
 type SandboxMessage = {
   id: string
@@ -81,6 +127,7 @@ type RequirementConversationTab = {
 }
 
 type PlanningStageStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'waiting_user'
+type PlanningProgressMode = 'understanding' | 'workflow'
 
 type PlanningStage = {
   id: string
@@ -98,8 +145,11 @@ const planningStageDefinitions: Array<Pick<PlanningStage, 'id' | 'label'>> = [
   { id: 'candidate_ready', label: '候选流程就绪' },
 ]
 
-function newPlanningStages(): PlanningStage[] {
-  return planningStageDefinitions.map((stage) => ({
+function newPlanningStages(mode: PlanningProgressMode = 'understanding'): PlanningStage[] {
+  const definitions = mode === 'workflow'
+    ? planningStageDefinitions
+    : planningStageDefinitions.slice(0, 1)
+  return definitions.map((stage) => ({
     ...stage,
     status: 'pending',
     summary: '等待开始',
@@ -119,6 +169,27 @@ const messages = ref<DesignMessageView[]>([])
 const build = ref<BuildView | null>(null)
 const proposal = ref<ProposalState | null>(null)
 const proposalDetailsOpen = ref(false)
+const blueprintProposal = ref<BlueprintProposal | null>(null)
+const alternativeBlueprints = ref<BlueprintProposal[]>([])
+const previewedBlueprintProposal = ref<BlueprintProposal | null>(null)
+const blockProposal = ref<BlockGraphProposal | null>(null)
+const nextNodeCandidates = ref<NextNodeCandidate[]>([])
+const candidatePlacement = ref<Record<string, 'after' | 'branch' | 'parallel'>>({})
+const candidateForkNode = ref<Record<string, string>>({})
+const candidatePeerNode = ref<Record<string, string>>({})
+const candidateJoinNode = ref<Record<string, string>>({})
+const candidateConditionField = ref<Record<string, string>>({})
+const candidateConditionValue = ref<Record<string, string>>({})
+const constructionWizardStep = ref<ConstructionWizardStep>('candidate')
+const constructionWizardCandidate = ref<NextNodeCandidate | null>(null)
+const constructionWizardQuestionOpen = ref(false)
+const constructionWizardQuestion = ref('')
+const autoBuildStatus = ref<AutoBuildStatus>('idle')
+const autoBuildDecision = ref<AutoBuildDecision | null>(null)
+const autoBuildStepCount = ref(0)
+const autoBuildSummary = ref('确认计划后，系统会默认按串行方式自动构建。')
+const autoBuildReviewedRuleBlocks = ref<string[]>([])
+const selectedBlueprintBlockId = ref<string | null>(null)
 const recommendedPlan = ref<PlanCandidate | null>(null)
 const alternativePlans = ref<PlanCandidate[]>([])
 const selectedPlan = ref<PlanCandidate | null>(null)
@@ -129,10 +200,10 @@ const smartDeleteAnalysis = ref<SmartDeleteAnalysis | null>(null)
 const selectedDeleteOption = ref<SmartDeleteOption | null>(null)
 const capabilities = ref<CapabilityManifest[]>([])
 const modelRuntimeStatus = ref<ModelRuntimeStatus | null>(null)
-const capabilityQuery = ref('')
 const capabilityDisplayLocale = ref<CapabilityDisplayLocale>('en')
 const inspectedCapability = ref<CapabilityManifest | null>(null)
 const selectedBusinessBlock = ref<BusinessBlockDetail | null>(null)
+const capabilityDetailReturnBlock = ref<BusinessBlockDetail | null>(null)
 const selectedNodeIds = ref<string[]>([])
 const agentAdvisorFocus = ref<AgentAdvisorFocus | null>(null)
 const advisorProposalFocus = ref<AgentAdvisorFocus | null>(null)
@@ -147,10 +218,14 @@ const sandboxPaperText = ref('')
 const sandboxFile = ref<File | null>(null)
 const sandboxExpectedNodeIds = ref<string[]>([])
 const sandboxExecutedNodeIds = ref<string[]>([])
-const operationEvents = ref<ConversationStreamEvent[]>([])
 const planningStages = ref<PlanningStage[]>(newPlanningStages())
+const planningProgressMode = ref<PlanningProgressMode>('understanding')
+const planningProgressStarted = ref(false)
 const activeBusinessTaskId = ref<string | null>(null)
+const chatMessagesElement = ref<HTMLElement | null>(null)
 let requirementConversationSequence = 0
+let chatScrollFrame: number | null = null
+let autoBuildTimer: number | null = null
 
 function createRequirementConversationTab(): RequirementConversationTab {
   requirementConversationSequence += 1
@@ -185,6 +260,31 @@ const goal = computed<string>({
   },
 })
 const generalMessages = computed(() => activeRequirementConversation.value.messages)
+const displayedDesignMessages = computed(() =>
+  designMessagesAfterHandoff(generalMessages.value, messages.value),
+)
+
+function scheduleChatScrollToBottom(): void {
+  void nextTick(() => {
+    if (chatScrollFrame !== null) window.cancelAnimationFrame(chatScrollFrame)
+    chatScrollFrame = window.requestAnimationFrame(() => {
+      const container = chatMessagesElement.value
+      if (container) {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+      }
+      chatScrollFrame = null
+    })
+  })
+}
+
+watch(
+  () => [
+    generalMessages.value.map((message) => `${message.id}:${message.content}:${message.streaming}`).join('|'),
+    displayedDesignMessages.value.map((message) => `${message.id}:${message.content}`).join('|'),
+  ],
+  scheduleChatScrollToBottom,
+  { flush: 'post' },
+)
 const pendingBuildMessage = computed<string>({
   get: () => activeRequirementConversation.value.pendingBuildMessage,
   set: (value) => {
@@ -210,6 +310,108 @@ const candidateManifest = computed(
   () => selectedPlan.value?.manifest ?? proposal.value?.manifest ?? selectedDeleteOption.value?.manifest ?? null,
 )
 const canvasManifest = computed(() => currentManifest.value ?? candidateManifest.value)
+const activeBlueprint = computed<SolutionBlueprint | null>(
+  () => previewedBlueprintProposal.value?.candidate
+    ?? blueprintProposal.value?.candidate
+    ?? designSession.value?.blueprint
+    ?? build.value?.blueprint
+    ?? null,
+)
+const activeBlueprintCanvasTitle = computed(() => activeBlueprint.value
+  ? blueprintCanvasBusinessTitle(
+      activeBlueprint.value,
+      designSession.value?.requirement.business_goal,
+    )
+  : '')
+const blueprintNavigation = computed(() => resolveBlueprintNavigation(
+  activeBlueprint.value,
+  selectedBlueprintBlockId.value,
+  designSession.value?.construction_state.focused_block_id ?? null,
+))
+const selectedBlueprintBlock = computed(() => blueprintNavigation.value.selectedBlock)
+const focusedBlueprintBlock = computed(() => blueprintNavigation.value.focusedBlock)
+const blueprintBlockAccess = computed(() => activeBlueprint.value
+  ? effectiveBlueprintBlockAccess(
+      activeBlueprint.value,
+      designSession.value?.construction_state.block_access,
+      designSession.value?.construction_state.focused_block_id ?? null,
+    )
+  : [])
+const selectedBlueprintBlockAccess = computed(() => blueprintBlockAccess.value.find(
+  (item) => item.block_id === selectedBlueprintBlock.value?.id,
+) ?? null)
+const focusedBlockDraft = computed(() => {
+  const blockId = focusedBlueprintBlock.value?.id
+  if (!blockId) return null
+  if (blockProposal.value?.block_id === blockId) return blockProposal.value.candidate
+  return designSession.value?.block_subgraphs.find((draft) => draft.block_id === blockId) ?? null
+})
+const focusedBlockManifest = computed<SolutionManifest | null>(() => {
+  const blueprint = activeBlueprint.value
+  const block = focusedBlueprintBlock.value
+  if (!blueprint || !block) return null
+  const draft = focusedBlockDraft.value
+  return {
+    id: `${blueprint.id}.${block.id}`,
+    version: blueprint.version,
+    name: block.display_name,
+    description: block.description,
+    nodes: draft?.nodes ?? [],
+    edges: draft?.edges ?? [],
+    entrypoints: [{
+      name: 'block',
+      input_schema_ref: 'schemas/generic-structured-input.v1.json',
+      output_schema_ref: 'schemas/generic-structured-output.v1.json',
+      start_nodes: draft?.start_nodes ?? [],
+    }],
+    business_blocks: [],
+  }
+})
+const showConstructionCanvas = computed(
+  () => Boolean(activeBlueprint.value)
+    && designSession.value?.construction_state.phase !== 'MANIFEST_COMPILED',
+)
+const constructionWizardActive = computed(
+  () => showConstructionCanvas.value && Boolean(focusedBlueprintBlock.value),
+)
+const constructionWizardCandidates = computed(() => nextNodeCandidates.value.slice(0, 4))
+const constructionPreviewCandidates = computed(() => {
+  if (blockProposal.value) return []
+  if (constructionWizardCandidate.value) return [constructionWizardCandidate.value]
+  return constructionWizardCandidates.value
+})
+const constructionWizardPlacement = computed<'after' | 'branch' | 'parallel'>(() => {
+  const candidate = constructionWizardCandidate.value
+  return candidate
+    ? candidatePlacement.value[candidate.candidate_id] ?? 'after'
+    : 'after'
+})
+const constructionWizardStepIndex = computed(() => {
+  const indexes: Record<ConstructionWizardStep, number> = {
+    candidate: 1,
+    placement: 2,
+    connection: 3,
+    review: 4,
+  }
+  return indexes[constructionWizardStep.value]
+})
+const constructionWizardCanContinue = computed(() => {
+  const candidate = constructionWizardCandidate.value
+  if (!candidate) return false
+  const candidateId = candidate.candidate_id
+  const source = candidateForkNode.value[candidateId] ?? ''
+  const peer = candidatePeerNode.value[candidateId] ?? ''
+  if (constructionWizardPlacement.value === 'branch') {
+    return Boolean(source && peer && candidateConditionField.value[candidateId]?.trim())
+  }
+  if (constructionWizardPlacement.value === 'parallel') {
+    return Boolean(source && peer && candidateJoinNode.value[candidateId])
+  }
+  return true
+})
+const autoBuildActive = computed(
+  () => autoBuildStatus.value === 'running' || autoBuildStatus.value === 'waiting_decision',
+)
 const smartDeleteUnavailableReason = computed(() => {
   if (proposal.value || selectedDeleteOption.value) {
     return '当前候选流程尚未应用，请先点击“应用为新版本”，再进行智能删除或关联流程分析。'
@@ -277,13 +479,20 @@ const displayedProcessingLabel = computed(
 )
 const displayedProcessingStatus = computed(() => {
   if (busy.value) return `正在分析 · 已处理 ${formatElapsed(processingElapsedSeconds.value)}`
-  if (lastProcessingLabel.value === '等待业务需求') return '发送业务需求后，这里会持续展示构建进程。'
-  return '本轮分析已结束；你可以继续提问或修改流程。'
+  if (planningProgressMode.value === 'understanding') {
+    return '本轮需求理解已结束；你可以继续提问或开始构建流程。'
+  }
+  return '本轮流程构建已结束；你可以继续调整流程。'
 })
+const isWorkflowPlanning = computed(() => planningProgressMode.value === 'workflow')
+const showPlanningBanner = computed(() => busy.value || planningProgressStarted.value)
 const inspectedCapabilityPresentation = computed<CapabilityPresentation | null>(() =>
   inspectedCapability.value
     ? capabilityPresentationFor(inspectedCapability.value, capabilityDisplayLocale.value)
     : null,
+)
+const inspectedCapabilityNavigation = computed(() =>
+  capabilityDetailNavigation(capabilityDetailReturnBlock.value),
 )
 const selectedNodePermission = computed(() => {
   if (selectedNodeIds.value.length !== 1 || !canvasManifest.value) return null
@@ -294,13 +503,17 @@ const selectedNodePermission = computed(() => {
   return nodeEditability(node, canvasManifest.value, capabilities.value)
 })
 
-function startProcessing(label: string): void {
+function startProcessing(
+  label: string,
+  mode: PlanningProgressMode = 'understanding',
+): void {
   if (processingTimer !== null) window.clearInterval(processingTimer)
   processingLabel.value = label
   lastProcessingLabel.value = label
   processingElapsedSeconds.value = 0
-  operationEvents.value = []
-  planningStages.value = newPlanningStages()
+  planningProgressMode.value = mode
+  planningProgressStarted.value = true
+  planningStages.value = newPlanningStages(mode)
   processingStartedAt = Date.now()
   processingTimer = window.setInterval(() => {
     processingElapsedSeconds.value = Math.floor(
@@ -325,10 +538,11 @@ function formatElapsed(seconds: number): string {
 async function perform(
   action: () => Promise<void>,
   label = '正在处理请求',
+  progressMode: PlanningProgressMode = 'understanding',
 ): Promise<void> {
   const operationToken = ++activeOperationToken
   busy.value = true
-  startProcessing(label)
+  startProcessing(label, progressMode)
   error.value = ''
   notice.value = ''
   try {
@@ -399,9 +613,6 @@ async function waitForTask(taskId: string): Promise<BusinessTaskView> {
     return await waitForTaskStream(taskId, (event) => {
       processingLabel.value = event.display.summary || event.display.title
       updatePlanningProgress(event)
-      if (!operationEvents.value.some((item) => item.event_id === event.event_id)) {
-        operationEvents.value.push(event)
-      }
     })
   } finally {
     if (activeBusinessTaskId.value === taskId) activeBusinessTaskId.value = null
@@ -494,6 +705,32 @@ function consumeDesignResult(task: BusinessTaskView): void {
   smartDeleteAnalysis.value = result.smart_delete_analysis ?? null
   recommendedPlan.value = result.recommended_plan ?? null
   alternativePlans.value = result.alternative_plans ?? []
+  blueprintProposal.value = result.blueprint_proposal ?? null
+  alternativeBlueprints.value = result.alternative_blueprints ?? []
+  previewedBlueprintProposal.value = result.blueprint_proposal ?? null
+  blockProposal.value = result.block_proposal ?? null
+  const resultCandidates = result.next_node_candidates ?? []
+  nextNodeCandidates.value = resultCandidates
+  candidatePlacement.value = Object.fromEntries(
+    resultCandidates.map((candidate) => [
+      candidate.candidate_id,
+      candidatePlacement.value[candidate.candidate_id] ?? candidate.placement ?? 'after',
+    ]),
+  )
+  if (result.block_proposal) {
+    constructionWizardStep.value = 'review'
+  } else if (resultCandidates.length) {
+    const selectedCandidateId = constructionWizardCandidate.value?.candidate_id
+    const stillEligible = resultCandidates.some(
+      (candidate) => candidate.candidate_id === selectedCandidateId,
+    )
+    if (!stillEligible) resetConstructionWizard()
+  } else if (!result.construction_state?.focused_block_id) {
+    resetConstructionWizard()
+  }
+  selectedBlueprintBlockId.value =
+    result.construction_state?.focused_block_id ?? selectedBlueprintBlockId.value
+  if (autoBuildStatus.value === 'running') scheduleAutomaticConstruction()
   selectedPlan.value = recommendedPlan.value
   selectedDeleteOption.value =
     result.smart_delete_analysis?.options.find((item) => item.recommended) ??
@@ -514,6 +751,225 @@ function consumeDesignResult(task: BusinessTaskView): void {
   proposalDetailsOpen.value = false
 }
 
+function resetConstructionWizard(): void {
+  constructionWizardStep.value = 'candidate'
+  constructionWizardCandidate.value = null
+  constructionWizardQuestionOpen.value = false
+  constructionWizardQuestion.value = ''
+}
+
+function selectConstructionWizardCandidate(candidate: NextNodeCandidate): void {
+  if (busy.value || blockProposal.value) return
+  constructionWizardCandidate.value = candidate
+  candidatePlacement.value[candidate.candidate_id] =
+    candidatePlacement.value[candidate.candidate_id] ?? 'after'
+  constructionWizardStep.value = 'placement'
+  notice.value = `已选择“${candidate.display_name}”。请决定它在当前业务块中的运行方式。`
+}
+
+function selectConstructionWizardPlacement(
+  placement: 'after' | 'branch' | 'parallel',
+): void {
+  const candidate = constructionWizardCandidate.value
+  if (!candidate || busy.value || blockProposal.value) return
+  candidatePlacement.value[candidate.candidate_id] = placement
+  constructionWizardStep.value = placement === 'after' ? 'review' : 'connection'
+}
+
+function previousConstructionWizardStep(): void {
+  if (busy.value) return
+  if (constructionWizardStep.value === 'placement') {
+    constructionWizardStep.value = 'candidate'
+    constructionWizardCandidate.value = null
+    return
+  }
+  if (constructionWizardStep.value === 'connection') {
+    constructionWizardStep.value = 'placement'
+    return
+  }
+  if (constructionWizardStep.value === 'review' && !blockProposal.value) {
+    constructionWizardStep.value = constructionWizardPlacement.value === 'after'
+      ? 'placement'
+      : 'connection'
+  }
+}
+
+function continueConstructionWizard(): void {
+  if (!constructionWizardCanContinue.value) return
+  constructionWizardStep.value = 'review'
+}
+
+async function askConstructionWizard(): Promise<void> {
+  const question = constructionWizardQuestion.value.trim()
+  if (!question || !designSession.value || busy.value) return
+  resetConstructionWizard()
+  await submitDesignTurn(question, null)
+}
+
+function cancelBlockProposal(): void {
+  blockProposal.value = null
+  constructionWizardStep.value = 'review'
+}
+
+function candidateRequiresAutoBuildDecision(candidate: NextNodeCandidate): AutoBuildDecision | null {
+  const capability = capabilities.value.find(
+    (item) => item.id === candidate.capability.id && item.version === candidate.capability.version,
+  )
+  if (candidate.warnings.length) {
+    return {
+      kind: 'risk',
+      title: '需要确认高风险能力',
+      question: `“${candidate.display_name}”${candidate.warnings.join('，')}。是否仍按默认串行方式加入流程？`,
+      candidate,
+      reason: candidate.warnings.join('；'),
+    }
+  }
+  if (capability?.execution_profile?.requires_interaction) {
+    return {
+      kind: 'interaction',
+      title: '需要确认交互步骤',
+      question: `“${candidate.display_name}”需要运行时交互。是否将它作为串行步骤加入并在运行时等待处理？`,
+      candidate,
+      reason: '能力声明需要交互',
+    }
+  }
+  const requirementText = JSON.stringify(designSession.value?.requirement ?? {})
+  const blockId = focusedBlueprintBlock.value?.id
+  if (
+    blockId
+    && !autoBuildReviewedRuleBlocks.value.includes(blockId)
+    && /(如果|条件|分支|失败|异常|否则|并行|审批|人工|写入|支付|删除)/.test(requirementText)
+  ) {
+    return {
+      kind: 'structure',
+      title: '需求中存在特殊处理规则',
+      question: `当前需求包含条件、异常或审批描述。是否先按默认串行方式加入“${candidate.display_name}”，并把特殊规则留待下一步确认？`,
+      candidate,
+      reason: '检测到条件、异常、并行或审批相关业务规则',
+    }
+  }
+  return null
+}
+
+function pauseAutomaticConstruction(summary = '已暂停自动构建，可改为手动选择后续能力。'): void {
+  autoBuildStatus.value = 'paused'
+  autoBuildDecision.value = null
+  autoBuildSummary.value = summary
+  if (autoBuildTimer !== null) window.clearTimeout(autoBuildTimer)
+  autoBuildTimer = null
+}
+
+function resumeAutomaticConstruction(): void {
+  if (busy.value || autoBuildStatus.value === 'completed') return
+  autoBuildDecision.value = null
+  autoBuildStatus.value = 'running'
+  autoBuildSummary.value = '继续按默认串行路径自动构建。'
+  scheduleAutomaticConstruction()
+}
+
+function scheduleAutomaticConstruction(): void {
+  if (autoBuildStatus.value !== 'running' || autoBuildTimer !== null) return
+  autoBuildTimer = window.setTimeout(() => {
+    autoBuildTimer = null
+    if (busy.value) {
+      scheduleAutomaticConstruction()
+      return
+    }
+    void continueAutomaticConstruction()
+  }, 100)
+}
+
+async function continueAutomaticConstruction(): Promise<void> {
+  if (busy.value || autoBuildStatus.value !== 'running') return
+  if (autoBuildStepCount.value >= 30) {
+    pauseAutomaticConstruction('已达到单个流程 30 个原子能力的限制，请人工确认后续设计。')
+    return
+  }
+  try {
+    if (blockProposal.value) {
+      if (!blockProposal.value.validation.valid) {
+        pauseAutomaticConstruction('自动生成的局部提案未通过校验，请查看并人工处理。')
+        return
+      }
+      autoBuildSummary.value = '局部提案校验通过，正在写入当前业务块。'
+      await applyBlockProposal()
+      return
+    }
+
+    if (!focusedBlueprintBlock.value) {
+      const nextBlock = activeBlueprint.value?.blocks.find((block) => {
+        const access = blueprintBlockAccess.value.find((item) => item.block_id === block.id)
+        return block.status !== 'CONFIRMED' && Boolean(access?.allowed)
+      })
+      if (!nextBlock) {
+        autoBuildStatus.value = 'completed'
+        autoBuildSummary.value = '所有业务块均已完成自动构建，正在等待最终编译结果。'
+        return
+      }
+      autoBuildSummary.value = `正在构建业务块“${nextBlock.display_name}”。`
+      await focusBlueprintBlock(nextBlock)
+      return
+    }
+
+    if (nextNodeCandidates.value.length) {
+      const candidate = nextNodeCandidates.value[0]!
+      const decision = candidateRequiresAutoBuildDecision(candidate)
+      if (decision) {
+        autoBuildDecision.value = decision
+        autoBuildStatus.value = 'waiting_decision'
+        autoBuildSummary.value = '自动构建已暂停，等待关键业务决策。'
+        return
+      }
+      constructionWizardCandidate.value = candidate
+      candidatePlacement.value[candidate.candidate_id] = 'after'
+      constructionWizardStep.value = 'review'
+      autoBuildStepCount.value += 1
+      autoBuildSummary.value = `正在按默认串行方式加入“${candidate.display_name}”。`
+      await chooseNextCandidate(candidate)
+      return
+    }
+
+    autoBuildSummary.value = `正在校验业务块“${focusedBlueprintBlock.value.display_name}”是否完成。`
+    await finishFocusedBlock()
+  } catch (reason) {
+    pauseAutomaticConstruction(
+      `自动构建已暂停：${reason instanceof Error ? reason.message : String(reason)}`,
+    )
+  }
+}
+
+function startAutomaticConstruction(): void {
+  autoBuildStepCount.value = 0
+  autoBuildDecision.value = null
+  autoBuildReviewedRuleBlocks.value = []
+  autoBuildStatus.value = 'running'
+  autoBuildSummary.value = '计划已确认，正在按默认串行路径自动构建。'
+  scheduleAutomaticConstruction()
+}
+
+async function acceptAutoBuildDecision(): Promise<void> {
+  const decision = autoBuildDecision.value
+  if (!decision || busy.value) return
+  autoBuildDecision.value = null
+  if (
+    decision.kind === 'structure'
+    && focusedBlueprintBlock.value
+    && !autoBuildReviewedRuleBlocks.value.includes(focusedBlueprintBlock.value.id)
+  ) {
+    autoBuildReviewedRuleBlocks.value = [
+      ...autoBuildReviewedRuleBlocks.value,
+      focusedBlueprintBlock.value.id,
+    ]
+  }
+  autoBuildStatus.value = 'running'
+  constructionWizardCandidate.value = decision.candidate
+  candidatePlacement.value[decision.candidate.candidate_id] = 'after'
+  constructionWizardStep.value = 'review'
+  autoBuildStepCount.value += 1
+  autoBuildSummary.value = `已采用默认串行策略，正在加入“${decision.candidate.display_name}”。`
+  await chooseNextCandidate(decision.candidate)
+}
+
 function previewPlan(candidate: PlanCandidate): void {
   selectedPlan.value = candidate
   proposalDetailsOpen.value = true
@@ -529,6 +985,7 @@ async function refreshSession(buildId: string): Promise<void> {
   build.value = await api<BuildView>(`/builder/api/v1/builds/${buildId}`)
   pendingLayout.value = build.value.layout ?? { nodes: [] }
   readiness.value = readiness.value ?? designSession.value.latest_readiness
+  selectedBlueprintBlockId.value = designSession.value.construction_state.focused_block_id
   await loadDeployments()
 }
 
@@ -633,7 +1090,7 @@ async function createDesignSession(message = goal.value.trim()): Promise<void> {
     notice.value = proposal.value
       ? '候选流程已生成，确认后才会成为 Manifest Revision 1'
       : '需求已记录，请继续回答澄清问题'
-  }, '正在理解需求并生成候选流程')
+  }, '正在理解需求并生成候选流程', 'workflow')
 }
 
 async function sendDesignTurn(): Promise<void> {
@@ -652,6 +1109,7 @@ async function sendDesignTurn(): Promise<void> {
 async function submitDesignTurn(
   message: string,
   activeAdvisorFocus: AgentAdvisorFocus | null,
+  constructionAction: ConstructionAction | null = null,
 ): Promise<void> {
   await perform(async () => {
     const accepted = await post<DesignTurnAccepted>(
@@ -660,9 +1118,14 @@ async function submitDesignTurn(
         message,
         requirement_base_version: designSession.value?.requirement_version,
         manifest_base_revision: designSession.value?.manifest_revision ?? 0,
+        blueprint_base_revision: designSession.value?.blueprint_revision ?? 0,
         selected_node_ids: selectedNodeIds.value,
+        selected_block_ids: selectedBlueprintBlockId.value
+          ? [selectedBlueprintBlockId.value]
+          : [],
         agent_advisor_focus: activeAdvisorFocus,
         proposal_id: proposal.value?.id ?? null,
+        construction_action: constructionAction,
       },
       { 'Idempotency-Key': newIdempotencyKey() },
     )
@@ -673,7 +1136,160 @@ async function submitDesignTurn(
       advisorProposalFocus.value = activeAdvisorFocus
     }
     await refreshSession(accepted.build_id)
-  }, '正在理解对话并计算流程修改')
+  }, '正在理解对话并计算流程修改', 'workflow')
+}
+
+async function confirmBlueprint(
+  candidate: BlueprintProposal,
+  automatic = false,
+): Promise<void> {
+  if (!designSession.value) return
+  await perform(async () => {
+    await post(
+      `/builder/api/v1/design-sessions/${designSession.value?.build_id}/construction-proposals/${candidate.proposal_id}/apply`,
+      undefined,
+      { 'Idempotency-Key': newIdempotencyKey() },
+    )
+    blueprintProposal.value = null
+    alternativeBlueprints.value = []
+    previewedBlueprintProposal.value = null
+    await refreshSession(designSession.value!.build_id)
+    notice.value = '父业务流程已整体确认。双击业务块，开始逐步选择内部原子能力。'
+  }, '正在确认父业务流程')
+  if (automatic && !error.value) startAutomaticConstruction()
+}
+
+function previewBlueprint(candidate: BlueprintProposal): void {
+  if (busy.value) return
+  previewedBlueprintProposal.value = candidate
+  selectedBlueprintBlockId.value = null
+  notice.value = `画布正在预览“${blueprintCandidateDisplayName(
+    candidate.candidate.name,
+    candidate.candidate.blocks,
+  )}”`
+}
+
+async function focusBlueprintBlock(block: BlueprintBlock): Promise<void> {
+  if (!designSession.value || busy.value) return
+  if (blueprintProposal.value) {
+    notice.value = '请先整体确认父业务流程，再进入业务块选择原子能力。'
+    return
+  }
+  const access = blueprintBlockAccess.value.find((item) => item.block_id === block.id)
+  if (access && !access.allowed) {
+    notice.value = access.reason
+    return
+  }
+  selectedBlueprintBlockId.value = block.id
+  resetConstructionWizard()
+  blockProposal.value = null
+  await submitDesignTurn(
+    `进入“${block.display_name}”并推荐下一个原子能力`,
+    null,
+    { action: 'focus_block', block_id: block.id },
+  )
+}
+
+function selectBlueprintBlock(block: BlueprintBlock): void {
+  selectedBlueprintBlockId.value = block.id
+}
+
+function prepareBlueprintBlockAdjustment(block: BlueprintBlock): void {
+  turnMessage.value = `请调整“${block.display_name}”业务块：`
+  notice.value = '已在业务需求对话框中填入调整模板，请补充后发送。'
+}
+
+async function returnToBlueprint(): Promise<void> {
+  if (!designSession.value) return
+  if (autoBuildActive.value) pauseAutomaticConstruction('已停止自动构建并返回父业务流程。')
+  await submitDesignTurn('返回父业务流程', null, { action: 'return_parent' })
+  selectedBlueprintBlockId.value = null
+  blockProposal.value = null
+  nextNodeCandidates.value = []
+  resetConstructionWizard()
+}
+
+async function undoConstructionStep(): Promise<void> {
+  if (!designSession.value) return
+  if (autoBuildActive.value) pauseAutomaticConstruction('已停止自动构建，正在撤销上一步局部修改。')
+  await submitDesignTurn('撤销上一步局部修改', null, { action: 'undo' })
+  blockProposal.value = null
+  resetConstructionWizard()
+}
+
+async function chooseNextCandidate(candidate: NextNodeCandidate): Promise<void> {
+  if (!designSession.value) return
+  const placement = candidatePlacement.value[candidate.candidate_id] ?? 'after'
+  const fallbackSource = designSession.value.construction_state.focused_node_ids[0] ?? ''
+  const source = candidateForkNode.value[candidate.candidate_id] || fallbackSource
+  const peer = candidatePeerNode.value[candidate.candidate_id] || ''
+  const join = candidateJoinNode.value[candidate.candidate_id] || ''
+  const conditionField = candidateConditionField.value[candidate.candidate_id] || ''
+  if (placement === 'branch' && (!source || !peer || !conditionField)) {
+    error.value = '条件分支需要选择分叉节点、默认路径节点，并填写条件字段。'
+    return
+  }
+  if (placement === 'parallel' && (!source || !peer || !join)) {
+    error.value = '并行放置需要选择分叉节点、另一个并行节点和 AND 汇聚节点。'
+    return
+  }
+  await submitDesignTurn(
+    `选择原子能力“${candidate.display_name}”`,
+    null,
+    {
+      action: 'select_candidate',
+      candidate_id: candidate.candidate_id,
+      placement,
+      source_node_ids: source ? [source] : [],
+      branch_paths:
+        placement === 'branch'
+          ? [
+              {
+                target_node_id: '$candidate',
+                condition: {
+                  operator: 'eq',
+                  path: conditionField,
+                  value: candidateConditionValue.value[candidate.candidate_id] ?? '',
+                  operands: [],
+                },
+                is_default: false,
+              },
+              {
+                target_node_id: peer,
+                condition: { operator: 'always', operands: [] },
+                is_default: true,
+              },
+            ]
+          : [],
+      parallel_branch_node_ids: placement === 'parallel' ? [peer] : [],
+      parallel_join_target_id: placement === 'parallel' ? join : null,
+    },
+  )
+}
+
+async function applyBlockProposal(): Promise<void> {
+  if (!designSession.value || !blockProposal.value) return
+  const blockId = blockProposal.value.block_id
+  await perform(async () => {
+    await post(
+      `/builder/api/v1/design-sessions/${designSession.value?.build_id}/construction-proposals/${blockProposal.value?.proposal_id}/apply`,
+      undefined,
+      { 'Idempotency-Key': newIdempotencyKey() },
+    )
+    blockProposal.value = null
+    await refreshSession(designSession.value!.build_id)
+  }, '正在应用业务块局部提案')
+  const block = activeBlueprint.value?.blocks.find((item) => item.id === blockId)
+  if (block) await focusBlueprintBlock(block)
+}
+
+async function finishFocusedBlock(): Promise<void> {
+  if (!focusedBlueprintBlock.value) return
+  await submitDesignTurn(
+    `完成并校验“${focusedBlueprintBlock.value.display_name}”`,
+    null,
+    { action: 'finish_block', block_id: focusedBlueprintBlock.value.id },
+  )
 }
 
 async function routeInitialMessage(): Promise<void> {
@@ -827,7 +1443,7 @@ async function applyConversationAction(action: ConversationSuggestedAction): Pro
 async function loadCapabilities(): Promise<void> {
   await ensureLogin()
   const response = await api<{ capabilities: CapabilityManifest[] }>(
-    `/builder/api/v1/capabilities?query=${encodeURIComponent(capabilityQuery.value)}`,
+    '/builder/api/v1/capabilities',
   )
   capabilities.value = response.capabilities
 }
@@ -838,12 +1454,11 @@ async function loadModelRuntimeStatus(): Promise<void> {
   )
 }
 
-function startCapabilityDrag(event: DragEvent, capability: CapabilityManifest): void {
-  event.dataTransfer?.setData('application/agent-capability', JSON.stringify(capability))
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
-}
-
-function inspectCapability(capability: CapabilityManifest): void {
+function inspectCapability(
+  capability: CapabilityManifest,
+  returnBlock: BusinessBlockDetail | null = null,
+): void {
+  capabilityDetailReturnBlock.value = returnBlock
   selectedBusinessBlock.value = null
   inspectedCapability.value = capability
 }
@@ -851,6 +1466,7 @@ function inspectCapability(capability: CapabilityManifest): void {
 function selectCanvasNodes(nodeIds: string[]): void {
   selectedNodeIds.value = nodeIds
   selectedBusinessBlock.value = null
+  capabilityDetailReturnBlock.value = null
   if (!nodeIds.length) inspectedCapability.value = null
   capabilityAnswer.value = null
   agentAnswer.value = null
@@ -863,11 +1479,18 @@ function selectCanvasNodes(nodeIds: string[]): void {
 }
 
 function closeInspectedCapability(): void {
+  const returnBlock = inspectedCapabilityNavigation.value.returnBlock
   inspectedCapability.value = null
+  capabilityDetailReturnBlock.value = null
+  if (returnBlock) {
+    selectedNodeIds.value = []
+    selectedBusinessBlock.value = returnBlock
+  }
 }
 
 function selectBusinessBlock(block: BusinessBlockDetail): void {
   selectedBusinessBlock.value = block
+  capabilityDetailReturnBlock.value = null
   selectedNodeIds.value = []
   inspectedCapability.value = null
   capabilityAnswer.value = null
@@ -885,9 +1508,9 @@ const selectedBusinessBlockNodes = computed(() => {
 function inspectBusinessBlockNode(nodeId: string): void {
   const node = canvasManifest.value?.nodes.find((item) => item.id === nodeId)
   if (!node) return
-  selectedBusinessBlock.value = null
+  const returnBlock = selectedBusinessBlock.value
   selectedNodeIds.value = [nodeId]
-  inspectCapabilityReference(node.capability.id, node.capability.version)
+  inspectCapabilityReference(node.capability.id, node.capability.version, returnBlock)
 }
 
 function nodeBusinessName(nodeId: string): string {
@@ -914,26 +1537,33 @@ function capabilityDisplayName(capabilityId: string, version?: string): string {
     : capabilityPresentation(capabilityId, capabilityDisplayLocale.value).name
 }
 
-function inspectCapabilityReference(capabilityId: string, version: string): void {
+function inspectCapabilityReference(
+  capabilityId: string,
+  version: string,
+  returnBlock: BusinessBlockDetail | null = null,
+): void {
   const capability = capabilities.value.find(
     (item) => item.id === capabilityId && item.version === version,
   )
   if (capability) {
-    inspectCapability(capability)
+    inspectCapability(capability, returnBlock)
     return
   }
   const presentation = capabilityPresentation(capabilityId, capabilityDisplayLocale.value)
-  inspectCapability({
-    id: capabilityId,
-    version,
-    display_name: presentation.name,
-    description: presentation.summary,
-    tags: [],
-    requires: [],
-    provides: [],
-    kind: 'task',
-    business_examples: presentation.businessUses,
-  })
+  inspectCapability(
+    {
+      id: capabilityId,
+      version,
+      display_name: presentation.name,
+      description: presentation.summary,
+      tags: [],
+      requires: [],
+      provides: [],
+      kind: 'task',
+      business_examples: presentation.businessUses,
+    },
+    returnBlock,
+  )
 }
 
 async function saveCanvasCommands(): Promise<void> {
@@ -986,6 +1616,7 @@ async function requestSmartDelete(nodeIds: string[]): Promise<void> {
         message: `请智能删除选中的“${names}”节点，并提示相关流程调整方案`,
         requirement_base_version: designSession.value?.requirement_version,
         manifest_base_revision: designSession.value?.manifest_revision ?? 0,
+        blueprint_base_revision: designSession.value?.blueprint_revision ?? 0,
         selected_node_ids: nodeIds,
         proposal_id: null,
       },
@@ -1047,6 +1678,7 @@ async function applyProposal(): Promise<void> {
     proposalDetailsOpen.value = false
     pendingCommands.value = []
     inspectedCapability.value = null
+    capabilityDetailReturnBlock.value = null
     await refreshSession(build.value.id)
     if (advisorProposalFocus.value) {
       agentAdvisorFocus.value = nextAdvisorFocus(advisorProposalFocus.value)
@@ -1313,6 +1945,8 @@ onMounted(() => {
 onUnmounted(() => {
   closeTaskStreams()
   stopProcessing()
+  if (chatScrollFrame !== null) window.cancelAnimationFrame(chatScrollFrame)
+  if (autoBuildTimer !== null) window.clearTimeout(autoBuildTimer)
 })
 </script>
 
@@ -1356,16 +1990,22 @@ onUnmounted(() => {
       请在服务端环境中配置 LLM_BASE_URL、LLM_MODEL 和 LLM_API_KEY。
     </p>
     <div
+      v-if="showPlanningBanner"
       class="processing-banner"
-      :class="{ active: busy }"
+      :class="{ active: busy, compact: !isWorkflowPlanning }"
       role="status"
       aria-live="polite"
     >
       <span class="processing-spinner" aria-hidden="true"></span>
       <div>
-        <strong>流程构建进程 · {{ displayedProcessingLabel }}</strong>
+        <strong>
+          {{ isWorkflowPlanning ? '流程构建进程' : '需求理解进程' }} · {{ displayedProcessingLabel }}
+        </strong>
         <small>{{ displayedProcessingStatus }}</small>
-        <ol class="planning-progress" aria-label="候选流程构建进度">
+        <ol
+          class="planning-progress"
+          :aria-label="isWorkflowPlanning ? '候选流程构建进度' : '需求理解进度'"
+        >
           <li
             v-for="stage in planningStages"
             :key="stage.id"
@@ -1376,23 +2016,14 @@ onUnmounted(() => {
             <small>{{ stage.summary }}</small>
           </li>
         </ol>
-        <details v-if="operationEvents.length" class="processing-event-details">
-          <summary>查看实时事件（{{ operationEvents.length }}）</summary>
-          <ol class="stream-event-cards processing-event-cards">
-            <li v-for="event in operationEvents" :key="event.event_id">
-              <strong>{{ event.display.title }}</strong>
-              <span v-if="event.display.status" :data-status="event.display.status">
-                {{ event.display.status }}
-              </span>
-              <small>{{ event.display.summary || event.event_type }}</small>
-            </li>
-          </ol>
-        </details>
       </div>
     </div>
 
     <section class="design-grid">
-      <aside class="chat-panel">
+      <aside
+        class="chat-panel"
+        :class="{ 'has-blueprint-proposals': Boolean(blueprintProposal) }"
+      >
         <div class="panel-heading">
           <div>
             <h2>业务需求对话</h2>
@@ -1441,7 +2072,11 @@ onUnmounted(() => {
           </button>
         </nav>
 
-        <div v-if="generalMessages.length || messages.length" class="chat-messages">
+        <div
+          v-if="generalMessages.length || messages.length"
+          ref="chatMessagesElement"
+          class="chat-messages"
+        >
           <article
             v-for="message in generalMessages"
             :key="message.id"
@@ -1477,7 +2112,7 @@ onUnmounted(() => {
             </div>
           </article>
           <article
-            v-for="message in messages"
+            v-for="message in displayedDesignMessages"
             :key="message.id"
             :class="['chat-message', message.role]"
           >
@@ -1489,6 +2124,437 @@ onUnmounted(() => {
           <strong>描述你想构建的业务流程</strong>
           <p>系统会提取事实、提出澄清问题，并只使用已注册的原子能力生成候选图。</p>
         </div>
+
+        <section
+          v-if="showConstructionCanvas && selectedBlueprintBlock && !focusedBlueprintBlock"
+          class="blueprint-selection-guide"
+          role="status"
+        >
+          <div class="blueprint-selection-heading">
+            <small>当前选择</small>
+            <strong>{{ selectedBlueprintBlock.display_name }}</strong>
+          </div>
+          <p class="blueprint-selection-goal">
+            {{ conciseBlueprintGoal(selectedBlueprintBlock) }}
+          </p>
+          <div class="conversation-actions">
+            <button
+              type="button"
+              class="primary"
+              :disabled="busy || Boolean(blueprintProposal) || selectedBlueprintBlockAccess?.allowed === false"
+              @click="focusBlueprintBlock(selectedBlueprintBlock)"
+            >
+              {{
+                selectedBlueprintBlock.child_graph_revision
+                  ? '进入并继续细化'
+                  : '进入并选择原子能力'
+              }}
+            </button>
+            <button
+              type="button"
+              :disabled="busy || Boolean(blueprintProposal)"
+              @click="prepareBlueprintBlockAdjustment(selectedBlueprintBlock)"
+            >
+              调整业务块
+            </button>
+          </div>
+          <small v-if="blueprintProposal">请先整体确认父流程，确认后才能进入业务块。</small>
+          <small v-else-if="selectedBlueprintBlockAccess?.allowed === false" class="blocked-hint">
+            {{ selectedBlueprintBlockAccess.reason }}
+          </small>
+          <small v-else>也可以双击画布中的业务块进入原子能力子图。</small>
+        </section>
+
+        <section v-if="blueprintProposal" class="construction-card blueprint-proposals">
+          <strong>构建计划</strong>
+          <p>请核对业务块、顺序和目标；确认后系统默认按安全的串行路径自动构建。</p>
+          <article
+            v-for="(candidate, index) in [blueprintProposal, ...alternativeBlueprints]"
+            :key="candidate.proposal_id"
+            :class="[
+              'construction-option',
+              {
+                recommended: index === 0,
+                previewing:
+                  previewedBlueprintProposal?.proposal_id === candidate.proposal_id,
+              },
+            ]"
+            tabindex="0"
+            role="button"
+            :aria-pressed="previewedBlueprintProposal?.proposal_id === candidate.proposal_id"
+            @click="previewBlueprint(candidate)"
+            @keydown.enter.prevent="previewBlueprint(candidate)"
+            @keydown.space.prevent="previewBlueprint(candidate)"
+          >
+            <div>
+              <strong>
+                {{
+                  blueprintCandidateDisplayName(
+                    candidate.candidate.name,
+                    candidate.candidate.blocks,
+                  )
+                }}
+              </strong>
+              <span class="blueprint-candidate-meta">
+                <b v-if="index === 0" class="recommended-label">推荐</b>
+                <b
+                  v-if="previewedBlueprintProposal?.proposal_id === candidate.proposal_id"
+                  class="preview-label"
+                >
+                  当前预览
+                </b>
+                <em>{{ candidate.candidate.blocks.length }} 个业务块</em>
+              </span>
+            </div>
+            <p class="blueprint-candidate-goal">
+              业务目标：{{ conciseRequirementGoal(designSession?.requirement.business_goal) }}
+            </p>
+            <p>{{ candidate.candidate.blocks.map((block) => block.display_name).join(' → ') }}</p>
+            <small>{{ candidate.reason }} · 评分 {{ candidate.score.toFixed(2) }}</small>
+            <p v-if="candidate.validation.errors.length" class="validation-error">
+              {{ candidate.validation.errors.join('；') }}
+            </p>
+            <div class="actions">
+              <button
+                :disabled="busy || !candidate.validation.valid"
+                @click.stop="confirmBlueprint(candidate)"
+              >
+                仅确认计划，手动构建
+              </button>
+              <button
+                class="primary"
+                :disabled="busy || !candidate.validation.valid"
+                @click.stop="confirmBlueprint(candidate, true)"
+              >
+                确认计划并自动构建
+              </button>
+            </div>
+          </article>
+        </section>
+
+        <section
+          v-if="showConstructionCanvas && !blueprintProposal && autoBuildStatus !== 'idle'"
+          class="auto-build-plan"
+          aria-label="自动构建计划"
+        >
+          <header>
+            <div>
+              <small>构建计划</small>
+              <strong>
+                {{
+                  autoBuildStatus === 'running'
+                    ? '正在自动构建'
+                    : autoBuildStatus === 'waiting_decision'
+                      ? '等待关键确认'
+                      : autoBuildStatus === 'completed'
+                        ? '自动构建完成'
+                        : '自动构建已暂停'
+                }}
+              </strong>
+            </div>
+            <span>{{ autoBuildStepCount }} 个原子能力已自动规划</span>
+          </header>
+          <p>{{ autoBuildSummary }}</p>
+          <ol>
+            <li
+              v-for="block in activeBlueprint?.blocks ?? []"
+              :key="block.id"
+              :class="{
+                active: block.id === focusedBlueprintBlock?.id,
+                done: block.status === 'CONFIRMED',
+                blocked: blueprintBlockAccess.find((item) => item.block_id === block.id)?.state === 'LOCKED',
+              }"
+            >
+              <span>
+                {{ block.status === 'CONFIRMED' ? '✓' : block.id === focusedBlueprintBlock?.id ? '●' : '○' }}
+              </span>
+              {{ block.display_name }}
+            </li>
+          </ol>
+          <div class="actions" v-if="autoBuildStatus === 'running'">
+            <button :disabled="busy" @click="pauseAutomaticConstruction()">暂停自动构建</button>
+          </div>
+          <div class="actions" v-else-if="autoBuildStatus === 'paused'">
+            <button
+              class="primary"
+              :disabled="busy"
+              @click="resumeAutomaticConstruction"
+            >
+              继续自动构建
+            </button>
+          </div>
+        </section>
+
+        <section v-if="autoBuildDecision" class="auto-build-decision" aria-label="需要确认的构建决策">
+          <small>需要你确认</small>
+          <strong>{{ autoBuildDecision.title }}</strong>
+          <p>{{ autoBuildDecision.question }}</p>
+          <span>原因：{{ autoBuildDecision.reason }}</span>
+          <div class="actions">
+            <button :disabled="busy" @click="pauseAutomaticConstruction('已切换为手动构建，请选择后续能力和运行方式。')">
+              改为手动选择
+            </button>
+            <button class="primary" :disabled="busy" @click="acceptAutoBuildDecision">
+              按默认串行继续
+            </button>
+          </div>
+        </section>
+
+        <section
+          v-if="constructionWizardActive && !autoBuildActive"
+          class="construction-wizard"
+          aria-label="原子能力构建向导"
+        >
+          <header class="construction-wizard-header">
+            <div>
+              <small>当前业务块</small>
+              <strong>{{ focusedBlueprintBlock?.display_name }}</strong>
+            </div>
+            <div class="construction-wizard-header-actions">
+              <button
+                v-if="constructionWizardStepIndex > 1 && !blockProposal"
+                type="button"
+                :disabled="busy"
+                @click="previousConstructionWizardStep"
+              >
+                ‹ 上一步
+              </button>
+              <span>{{ constructionWizardStepIndex }} / 4</span>
+              <button
+                type="button"
+                :disabled="busy"
+                aria-label="退出当前业务块构建"
+                @click="returnToBlueprint"
+              >
+                ×
+              </button>
+            </div>
+          </header>
+
+          <ol class="construction-wizard-steps" aria-label="构建进度">
+            <li :class="{ done: constructionWizardStepIndex > 1, active: constructionWizardStep === 'candidate' }">
+              <span>1</span>选择能力
+            </li>
+            <li :class="{ done: constructionWizardStepIndex > 2, active: constructionWizardStep === 'placement' }">
+              <span>2</span>选择运行方式
+            </li>
+            <li :class="{ done: constructionWizardStepIndex > 3, active: constructionWizardStep === 'connection' }">
+              <span>3</span>补全连接规则
+            </li>
+            <li :class="{ active: constructionWizardStep === 'review' }">
+              <span>4</span>确认局部变更
+            </li>
+          </ol>
+
+          <div v-if="constructionWizardStep === 'candidate'" class="construction-wizard-page">
+            <div class="construction-wizard-question">
+              <strong>下一步要加入哪项原子能力？</strong>
+              <p>请选择一个候选。画布会先以虚线展示四种可能的路径，不会修改当前流程。</p>
+            </div>
+            <div v-if="constructionWizardCandidates.length" class="construction-wizard-candidates" role="radiogroup">
+              <button
+                v-for="(candidate, index) in constructionWizardCandidates"
+                :key="candidate.candidate_id"
+                type="button"
+                class="construction-wizard-candidate"
+                :class="{ selected: constructionWizardCandidate?.candidate_id === candidate.candidate_id }"
+                :aria-checked="constructionWizardCandidate?.candidate_id === candidate.candidate_id"
+                role="radio"
+                :disabled="busy || Boolean(blockProposal)"
+                @click="selectConstructionWizardCandidate(candidate)"
+              >
+                <span class="construction-wizard-candidate-index">{{ index + 1 }}</span>
+                <span class="construction-wizard-candidate-copy">
+                  <strong>{{ candidate.display_name }}</strong>
+                  <small>{{ candidate.reason }}</small>
+                  <em>
+                    输入：{{ candidate.requires.join('、') || '无' }}；
+                    输出：{{ candidate.provides.join('、') || '无' }}
+                  </em>
+                </span>
+                <span v-if="index === 0" class="construction-wizard-recommended">推荐</span>
+                <span class="construction-wizard-next">›</span>
+              </button>
+            </div>
+            <p v-else class="construction-wizard-empty">
+              {{ busy ? '正在筛选可用的原子能力…' : '当前没有满足输入依赖的候选能力。' }}
+            </p>
+          </div>
+
+          <div v-else-if="constructionWizardStep === 'placement'" class="construction-wizard-page">
+            <div class="construction-wizard-question">
+              <strong>“{{ constructionWizardCandidate?.display_name }}”如何运行？</strong>
+              <p>选择后，画布会实时变更为对应的连接预览。</p>
+            </div>
+            <div class="construction-wizard-placement-options">
+              <button
+                type="button"
+                :class="{ selected: constructionWizardPlacement === 'after' }"
+                :disabled="busy"
+                @click="selectConstructionWizardPlacement('after')"
+              >
+                <strong>串行执行</strong>
+                <small>在当前流程末端依次执行，适合常规处理步骤。</small>
+              </button>
+              <button
+                type="button"
+                :class="{ selected: constructionWizardPlacement === 'branch' }"
+                :disabled="busy || (focusedBlockDraft?.nodes.length ?? 0) < 2"
+                @click="selectConstructionWizardPlacement('branch')"
+              >
+                <strong>条件分支</strong>
+                <small>满足条件时执行该能力；需要配置默认路径。</small>
+              </button>
+              <button
+                type="button"
+                :class="{ selected: constructionWizardPlacement === 'parallel' }"
+                :disabled="busy || (focusedBlockDraft?.nodes.length ?? 0) < 3"
+                @click="selectConstructionWizardPlacement('parallel')"
+              >
+                <strong>并行执行</strong>
+                <small>与现有节点并行处理，并在 AND 汇聚节点合并。</small>
+              </button>
+            </div>
+            <small class="construction-wizard-hint">
+              条件分支至少需要两个现有节点；并行执行至少需要三个现有节点。
+            </small>
+          </div>
+
+          <div v-else-if="constructionWizardStep === 'connection'" class="construction-wizard-page">
+            <div class="construction-wizard-question">
+              <strong>
+                {{ constructionWizardPlacement === 'branch' ? '补全条件分支规则' : '补全并行与汇聚规则' }}
+              </strong>
+              <p>这些字段决定候选节点如何接入；填写完成后才能生成可校验的局部提案。</p>
+            </div>
+            <div class="candidate-placement-form construction-wizard-connection">
+              <label>
+                分叉节点
+                <select v-model="candidateForkNode[constructionWizardCandidate!.candidate_id]">
+                  <option value="">请选择</option>
+                  <option v-for="node in focusedBlockDraft?.nodes ?? []" :key="node.id" :value="node.id">
+                    {{ nodeBusinessName(node.id) }}
+                  </option>
+                </select>
+              </label>
+              <label>
+                {{ constructionWizardPlacement === 'branch' ? '默认路径节点' : '另一并行节点' }}
+                <select v-model="candidatePeerNode[constructionWizardCandidate!.candidate_id]">
+                  <option value="">请选择</option>
+                  <option
+                    v-for="node in focusedBlockDraft?.nodes ?? []"
+                    :key="node.id"
+                    :value="node.id"
+                    :disabled="node.id === candidateForkNode[constructionWizardCandidate!.candidate_id]"
+                  >
+                    {{ nodeBusinessName(node.id) }}
+                  </option>
+                </select>
+              </label>
+              <template v-if="constructionWizardPlacement === 'branch'">
+                <label>
+                  条件字段
+                  <input
+                    v-model="candidateConditionField[constructionWizardCandidate!.candidate_id]"
+                    placeholder="例如 risk_score"
+                  />
+                </label>
+                <label>
+                  等于值
+                  <input
+                    v-model="candidateConditionValue[constructionWizardCandidate!.candidate_id]"
+                    placeholder="例如 high"
+                  />
+                </label>
+              </template>
+              <label v-else>
+                AND 汇聚节点
+                <select v-model="candidateJoinNode[constructionWizardCandidate!.candidate_id]">
+                  <option value="">请选择</option>
+                  <option
+                    v-for="node in focusedBlockDraft?.nodes ?? []"
+                    :key="node.id"
+                    :value="node.id"
+                    :disabled="
+                      node.id === candidateForkNode[constructionWizardCandidate!.candidate_id]
+                      || node.id === candidatePeerNode[constructionWizardCandidate!.candidate_id]
+                    "
+                  >
+                    {{ nodeBusinessName(node.id) }}
+                  </option>
+                </select>
+              </label>
+            </div>
+            <div class="actions">
+              <button :disabled="busy" @click="previousConstructionWizardStep">返回</button>
+              <button class="primary" :disabled="busy || !constructionWizardCanContinue" @click="continueConstructionWizard">
+                查看局部变更
+              </button>
+            </div>
+          </div>
+
+          <div v-else class="construction-wizard-page">
+            <div class="construction-wizard-question">
+              <strong>确认本次局部变更</strong>
+              <p v-if="constructionWizardCandidate">
+                将“{{ constructionWizardCandidate.display_name }}”以
+                {{ constructionWizardPlacement === 'after' ? '串行' : constructionWizardPlacement === 'branch' ? '条件分支' : '并行 AND 汇聚' }}
+                方式接入当前业务块。
+              </p>
+            </div>
+            <div v-if="blockProposal" class="construction-wizard-proposal-result">
+              <strong>提案校验结果</strong>
+              <p>{{ blockProposal.change_summary.join('；') }}</p>
+              <small>基于子图 r{{ blockProposal.base_revision }}；应用后才会写入当前业务块。</small>
+              <p v-if="blockProposal.validation.errors.length" class="validation-error">
+                {{ blockProposal.validation.errors.join('；') }}
+              </p>
+              <div class="actions">
+                <button :disabled="busy" @click="cancelBlockProposal">放弃提案</button>
+                <button
+                  class="primary"
+                  :disabled="busy || !blockProposal.validation.valid"
+                  @click="applyBlockProposal"
+                >
+                  应用到流程
+                </button>
+              </div>
+            </div>
+            <div v-else class="construction-wizard-proposal-result">
+              <span>当前仅为画布预览，尚未修改子图。</span>
+              <div class="actions">
+                <button :disabled="busy" @click="previousConstructionWizardStep">返回修改</button>
+                <button
+                  class="primary"
+                  :disabled="busy || !constructionWizardCanContinue || !constructionWizardCandidate"
+                  @click="constructionWizardCandidate && chooseNextCandidate(constructionWizardCandidate)"
+                >
+                  生成可校验提案
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <footer class="construction-wizard-footer">
+            <button
+              v-if="!constructionWizardQuestionOpen"
+              type="button"
+              :disabled="busy"
+              @click="constructionWizardQuestionOpen = true"
+            >
+              还有其他需求？问问助手
+            </button>
+            <form v-else class="construction-wizard-question-form" @submit.prevent="askConstructionWizard">
+              <input
+                v-model="constructionWizardQuestion"
+                :disabled="busy"
+                placeholder="补充目标、限制或排除项；不会直接改图"
+              />
+              <button type="button" :disabled="busy" @click="constructionWizardQuestionOpen = false">取消</button>
+              <button class="primary" type="submit" :disabled="busy || !constructionWizardQuestion.trim()">询问</button>
+            </form>
+          </footer>
+        </section>
 
         <details v-if="capabilityAnswer" class="capability-answer-card" open>
           <summary>
@@ -1595,7 +2661,7 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
-        <div v-else class="chat-composer">
+        <div v-else-if="!constructionWizardActive" class="chat-composer">
           <div
             v-if="selectedNodeIds.length"
             class="composer-selection-context"
@@ -1624,10 +2690,49 @@ onUnmounted(() => {
 
       <section class="canvas-panel">
         <div class="panel-heading">
-          <div>
-            <h2>{{ canvasManifest?.name || '候选任务图' }}</h2>
-            <span>
-              当前 Revision {{ build?.current_manifest_revision ?? 0 }}
+          <div class="canvas-heading-copy">
+            <span
+              class="canvas-level-badge"
+              :class="{ child: showConstructionCanvas && focusedBlueprintBlock }"
+            >
+              {{
+                showConstructionCanvas && focusedBlueprintBlock
+                  ? '原子能力子流程画布'
+                  : showConstructionCanvas
+                    ? '父业务流程画布'
+                    : '任务流程画布'
+              }}
+            </span>
+            <h2>
+              {{
+                showConstructionCanvas
+                  ? focusedBlueprintBlock?.display_name
+                    || selectedBlueprintBlock?.display_name
+                    || activeBlueprintCanvasTitle
+                  : canvasManifest?.name || '候选任务图'
+              }}
+            </h2>
+            <span class="canvas-level-path">
+              <template v-if="showConstructionCanvas">
+                <template v-if="focusedBlueprintBlock">
+                  {{ activeBlueprint?.name }} → {{ focusedBlueprintBlock.display_name }}
+                  · 子图 r{{ focusedBlockDraft?.revision ?? 0 }}
+                </template>
+                <template v-else>
+                  {{ blueprintProposal ? '候选预览' : '已确认父流程' }}
+                  · Blueprint r{{ designSession?.blueprint_revision ?? 0 }}
+                  <template v-if="selectedBlueprintBlock">
+                    · {{
+                      selectedBlueprintBlock.child_graph_revision
+                        ? `已有子图 r${selectedBlueprintBlock.child_graph_revision}`
+                        : '待细化'
+                    }}
+                  </template>
+                </template>
+              </template>
+              <template v-else>
+                当前 Revision {{ build?.current_manifest_revision ?? 0 }}
+              </template>
               <template v-if="proposal || selectedDeleteOption">
                 · 正在预览候选修改
               </template>
@@ -1635,39 +2740,143 @@ onUnmounted(() => {
           </div>
           <div class="actions canvas-actions">
             <button
-              :disabled="!pendingCommands.length || busy || !currentManifest"
-              @click="saveCanvasCommands"
+              v-if="showConstructionCanvas && focusedBlueprintBlock"
+              :disabled="busy"
+              @click="returnToBlueprint"
             >
-              校验画布修改（{{ pendingCommands.length }}）
+              返回父流程
             </button>
             <button
-              :disabled="busy || !build?.current_manifest_revision"
-              @click="saveLayout"
+              v-if="showConstructionCanvas && focusedBlueprintBlock"
+              :disabled="busy"
+              @click="undoConstructionStep"
             >
-              保存排版
+              撤销上一步
             </button>
-            <template v-if="proposal">
-              <span class="proposal-pending-chip">候选修改待处理</span>
-              <button @click="proposalDetailsOpen = !proposalDetailsOpen">
-                {{ proposalDetailsOpen ? '收起差异' : '查看差异' }}
+            <button
+              v-if="showConstructionCanvas && focusedBlueprintBlock"
+              class="primary"
+              :disabled="busy || Boolean(blockProposal)"
+              @click="finishFocusedBlock"
+            >
+              完成当前业务块
+            </button>
+            <template v-if="!showConstructionCanvas">
+              <button
+                :disabled="!pendingCommands.length || busy || !currentManifest"
+                @click="saveCanvasCommands"
+              >
+                校验画布修改（{{ pendingCommands.length }}）
               </button>
               <button
-                class="discard-proposal"
-                :disabled="busy"
-                @click="discardProposal"
+                :disabled="busy || !build?.current_manifest_revision"
+                @click="saveLayout"
               >
-                放弃候选
+                保存排版
               </button>
-              <button
-                class="primary"
-                :disabled="busy || !proposal.id || !proposal.validation.valid"
-                @click="applyProposal"
-              >
-                应用为新版本
-              </button>
+              <template v-if="proposal">
+                <span class="proposal-pending-chip">候选修改待处理</span>
+                <button @click="proposalDetailsOpen = !proposalDetailsOpen">
+                  {{ proposalDetailsOpen ? '收起差异' : '查看差异' }}
+                </button>
+                <button
+                  class="discard-proposal"
+                  :disabled="busy"
+                  @click="discardProposal"
+                >
+                  放弃候选
+                </button>
+                <button
+                  class="primary"
+                  :disabled="busy || !proposal.id || !proposal.validation.valid"
+                  @click="applyProposal"
+                >
+                  应用为新版本
+                </button>
+              </template>
             </template>
           </div>
         </div>
+
+        <section
+          v-if="showConstructionCanvas && activeBlueprint && !focusedBlueprintBlock"
+          class="canvas-blueprint-overview"
+          aria-label="父业务流程概要"
+        >
+          <div>
+            <small>候选方案</small>
+            <strong>
+              {{
+                blueprintCandidateDisplayName(
+                  activeBlueprint.name,
+                  activeBlueprint.blocks,
+                )
+              }}
+            </strong>
+          </div>
+          <div>
+            <small>流程说明</small>
+            <span>{{ activeBlueprint.description || '暂无补充说明' }}</span>
+          </div>
+          <p>
+            <small>业务块路径</small>
+            <span>{{ activeBlueprint.blocks.map((block) => block.display_name).join(' → ') }}</span>
+          </p>
+        </section>
+
+        <section
+          v-if="showConstructionCanvas && selectedBlueprintBlock && !focusedBlueprintBlock"
+          class="canvas-blueprint-context"
+          :aria-label="`${selectedBlueprintBlock.display_name}业务块信息`"
+        >
+          <div class="canvas-blueprint-description">
+            <p>
+              <strong>完整业务目标</strong>
+              <span>{{ selectedBlueprintBlock.goal || '暂未定义' }}</span>
+            </p>
+            <p>
+              <strong>详细说明</strong>
+              <span>
+                {{
+                  selectedBlueprintBlock.description
+                  && selectedBlueprintBlock.description !== selectedBlueprintBlock.goal
+                    ? selectedBlueprintBlock.description
+                    : '暂无补充说明'
+                }}
+              </span>
+            </p>
+          </div>
+          <dl>
+            <div>
+              <dt>输入</dt>
+              <dd>{{ selectedBlueprintBlock.required_inputs.map(stateFieldName).join('、') || '无' }}</dd>
+            </div>
+            <div>
+              <dt>输出</dt>
+              <dd>{{ selectedBlueprintBlock.required_outputs.map(stateFieldName).join('、') || '无' }}</dd>
+            </div>
+            <div>
+              <dt>子图状态</dt>
+              <dd>
+                {{
+                  selectedBlueprintBlock.child_graph_revision
+                    ? `子图 r${selectedBlueprintBlock.child_graph_revision}`
+                    : '待细化'
+                }}
+              </dd>
+            </div>
+          </dl>
+          <div class="canvas-blueprint-capabilities">
+            <strong>可用原子能力范围（{{ selectedBlueprintBlock.capability_scope.length }} 项）</strong>
+            <span>
+              {{
+                selectedBlueprintBlock.capability_scope
+                  .map((capabilityId) => capabilityDisplayName(capabilityId))
+                  .join('、') || '未限定'
+              }}
+            </span>
+          </div>
+        </section>
 
         <section
           v-if="proposal && proposalDetailsOpen"
@@ -1722,42 +2931,50 @@ onUnmounted(() => {
           </section>
         </section>
 
-        <details class="capability-shelf">
-          <summary>原子能力目录（可拖入画布）</summary>
-          <div class="search-row">
-            <input
-              v-model="capabilityQuery"
-              placeholder="搜索能力"
-              @keyup.enter="loadCapabilities"
-            />
-            <button @click="loadCapabilities">搜索</button>
-          </div>
-          <div class="capability-list horizontal">
-            <article
-              v-for="capability in capabilities"
-              :key="`${capability.id}@${capability.version}`"
-              class="capability-item"
-              :class="{
-                selected:
-                  inspectedCapability?.id === capability.id &&
-                  inspectedCapability?.version === capability.version,
-              }"
-              draggable="true"
-              tabindex="0"
-              role="button"
-              @dragstart="startCapabilityDrag($event, capability)"
-              @click="inspectCapability(capability)"
-              @keydown.enter.prevent="inspectCapability(capability)"
-            >
-              <strong>{{ capabilityPresentationFor(capability, capabilityDisplayLocale).name }}</strong>
-              <span>{{ capability.id }}@{{ capability.version }}</span>
-            </article>
-          </div>
-        </details>
-
         <div class="canvas-workspace">
+          <BlueprintDag
+            v-if="showConstructionCanvas && activeBlueprint && !focusedBlueprintBlock"
+            :blueprint="activeBlueprint"
+            :selected-block-id="selectedBlueprintBlockId"
+            :block-access="blueprintBlockAccess"
+            @select="selectBlueprintBlock"
+            @enter="focusBlueprintBlock"
+          />
           <ManifestDag
-            v-if="canvasManifest"
+            v-else-if="
+              showConstructionCanvas
+              && focusedBlockManifest
+              && (focusedBlockManifest.nodes.length || nextNodeCandidates.length)
+            "
+            :manifest="focusedBlockManifest"
+            :candidate="null"
+            :capabilities="capabilities"
+            :selected-node-ids="selectedNodeIds"
+            :display-locale="capabilityDisplayLocale"
+            :flatten-groups="true"
+            :preview-candidates="constructionPreviewCandidates"
+            :preview-candidate-placements="candidatePlacement"
+            :preview-candidate-fork-nodes="candidateForkNode"
+            :preview-source-node-ids="designSession?.construction_state.focused_node_ids ?? []"
+            @selection="selectCanvasNodes"
+            @capability="inspectCapabilityReference"
+          />
+          <div
+            v-else-if="showConstructionCanvas && focusedBlueprintBlock"
+            class="construction-canvas-empty"
+          >
+            <strong>
+              {{ busy ? '正在筛选可用原子能力…' : '当前业务块还没有原子能力节点' }}
+            </strong>
+            <p v-if="nextNodeCandidates.length">
+              请从左侧“后续原子能力候选”中选择一项并生成局部提案，候选节点会先在这里预览。
+            </p>
+            <p v-else-if="!busy">
+              当前没有可展示的子图节点。请查看左侧对话提示，或返回父流程调整该业务块的输入输出。
+            </p>
+          </div>
+          <ManifestDag
+            v-else-if="canvasManifest"
             :manifest="currentManifest ?? canvasManifest"
             :candidate="currentManifest ? candidateManifest : null"
             :layout="build?.layout"
@@ -1829,8 +3046,12 @@ onUnmounted(() => {
                 <h3>{{ inspectedCapabilityPresentation.name }}</h3>
                 <span>{{ inspectedCapability.id }}@{{ inspectedCapability.version }}</span>
               </div>
-              <button class="ghost" aria-label="关闭能力说明" @click="inspectedCapability = null">
-                关闭
+              <button
+                class="ghost"
+                :aria-label="inspectedCapabilityNavigation.actionAriaLabel"
+                @click="closeInspectedCapability"
+              >
+                {{ inspectedCapabilityNavigation.actionLabel }}
               </button>
             </div>
             <p v-if="selectedNodeIds.length" class="selection-note">

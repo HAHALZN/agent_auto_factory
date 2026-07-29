@@ -36,4 +36,18 @@ describe('topDownNodePositions', () => {
     expect(Number.isFinite(positions.get('retry')?.x)).toBe(true)
     expect(Number.isFinite(positions.get('retry')?.y)).toBe(true)
   })
+
+  it('accepts wider spacing for parent business-flow canvases', () => {
+    const positions = topDownNodePositions(
+      ['acquire', 'prepare', 'analyze'],
+      [
+        { source: 'acquire', target: 'prepare' },
+        { source: 'prepare', target: 'analyze' },
+      ],
+      { horizontalGap: 360, verticalGap: 280, paddingX: 80, paddingY: 70 },
+    )
+
+    expect(positions.get('acquire')).toEqual({ x: 80, y: 70 })
+    expect((positions.get('prepare')?.y ?? 0) - (positions.get('acquire')?.y ?? 0)).toBe(280)
+  })
 })

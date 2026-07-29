@@ -16,6 +16,8 @@ from agent_contracts import (
 )
 from agent_sdk.db.models import (
     Approval,
+    BlockSubgraphRevisionRecord,
+    BlueprintRevisionRecord,
     Build,
     BusinessTask,
     CustomizationRequestRecord,
@@ -211,6 +213,7 @@ class BusinessDomainProjector:
         if (
             requirement.current_version != payload.requirement_version
             or (build.current_manifest_revision or 0) != payload.manifest_revision
+            or (build.current_blueprint_revision or 0) != payload.blueprint_revision
         ):
             task.result = {
                 **task.result,
@@ -224,6 +227,7 @@ class BusinessDomainProjector:
             DesignTurnResponseKind.CAPABILITY_ANSWER,
             DesignTurnResponseKind.AGENT_ANSWER,
             DesignTurnResponseKind.SMART_DELETE_ANALYSIS,
+            DesignTurnResponseKind.BLOCK_SELECTION_BLOCKED,
         }:
             next_sequence = (
                 await self.session.scalar(
@@ -243,9 +247,13 @@ class BusinessDomainProjector:
                     business_task_id=task.id,
                     requirement_version=requirement.current_version,
                     manifest_revision=payload.manifest_revision,
+                    blueprint_revision=payload.blueprint_revision,
+                    block_id=payload.construction_state.focused_block_id,
                     created_by=task.created_by,
                 )
             )
+            if result.construction_state is not None:
+                build.construction_state = result.construction_state.model_dump(mode="json")
             task.result = {
                 **result.model_dump(mode="json"),
                 "proposal_id": None,
@@ -284,9 +292,158 @@ class BusinessDomainProjector:
                 business_task_id=task.id,
                 requirement_version=next_version,
                 manifest_revision=payload.manifest_revision,
+                blueprint_revision=payload.blueprint_revision,
+                block_id=(
+                    result.construction_state.focused_block_id
+                    if result.construction_state
+                    else payload.construction_state.focused_block_id
+                ),
                 created_by=task.created_by,
             )
         )
+        if result.construction_state is not None:
+            build.construction_state = result.construction_state.model_dump(mode="json")
+
+        if result.response_kind is DesignTurnResponseKind.BLUEPRINT_PROPOSAL:
+            assert result.blueprint_proposal is not None
+            stored = []
+            for candidate in [result.blueprint_proposal, *result.alternative_blueprints]:
+                proposal = EditProposalRecord(
+                    workspace_id=task.workspace_id,
+                    build_id=build.id,
+                    kind="blueprint_proposal",
+                    base_revision=candidate.base_revision,
+                    patch=[],
+                    validation={
+                        "valid": candidate.validation.valid,
+                        "validated_by": "algorithm",
+                        "validation_errors": candidate.validation.errors,
+                        "validation_warnings": candidate.validation.warnings,
+                        "readiness": result.readiness.model_dump(mode="json"),
+                        "score": candidate.score,
+                        "reason": candidate.reason,
+                    },
+                    scope_type="blueprint",
+                    scope_id=None,
+                    candidate_artifact=candidate.candidate.model_dump(mode="json"),
+                    created_by=task.created_by,
+                )
+                self.session.add(proposal)
+                await self.session.flush()
+                stored.append(candidate.model_copy(update={"proposal_id": str(proposal.id)}))
+            build.construction_state = {
+                **build.construction_state,
+                "pending_proposal_id": stored[0].proposal_id,
+            }
+            build.status = BuildStatus.NEEDS_INPUT
+            task.result = {
+                **result.model_dump(mode="json"),
+                "blueprint_proposal": stored[0].model_dump(mode="json"),
+                "alternative_blueprints": [item.model_dump(mode="json") for item in stored[1:]],
+                "proposal_id": stored[0].proposal_id,
+                "requirement_version": next_version,
+            }
+            return
+
+        if result.response_kind is DesignTurnResponseKind.BLOCK_GRAPH_PROPOSAL:
+            assert result.block_proposal is not None
+            block_candidate = result.block_proposal
+            proposal = EditProposalRecord(
+                workspace_id=task.workspace_id,
+                build_id=build.id,
+                kind="block_graph_proposal",
+                base_revision=block_candidate.base_revision,
+                patch=[],
+                validation={
+                    "valid": block_candidate.validation.valid,
+                    "validated_by": "algorithm",
+                    "validation_errors": block_candidate.validation.errors,
+                    "validation_warnings": block_candidate.validation.warnings,
+                    "impact_summary": block_candidate.change_summary,
+                    "commands": [
+                        command.model_dump(mode="json") for command in block_candidate.commands
+                    ],
+                    "readiness": result.readiness.model_dump(mode="json"),
+                },
+                scope_type="block_subgraph",
+                scope_id=block_candidate.block_id,
+                candidate_artifact=block_candidate.candidate.model_dump(mode="json"),
+                created_by=task.created_by,
+            )
+            self.session.add(proposal)
+            await self.session.flush()
+            persisted = block_candidate.model_copy(update={"proposal_id": str(proposal.id)})
+            build.construction_state = {
+                **build.construction_state,
+                "pending_proposal_id": str(proposal.id),
+            }
+            build.status = BuildStatus.NEEDS_INPUT
+            task.result = {
+                **result.model_dump(mode="json"),
+                "block_proposal": persisted.model_dump(mode="json"),
+                "proposal_id": str(proposal.id),
+                "requirement_version": next_version,
+            }
+            return
+
+        if result.blueprint is not None and result.response_kind in {
+            DesignTurnResponseKind.BLOCK_COMPLETE,
+            DesignTurnResponseKind.MANIFEST_COMPILED,
+        }:
+            blueprint_revision = (build.current_blueprint_revision or 0) + 1
+            self.session.add(
+                BlueprintRevisionRecord(
+                    workspace_id=task.workspace_id,
+                    build_id=build.id,
+                    revision=blueprint_revision,
+                    blueprint=result.blueprint.model_dump(mode="json"),
+                    content_sha256=content_sha256(result.blueprint),
+                    created_by=task.created_by,
+                )
+            )
+            build.current_blueprint_revision = blueprint_revision
+            build.construction_state = {
+                **build.construction_state,
+                "blueprint_revision": blueprint_revision,
+            }
+            action = payload.construction_action
+            if action is not None and action.action == "finish_block":
+                block_record = await self.session.scalar(
+                    select(BlockSubgraphRevisionRecord)
+                    .where(
+                        BlockSubgraphRevisionRecord.build_id == build.id,
+                        BlockSubgraphRevisionRecord.block_id == action.block_id,
+                    )
+                    .order_by(BlockSubgraphRevisionRecord.revision.desc())
+                    .limit(1)
+                )
+                if block_record is None:
+                    raise TaskConflict("completed block has no persisted subgraph revision")
+                block_record.status = "CONFIRMED"
+            if result.compiled_manifest is not None:
+                manifest_revision = (build.current_manifest_revision or 0) + 1
+                self.session.add(
+                    ManifestRevisionRecord(
+                        workspace_id=task.workspace_id,
+                        build_id=build.id,
+                        revision=manifest_revision,
+                        manifest=result.compiled_manifest.model_dump(mode="json"),
+                        layout={"nodes": []},
+                        content_sha256=content_sha256(result.compiled_manifest),
+                        created_by=task.created_by,
+                    )
+                )
+                build.current_manifest_revision = manifest_revision
+                build.status = BuildStatus.GENERATED
+            else:
+                build.status = BuildStatus.NEEDS_INPUT
+            task.result = {
+                **result.model_dump(mode="json"),
+                "proposal_id": None,
+                "blueprint_revision": blueprint_revision,
+                "requirement_version": next_version,
+            }
+            return
         proposal_id = None
         if result.proposal is not None:
             proposal = EditProposalRecord(

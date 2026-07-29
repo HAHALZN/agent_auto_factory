@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from agent_contracts.base import JsonObject, StrictModel
+from agent_contracts.blueprints import ConstructionState, SolutionBlueprint
 from agent_contracts.enums import BuildStatus, DeploymentStatus, RequirementStatus, ReviewDecision
 from agent_contracts.requirements import RequirementSpec
 from agent_contracts.solutions import (
@@ -53,6 +54,9 @@ class BuildView(StrictModel):
     business_task_id: str | None = None
     manifest: SolutionManifest | None = None
     layout: GraphLayout = Field(default_factory=GraphLayout)
+    current_blueprint_revision: int | None = None
+    blueprint: SolutionBlueprint | None = None
+    construction_state: ConstructionState = Field(default_factory=ConstructionState)
     created_at: datetime
     updated_at: datetime
 

@@ -5,10 +5,12 @@ from typing import cast
 from uuid import UUID
 
 from agent_contracts import (
+    BlockSubgraphDraft,
     BuildStatus,
     CustomerCustomizationRequest,
     RequirementSpec,
     RequirementStatus,
+    SolutionBlueprint,
     SolutionLock,
     SolutionManifest,
     content_sha256,
@@ -19,10 +21,12 @@ from agent_sdk.auth import Principal
 from agent_sdk.db.models import (
     Artifact,
     AuditLog,
+    BlockSubgraphRevisionRecord,
+    BlueprintRevisionRecord,
     Build,
     CustomizationRequestRecord,
-    DesignMessage,
     Deployment,
+    DesignMessage,
     EditProposalRecord,
     EvaluationRecord,
     ManifestRevisionRecord,
@@ -149,6 +153,10 @@ class BuilderRepository:
             requirement_version=requirement_version,
             status=BuildStatus.DRAFT,
             submitted_by=None,
+            construction_state={
+                "phase": "PROPOSE_BLUEPRINT",
+                "blueprint_revision": 0,
+            },
         )
         self.session.add(build)
         await self.session.flush()
@@ -172,6 +180,9 @@ class BuilderRepository:
         requirement_version: int,
         manifest_revision: int,
         business_task_id: UUID | None = None,
+        blueprint_revision: int = 0,
+        block_id: str | None = None,
+        block_revision: int | None = None,
     ) -> DesignMessage:
         next_sequence = (
             await self.session.scalar(
@@ -190,6 +201,9 @@ class BuilderRepository:
             business_task_id=business_task_id,
             requirement_version=requirement_version,
             manifest_revision=manifest_revision,
+            blueprint_revision=blueprint_revision,
+            block_id=block_id,
+            block_revision=block_revision,
             created_by=self.principal.user_id,
         )
         self.session.add(message)
@@ -288,6 +302,125 @@ class BuilderRepository:
         )
         if record is None:
             raise ResourceNotFound("manifest revision not found")
+        return record
+
+    async def current_blueprint(self, build: Build) -> BlueprintRevisionRecord:
+        if build.current_blueprint_revision is None:
+            raise ResourceNotFound("build has no blueprint")
+        record = await self.session.scalar(
+            select(BlueprintRevisionRecord).where(
+                BlueprintRevisionRecord.build_id == build.id,
+                BlueprintRevisionRecord.revision == build.current_blueprint_revision,
+            )
+        )
+        if record is None:
+            raise ResourceNotFound("blueprint revision not found")
+        return record
+
+    async def add_blueprint_revision(
+        self,
+        build: Build,
+        blueprint: SolutionBlueprint,
+    ) -> BlueprintRevisionRecord:
+        revision = (build.current_blueprint_revision or 0) + 1
+        record = BlueprintRevisionRecord(
+            workspace_id=self.principal.workspace_id,
+            build_id=build.id,
+            revision=revision,
+            blueprint=blueprint.model_dump(mode="json"),
+            content_sha256=content_sha256(blueprint),
+            created_by=self.principal.user_id,
+        )
+        self.session.add(record)
+        build.current_blueprint_revision = revision
+        await self.audit(
+            action="blueprint.revision_created",
+            resource_type="build",
+            resource_id=str(build.id),
+            detail={"blueprint_revision": revision},
+            after=record.blueprint,
+        )
+        await self.session.flush()
+        return record
+
+    async def current_block_subgraphs(self, build: Build) -> list[BlockSubgraphRevisionRecord]:
+        records = list(
+            (
+                await self.session.scalars(
+                    select(BlockSubgraphRevisionRecord)
+                    .where(BlockSubgraphRevisionRecord.build_id == build.id)
+                    .order_by(
+                        BlockSubgraphRevisionRecord.block_id,
+                        BlockSubgraphRevisionRecord.revision.desc(),
+                    )
+                )
+            ).all()
+        )
+        latest: dict[str, BlockSubgraphRevisionRecord] = {}
+        for record in records:
+            latest.setdefault(record.block_id, record)
+        return [latest[key] for key in sorted(latest)]
+
+    async def current_block_subgraph(
+        self,
+        build: Build,
+        block_id: str,
+    ) -> BlockSubgraphRevisionRecord | None:
+        record = await self.session.scalar(
+            select(BlockSubgraphRevisionRecord)
+            .where(
+                BlockSubgraphRevisionRecord.build_id == build.id,
+                BlockSubgraphRevisionRecord.block_id == block_id,
+            )
+            .order_by(BlockSubgraphRevisionRecord.revision.desc())
+            .limit(1)
+        )
+        return record
+
+    async def block_subgraph_revision(
+        self,
+        build: Build,
+        block_id: str,
+        revision: int,
+    ) -> BlockSubgraphRevisionRecord | None:
+        record = await self.session.scalar(
+            select(BlockSubgraphRevisionRecord).where(
+                BlockSubgraphRevisionRecord.build_id == build.id,
+                BlockSubgraphRevisionRecord.block_id == block_id,
+                BlockSubgraphRevisionRecord.revision == revision,
+            )
+        )
+        return record
+
+    async def add_block_subgraph_revision(
+        self,
+        build: Build,
+        draft: BlockSubgraphDraft,
+        *,
+        status: str = "DRAFT",
+    ) -> BlockSubgraphRevisionRecord:
+        current = await self.current_block_subgraph(build, draft.block_id)
+        revision = (current.revision if current else 0) + 1
+        persisted = draft.model_copy(update={"revision": revision})
+        record = BlockSubgraphRevisionRecord(
+            workspace_id=self.principal.workspace_id,
+            build_id=build.id,
+            block_id=draft.block_id,
+            revision=revision,
+            subgraph=persisted.model_dump(mode="json"),
+            content_sha256=content_sha256(persisted),
+            status=status,
+            created_by=self.principal.user_id,
+        )
+        self.session.add(record)
+        await self.audit(
+            action="block_subgraph.revision_created",
+            resource_type="build",
+            resource_id=str(build.id),
+            detail={"block_id": draft.block_id, "block_revision": revision},
+            after=record.subgraph,
+        )
+        await self.session.flush()
         return record
 
     async def manifest_revisions(self, build_id: UUID) -> list[ManifestRevisionRecord]:
@@ -862,7 +995,12 @@ class BuilderRepository:
         )
         return deployment
 
-    async def require_deployment(self, deployment_id: UUID, *, for_update: bool = False) -> Deployment:
+    async def require_deployment(
+        self,
+        deployment_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> Deployment:
         statement = select(Deployment).where(Deployment.id == deployment_id)
         if for_update:
             statement = statement.with_for_update()

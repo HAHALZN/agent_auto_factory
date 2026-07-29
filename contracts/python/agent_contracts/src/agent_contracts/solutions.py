@@ -284,6 +284,13 @@ class CreateParallelGroupCommand(StrictModel):
     node_ids: list[str] = Field(min_length=2, max_length=10)
 
 
+class CreateAndJoinCommand(StrictModel):
+    command: Literal["create_and_join"] = "create_and_join"
+    parallel_group_id: str = Field(min_length=1)
+    source_node_ids: list[str] = Field(min_length=2, max_length=10)
+    target_node_id: str
+
+
 class UpsertBusinessBlockCommand(StrictModel):
     command: Literal["upsert_business_block"] = "upsert_business_block"
     block: BusinessBlockSpec
@@ -315,6 +322,7 @@ GraphCommand = Annotated[
     | UpdateAgentConfigCommand
     | SetAgentCapabilitiesCommand
     | CreateParallelGroupCommand
+    | CreateAndJoinCommand
     | UpsertBusinessBlockCommand
     | RemoveBusinessBlockCommand
     | BindNodeResourceCommand,

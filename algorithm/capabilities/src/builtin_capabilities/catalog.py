@@ -12,7 +12,6 @@ from agent_contracts import (
 )
 from agent_contracts.capabilities import CapabilityExecutionProfile
 
-
 _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
     "artifact.bind": CapabilityLocalizedText(
         display_name="接收上传文件",
@@ -43,6 +42,51 @@ _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
         display_name="检索论文证据",
         description="从已完成的论文分析中检索有来源依据的相关片段。",
         business_examples=["针对问题返回可追溯的论文证据"],
+    ),
+    "literature.keyword-plan-build": CapabilityLocalizedText(
+        display_name="生成文献检索计划",
+        description="将关键词组合转换为相互独立、可追踪的 PubMed 查询计划。",
+        business_examples=["批量生成可审查的检索式"],
+    ),
+    "literature.pubmed-search": CapabilityLocalizedText(
+        display_name="检索 PubMed",
+        description="按限定页数检索 PubMed 并保留查询元数据。",
+        business_examples=["根据关键词查找论文编号"],
+    ),
+    "literature.pubmed-fetch-metadata": CapabilityLocalizedText(
+        display_name="获取 PubMed 元数据",
+        description="获取并规范化一批 PubMed 论文的元数据。",
+        business_examples=["读取论文标题、作者与摘要"],
+    ),
+    "literature.catalog-merge": CapabilityLocalizedText(
+        display_name="合并文献目录",
+        description="按 DOI 或 PMID 去重并合并文献记录。",
+        business_examples=["融合多批检索结果"],
+    ),
+    "literature.oa-resolve": CapabilityLocalizedText(
+        display_name="解析开放全文来源",
+        description="查找合法可用的开放访问 PDF 候选地址。",
+        business_examples=["为论文寻找可下载的开放全文"],
+    ),
+    "literature.oa-download": CapabilityLocalizedText(
+        display_name="下载开放论文",
+        description="将已确认合法的开放访问 PDF 下载到本次任务的临时文件区。",
+        business_examples=["下载论文到本地临时文件"],
+    ),
+    "literature.pdf-validate": CapabilityLocalizedText(
+        display_name="校验论文 PDF",
+        description="在分析前确认下载的 PDF 完整且可以读取。",
+        business_examples=["拦截损坏或格式错误的论文文件"],
+    ),
+    "file.inspect": CapabilityLocalizedText(
+        display_name="检查文件",
+        description="检查对话中上传文件的类型和基本特征。",
+        business_examples=["识别论文或文档文件"],
+    ),
+    "document.text-extract": CapabilityLocalizedText(
+        display_name="提取文档文本",
+        description="从已检查的文件中提取可处理文本。",
+        business_examples=["读取上传文档的正文"],
     ),
     "llm.structured-generate": CapabilityLocalizedText(
         display_name="按结构生成内容",
@@ -182,7 +226,7 @@ def builtin_manifests() -> list[CapabilityManifest]:
                 "by expanding relevant chunk relations."
             ),
             tags=["literature", "evidence", "rag"],
-            business_examples=["基于论文证据链检索可用于问答的原文片段"],
+            business_examples=["Retrieve source-grounded excerpts for paper question answering"],
         ),
         *_literature_acquisition_manifests(),
         _manifest(
@@ -196,51 +240,6 @@ def builtin_manifests() -> list[CapabilityManifest]:
             CapabilityKind.TOOL,
             requires=["message", "artifact_payload", "file_profile"],
             provides=["message", "extracted_content"],
-        ),
-        _manifest(
-            "mronj.profile-extract",
-            CapabilityKind.AGENT,
-            requires=["message"],
-            provides=["patient_profile"],
-        ),
-        _manifest(
-            "mronj.profile-extract",
-            CapabilityKind.AGENT,
-            version="1.0.1",
-            executor_ref="mronj.profile-extract.v1.0.1",
-            requires=["message"],
-            provides=["patient_profile"],
-        ),
-        _manifest(
-            "structured-data.validate",
-            CapabilityKind.TOOL,
-            requires=["patient_profile"],
-            provides=["patient_profile", "profile_validation"],
-        ),
-        _manifest(
-            "mronj.risk-score",
-            CapabilityKind.TOOL,
-            requires=["patient_profile", "profile_validation"],
-            provides=["patient_profile", "profile_validation", "risk_assessment"],
-        ),
-        _manifest(
-            "mronj.consultation-generate",
-            CapabilityKind.AGENT,
-            requires=["patient_profile", "risk_assessment"],
-            provides=[
-                "patient_profile",
-                "profile_validation",
-                "risk_assessment",
-                "consultation",
-                "degraded",
-                "generation_mode",
-            ],
-        ),
-        _manifest(
-            "response.compose",
-            CapabilityKind.TASK,
-            requires=["patient_profile", "profile_validation", "risk_assessment", "consultation"],
-            provides=["result"],
         ),
         _manifest(
             "llm.structured-generate",
@@ -265,9 +264,14 @@ def builtin_manifests() -> list[CapabilityManifest]:
             CapabilityKind.AGENT,
             requires=[],
             provides=[],
-            description="Select the next step from a fixed atomic-capability allowlist to complete the goal.",
+            description=(
+                "Select the next step from a fixed atomic-capability allowlist "
+                "to complete the goal."
+            ),
             tags=["dynamic-planning", "agent", "orchestration"],
-            business_examples=["Choose the next permitted capability from the current processing result"],
+            business_examples=[
+                "Choose the next permitted capability from the current processing result"
+            ],
             config_schema=DynamicAgentConfig.model_json_schema(),
         ),
         *_paper_manifests(),
@@ -417,7 +421,9 @@ def _literature_acquisition_manifests() -> list[CapabilityManifest]:
             provides=provides,
             description=description,
             tags=["literature", "pubmed", capability_id.rsplit(".", 1)[-1]],
-            business_examples=["检索 PubMed、筛选合法开放全文并进入可追溯论文分析流程"],
+            business_examples=[
+                "Search PubMed and materialize legally available full text for analysis"
+            ],
             execution_profile=profile,
         )
         for capability_id, kind, requires, provides, description, profile in definitions
@@ -639,7 +645,8 @@ def _paper_manifests() -> list[CapabilityManifest]:
                 description=description,
                 tags=["paper", "knowledge", capability_id.rsplit(".", 1)[-1]],
                 business_examples=[
-                    "Transform a customer-uploaded paper into traceable structured knowledge and evidence"
+                    "Transform a customer-uploaded paper into traceable structured "
+                    "knowledge and evidence"
                 ],
                 config_schema=config_schema,
                 customer_overridable_fields=overridable,

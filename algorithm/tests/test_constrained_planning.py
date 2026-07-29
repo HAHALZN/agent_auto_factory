@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import pytest
 from agent_contracts import (
     CapabilityKind,
     CapabilityManifest,
@@ -9,10 +8,9 @@ from agent_contracts import (
     SolutionManifest,
 )
 from agent_contracts.solutions import ManifestEdge, ManifestEntrypoint, ManifestNode
-
 from algorithm_core.catalog import CapabilityCatalog
 from algorithm_core.constrained_planning import ConstrainedGraphPlanner, extract_reusable_subgraph
-from algorithm_core.validation import AlgorithmManifestValidator, ManifestValidationError
+from algorithm_core.validation import AlgorithmManifestValidator
 
 
 def capability(
@@ -41,7 +39,10 @@ def capability(
         provides=provides,
         executor_ref=capability_id,
         idempotency="inherent",
-        side_effects={"mode": side_effect_mode},
+        side_effects={
+            "mode": side_effect_mode,
+            "requires_approval": side_effect_mode in {"write", "external"},
+        },
     )
 
 
@@ -122,7 +123,7 @@ def test_historical_subgraph_is_closed_over_dependencies() -> None:
     assert [(edge.source, edge.target) for edge in subgraph.edges] == [("extract", "analyze")]
 
 
-def test_data_flow_rejects_field_available_on_only_one_parallel_path() -> None:
+def test_data_flow_unions_fields_at_an_and_parallel_join() -> None:
     left = capability("branch.left", requires=["message"], provides=["left_value"])
     right = capability("branch.right", requires=["message"], provides=["right_value"])
     join = capability("branch.join", requires=["left_value"], provides=["result"])
@@ -144,8 +145,10 @@ def test_data_flow_rejects_field_available_on_only_one_parallel_path() -> None:
             ManifestNode(id="right", capability={"id": "branch.right", "version": "1.0.0"}),
             ManifestNode(id="join", capability={"id": "branch.join", "version": "1.0.0"}),
         ],
-        edges=[ManifestEdge(source="left", target="join"), ManifestEdge(source="right", target="join")],
+        edges=[
+            ManifestEdge(source="left", target="join"),
+            ManifestEdge(source="right", target="join"),
+        ],
     )
 
-    with pytest.raises(ManifestValidationError, match="not guaranteed"):
-        AlgorithmManifestValidator(catalog).validate(manifest, required_outputs=["result"])
+    AlgorithmManifestValidator(catalog).validate(manifest, required_outputs=["result"])

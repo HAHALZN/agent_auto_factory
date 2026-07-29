@@ -72,6 +72,11 @@ class DeletePreference(StrictModel):
     rationale: str = ""
 
 
+class CandidateRanking(StrictModel):
+    ordered_candidate_ids: list[str] = Field(min_length=1, max_length=5)
+    reasons: dict[str, str] = Field(default_factory=dict)
+
+
 class PlanningModel(Protocol):
     async def normalize(self, requirement: RequirementSpec) -> WorkflowIntent: ...
 
@@ -229,6 +234,37 @@ class StructuredPlanningModel:
             output_schema=DeletePreference.model_json_schema(),
         )
         return DeletePreference.model_validate(response.output)
+
+    async def rerank_candidates(
+        self,
+        *,
+        goal: str,
+        candidates: list[JsonObject],
+    ) -> CandidateRanking:
+        """Rerank a closed candidate set without granting topology authority to the model."""
+
+        response = await self.gateway.structured_generate(
+            profile=self.profile,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Reorder only the supplied candidate IDs for the stated business goal. "
+                        "Return every candidate ID exactly once. Do not invent capabilities or "
+                        "workflow topology."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {"goal": goal, "candidates": candidates},
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+            output_schema=CandidateRanking.model_json_schema(),
+        )
+        return CandidateRanking.model_validate(response.output)
 
 
 class WorkflowPlanner:

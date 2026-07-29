@@ -1,5 +1,7 @@
 """Built-in workflows exposed as normal, high-quality planning candidates."""
 
+from collections.abc import Callable
+
 from agent_contracts import CapabilityKind, SolutionManifest
 
 from algorithm_core.catalog import CapabilityCatalog
@@ -8,7 +10,6 @@ from algorithm_core.paper_solution import (
     build_section_paper_manifest,
     build_standard_paper_manifest,
 )
-
 
 HIGH_QUALITY_SEED_RELIABILITY: dict[str, float] = {
     "paper-analysis-standard": 0.90,
@@ -19,7 +20,7 @@ HIGH_QUALITY_SEED_RELIABILITY: dict[str, float] = {
 
 def high_quality_seed_manifests(catalog: CapabilityCatalog) -> list[SolutionManifest]:
     """Return immutable seed graphs used by the same retrieval pipeline as history."""
-    builders = (
+    builders: tuple[Callable[[], SolutionManifest], ...] = (
         lambda: build_standard_paper_manifest(catalog),
         lambda: build_section_paper_manifest(catalog),
         lambda: build_literature_paper_manifest(catalog),

@@ -10,7 +10,7 @@ from agent_contracts import (
     DynamicAgentConfig,
     ValidationLevel,
 )
-from agent_contracts.solutions import ConditionOperator, SolutionManifest
+from agent_contracts.solutions import ConditionOperator, ManifestEdge, SolutionManifest
 from algorithm_runtime_engine import RuntimeGraphCompiler
 from jsonschema import Draft202012Validator
 

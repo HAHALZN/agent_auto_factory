@@ -8,15 +8,27 @@ export interface DagNodePosition {
   y: number
 }
 
-const HORIZONTAL_GAP = 260
-const VERTICAL_GAP = 140
-const PADDING_X = 48
-const PADDING_Y = 56
+export interface DagLayoutOptions {
+  horizontalGap?: number
+  verticalGap?: number
+  paddingX?: number
+  paddingY?: number
+}
+
+const DEFAULT_HORIZONTAL_GAP = 260
+const DEFAULT_VERTICAL_GAP = 140
+const DEFAULT_PADDING_X = 48
+const DEFAULT_PADDING_Y = 56
 
 export function topDownNodePositions(
   nodeIds: string[],
   edges: DagLayoutEdge[],
+  options: DagLayoutOptions = {},
 ): Map<string, DagNodePosition> {
+  const horizontalGap = options.horizontalGap ?? DEFAULT_HORIZONTAL_GAP
+  const verticalGap = options.verticalGap ?? DEFAULT_VERTICAL_GAP
+  const paddingX = options.paddingX ?? DEFAULT_PADDING_X
+  const paddingY = options.paddingY ?? DEFAULT_PADDING_Y
   const orderedNodeIds = [...new Set(nodeIds)]
   const nodeOrder = new Map(orderedNodeIds.map((nodeId, index) => [nodeId, index]))
   const adjacency = new Map(orderedNodeIds.map((nodeId) => [nodeId, new Set<string>()]))
@@ -129,11 +141,11 @@ export function topDownNodePositions(
   const widestRow = Math.max(1, ...[...rows.values()].map((row) => row.length))
   const positions = new Map<string, DagNodePosition>()
   for (const [rank, row] of rows) {
-    const rowOffset = ((widestRow - row.length) * HORIZONTAL_GAP) / 2
+    const rowOffset = ((widestRow - row.length) * horizontalGap) / 2
     row.forEach((nodeId, column) => {
       positions.set(nodeId, {
-        x: PADDING_X + rowOffset + column * HORIZONTAL_GAP,
-        y: PADDING_Y + rank * VERTICAL_GAP,
+        x: paddingX + rowOffset + column * horizontalGap,
+        y: paddingY + rank * verticalGap,
       })
     })
   }

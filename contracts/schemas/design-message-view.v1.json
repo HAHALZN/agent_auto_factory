@@ -1,6 +1,37 @@
 {
   "additionalProperties": false,
   "properties": {
+    "block_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Block Id"
+    },
+    "block_revision": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Block Revision"
+    },
+    "blueprint_revision": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Blueprint Revision",
+      "type": "integer"
+    },
     "build_id": {
       "title": "Build Id",
       "type": "string"

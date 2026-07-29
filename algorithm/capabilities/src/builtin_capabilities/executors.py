@@ -27,16 +27,13 @@ from builtin_capabilities.literature_acquisition import (
     literature_pubmed_fetch_metadata,
     literature_pubmed_search,
 )
-from builtin_capabilities.mronj.pipeline import _fallback_advice
-from builtin_capabilities.mronj.resources import release_resource_files
-from builtin_capabilities.mronj.rules import build_patient_profile, score_risk, validate_profile
 from builtin_capabilities.paper import (
     paper_chunk_understand,
     paper_export,
     paper_extraction_build,
     paper_graph_build,
-    paper_normalize,
     paper_knowledge_build,
+    paper_normalize,
     paper_relation_analyze,
     paper_section_analyze,
     paper_section_synthesize,
@@ -239,12 +236,8 @@ def create_executor_registry(
     registry.register("literature.oa-resolve", literature_oa_resolve)
     registry.register("literature.oa-download", literature_oa_download)
     registry.register("literature.pdf-validate", literature_pdf_validate)
-    registry.register("file.inspect", inspect_file)
+    registry.register("file.inspect", inspect_artifact)
     registry.register("document.text-extract", extract_document_text)
-    registry.register("mronj.profile-extract", extract_profile_v1_0_0)
-    registry.register("mronj.profile-extract.v1.0.1", extract_profile)
-    registry.register("structured-data.validate", validate_structured_data)
-    registry.register("mronj.risk-score", score_mronj)
     if model_gateway is not None and model_profile is not None:
         async def configured_structured_generate(state: JsonObject) -> JsonObject:
             return await _structured_generate_with_gateway(

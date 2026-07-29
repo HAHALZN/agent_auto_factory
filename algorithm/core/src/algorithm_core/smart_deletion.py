@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Awaitable
 from copy import deepcopy
+from typing import Literal
 
 from agent_contracts import (
     CapabilityKind,
@@ -640,8 +641,8 @@ class SmartDeletionPlanner:
 def _graph_indexes(
     manifest: SolutionManifest,
 ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    outgoing = {node.id: set() for node in manifest.nodes}
-    incoming = {node.id: set() for node in manifest.nodes}
+    outgoing: dict[str, set[str]] = {node.id: set() for node in manifest.nodes}
+    incoming: dict[str, set[str]] = {node.id: set() for node in manifest.nodes}
     for edge in manifest.edges:
         outgoing[edge.source].add(edge.target)
         incoming[edge.target].add(edge.source)
@@ -711,7 +712,7 @@ def _changed_edges(
 
 def _preference_from_instruction(instruction: str) -> DeletePreference:
     normalized = "".join(instruction.lower().split())
-    preferred: str | None = None
+    preferred: Literal["BYPASS", "REPLACE", "CASCADE_REMOVE", "RELAX_OUTPUT"] | None = None
     if any(marker in normalized for marker in ("替换", "换成", "替代")):
         preferred = "REPLACE"
     elif any(marker in normalized for marker in ("一起删除", "相关节点", "级联", "全部删除")):
@@ -741,7 +742,7 @@ def _preference_from_instruction(instruction: str) -> DeletePreference:
     if any(marker in normalized for marker in ("保留溯源", "保持溯源")):
         preserve_outputs.append("lineage_dag")
     return DeletePreference(
-        preferred_strategy=preferred,  # type: ignore[arg-type]
+        preferred_strategy=preferred,
         preserve_outputs=preserve_outputs,
         allow_output_relaxation=allow_relaxation,
         remove_related_nodes=True,

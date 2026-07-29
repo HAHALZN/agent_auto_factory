@@ -108,6 +108,12 @@ class Build(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     requirement_version: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(40), nullable=False)
     current_manifest_revision: Mapped[int | None] = mapped_column(Integer)
+    current_blueprint_revision: Mapped[int | None] = mapped_column(Integer)
+    construction_state: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=lambda: {"phase": "PROPOSE_BLUEPRINT", "blueprint_revision": 0},
+    )
     submitted_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     current_business_task_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
 
@@ -133,6 +139,40 @@ class ManifestRevisionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
 
+class BlueprintRevisionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "blueprint_revisions"
+    __table_args__ = (
+        UniqueConstraint("build_id", "revision"),
+        {"schema": "builder"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    build_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("builder.builds.id"), nullable=False, index=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    blueprint: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class BlockSubgraphRevisionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "block_subgraph_revisions"
+    __table_args__ = (
+        UniqueConstraint("build_id", "block_id", "revision"),
+        {"schema": "builder"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    build_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("builder.builds.id"), nullable=False, index=True
+    )
+    block_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    subgraph: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="DRAFT")
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
 class EditProposalRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "edit_proposals"
     __table_args__ = {"schema": "builder"}
@@ -143,6 +183,9 @@ class EditProposalRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     patch: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     validation: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     applied_revision: Mapped[int | None] = mapped_column(Integer)
+    scope_type: Mapped[str] = mapped_column(String(30), nullable=False, default="manifest")
+    scope_id: Mapped[str | None] = mapped_column(String(200))
+    candidate_artifact: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
 
@@ -171,6 +214,9 @@ class DesignMessage(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     requirement_version: Mapped[int] = mapped_column(Integer, nullable=False)
     manifest_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    blueprint_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    block_id: Mapped[str | None] = mapped_column(String(200))
+    block_revision: Mapped[int | None] = mapped_column(Integer)
     created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
 

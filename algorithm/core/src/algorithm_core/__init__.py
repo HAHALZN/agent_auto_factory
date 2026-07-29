@@ -9,6 +9,13 @@ from algorithm_core.constrained_planning import (
     extract_reusable_subgraph,
     graph_signature,
 )
+from algorithm_core.construction import (
+    BlockAccessResolver,
+    BlockDraftValidator,
+    BlueprintCompiler,
+    BlueprintValidator,
+    GreedyConstructionPlanner,
+)
 from algorithm_core.customization import CustomerCustomizationEngine
 from algorithm_core.delivery import DeliveryClosureResolver, RuntimeClassifier
 from algorithm_core.design import (
@@ -49,21 +56,26 @@ __all__ = [
     "AlgorithmManifestValidator",
     "AlgorithmTaskHandler",
     "AlgorithmTaskResult",
+    "BlockAccessResolver",
+    "BlockDraftValidator",
+    "BlueprintCompiler",
+    "BlueprintValidator",
     "CapabilityCatalog",
-    "ConstrainedGraphPlanner",
     "CapabilityQuestionService",
+    "ConstrainedGraphPlanner",
     "CustomerCustomizationEngine",
     "DeliveryClosureResolver",
     "DesignSolutionGraph",
     "DesignTurnIntentClassifier",
-    "GraphCommandCompiler",
     "EmbeddingProvider",
+    "GraphCommandCompiler",
+    "GreedyConstructionPlanner",
     "HybridRetriever",
     "ManifestValidationError",
     "PlanningResult",
-    "RetrievalContext",
     "RequirementAgentUnavailable",
     "RequirementUnderstandingAgent",
+    "RetrievalContext",
     "RuntimeClassifier",
     "StructuredPlanningModel",
     "WorkflowPlanner",

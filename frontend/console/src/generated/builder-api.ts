@@ -449,6 +449,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/design-sessions/{build_id}/construction-proposals/{proposal_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Construction Proposal */
+        post: operations["apply_construction_proposal_api_v1_design_sessions__build_id__construction_proposals__proposal_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/design-sessions/{build_id}/messages": {
         parameters: {
             query?: never;
@@ -790,6 +807,23 @@ export interface components {
          * @enum {string}
          */
         AgentAdvisorFocus: "goal" | "budget" | "capabilities";
+        /** AndJoinSpec */
+        AndJoinSpec: {
+            /** Id */
+            id: string;
+            /**
+             * Mode
+             * @default AND
+             * @constant
+             */
+            mode: "AND";
+            /** Parallel Group Id */
+            parallel_group_id: string;
+            /** Source Ids */
+            source_ids: string[];
+            /** Target Id */
+            target_id: string;
+        };
         /** ApprovalPolicy */
         ApprovalPolicy: {
             /** Expires After Seconds */
@@ -831,6 +865,123 @@ export interface components {
             /** Slot */
             slot: string;
         };
+        /** BlockAccessReport */
+        BlockAccessReport: {
+            /** Allowed */
+            allowed: boolean;
+            /** Block Id */
+            block_id: string;
+            /** Blocked By */
+            blocked_by?: string[];
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            state: components["schemas"]["BlockAccessState"];
+        };
+        /**
+         * BlockAccessState
+         * @enum {string}
+         */
+        BlockAccessState: "LOCKED" | "AVAILABLE" | "ACTIVE" | "CONFIRMED" | "AFFECTED";
+        /** BlockSubgraphDraft */
+        BlockSubgraphDraft: {
+            /** And Joins */
+            and_joins?: components["schemas"]["AndJoinSpec"][];
+            /** Block Id */
+            block_id: string;
+            /** Edges */
+            edges?: components["schemas"]["ManifestEdge-Output"][];
+            /** Nodes */
+            nodes?: components["schemas"]["ManifestNode"][];
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Schema Version
+             * @default block-subgraph.draft.v1
+             * @constant
+             */
+            schema_version: "block-subgraph.draft.v1";
+            /** Start Nodes */
+            start_nodes?: string[];
+            /** Target Fields */
+            target_fields?: string[];
+        };
+        /** BlueprintBlock */
+        BlueprintBlock: {
+            /** Capability Scope */
+            capability_scope?: string[];
+            /** Child Graph Revision */
+            child_graph_revision?: number | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Display Name */
+            display_name: string;
+            /** Goal */
+            goal: string;
+            /** Id */
+            id: string;
+            /** Required Inputs */
+            required_inputs?: string[];
+            /** Required Outputs */
+            required_outputs?: string[];
+            /** @default UNCONFIGURED */
+            status: components["schemas"]["BlueprintBlockStatus"];
+        };
+        /**
+         * BlueprintBlockStatus
+         * @enum {string}
+         */
+        BlueprintBlockStatus: "UNCONFIGURED" | "DRAFT" | "CONFIRMED" | "AFFECTED";
+        /** BlueprintEdge */
+        BlueprintEdge: {
+            /** Branch Group Id */
+            branch_group_id?: string | null;
+            condition?: components["schemas"]["ConditionExpression-Output"] | null;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /** @default serial */
+            kind: components["schemas"]["BlueprintEdgeKind"];
+            /** Parallel Group Id */
+            parallel_group_id?: string | null;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * BlueprintEdgeKind
+         * @enum {string}
+         */
+        BlueprintEdgeKind: "serial" | "conditional" | "parallel";
+        /**
+         * BranchPathSpec
+         * @description One path in an atomic-node branch group.
+         *
+         *     ``$candidate`` is the reserved target for the candidate node that will be
+         *     created by the selection action. Other targets must already exist in the
+         *     focused block draft.
+         */
+        BranchPathSpec: {
+            condition: components["schemas"]["ConditionExpression-Input"];
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /** Target Node Id */
+            target_node_id: string;
+        };
         /** BudgetSpec */
         BudgetSpec: {
             /** Max Cost Usd Per Run */
@@ -845,13 +996,17 @@ export interface components {
         BuildStatus: "DRAFT" | "PLANNING" | "NEEDS_INPUT" | "NEEDS_CAPABILITY" | "GENERATED" | "EVALUATING" | "EVALUATION_FAILED" | "READY_FOR_REVIEW" | "IN_REVIEW" | "CHANGES_REQUESTED" | "APPROVED" | "PUBLISHED" | "CANCELLED";
         /** BuildView */
         BuildView: {
+            blueprint?: components["schemas"]["SolutionBlueprint"] | null;
             /** Business Task Id */
             business_task_id?: string | null;
+            construction_state?: components["schemas"]["ConstructionState"];
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Current Blueprint Revision */
+            current_blueprint_revision?: number | null;
             /** Current Manifest Revision */
             current_manifest_revision: number | null;
             /** Id */
@@ -929,6 +1084,11 @@ export interface components {
             /** Output Schema Ref */
             output_schema_ref?: string | null;
         };
+        /**
+         * CandidatePlacement
+         * @enum {string}
+         */
+        CandidatePlacement: "after" | "branch" | "parallel";
         /** CapabilityExecutionProfile */
         CapabilityExecutionProfile: {
             /**
@@ -1126,6 +1286,16 @@ export interface components {
          * @enum {string}
          */
         ConditionOperator: "exists" | "eq" | "in" | "gt" | "gte" | "lt" | "lte" | "and" | "or" | "not" | "always";
+        /** ConfirmBlueprintAction */
+        ConfirmBlueprintAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "confirm_blueprint";
+            /** Proposal Id */
+            proposal_id: string;
+        };
         /** ConnectNodesCommand */
         "ConnectNodesCommand-Input": {
             /**
@@ -1143,6 +1313,35 @@ export interface components {
              */
             command: "connect_nodes";
             edge: components["schemas"]["ManifestEdge-Output"];
+        };
+        /**
+         * ConstructionPhase
+         * @enum {string}
+         */
+        ConstructionPhase: "PROPOSE_BLUEPRINT" | "WAIT_BLUEPRINT_CONFIRM" | "SELECT_BLOCK" | "RECOMMEND_NODE" | "WAIT_NODE_CHOICE" | "WAIT_PROPOSAL_APPLY" | "VALIDATE_BLOCK" | "GLOBAL_VALIDATE" | "MANIFEST_COMPILED" | "NEEDS_REVIEW";
+        /** ConstructionState */
+        ConstructionState: {
+            /** Available Fields */
+            available_fields?: string[];
+            /** Block Access */
+            block_access?: components["schemas"]["BlockAccessReport"][];
+            /**
+             * Blueprint Revision
+             * @default 0
+             */
+            blueprint_revision: number;
+            /** Focused Block Id */
+            focused_block_id?: string | null;
+            /** Focused Node Ids */
+            focused_node_ids?: string[];
+            /** Missing Fields */
+            missing_fields?: string[];
+            /** Pending Proposal Id */
+            pending_proposal_id?: string | null;
+            /** @default PROPOSE_BLUEPRINT */
+            phase: components["schemas"]["ConstructionPhase"];
+            /** Rejected Candidate Ids */
+            rejected_candidate_ids?: string[];
         };
         /**
          * ConversationIntent
@@ -1210,6 +1409,20 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** CreateAndJoinCommand */
+        CreateAndJoinCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "create_and_join";
+            /** Parallel Group Id */
+            parallel_group_id: string;
+            /** Source Node Ids */
+            source_node_ids: string[];
+            /** Target Node Id */
+            target_node_id: string;
+        };
         /** CreateBuildRequest */
         CreateBuildRequest: {
             /** Requirement Id */
@@ -1269,6 +1482,13 @@ export interface components {
         CreateDesignTurnRequest: {
             agent_advisor_focus?: components["schemas"]["AgentAdvisorFocus"] | null;
             /**
+             * Blueprint Base Revision
+             * @default 0
+             */
+            blueprint_base_revision: number;
+            /** Construction Action */
+            construction_action?: (components["schemas"]["ConfirmBlueprintAction"] | components["schemas"]["FocusBlockAction"] | components["schemas"]["ReturnParentAction"] | components["schemas"]["SelectCandidateAction"] | components["schemas"]["RejectCandidateAction"] | components["schemas"]["FinishBlockAction"] | components["schemas"]["UndoConstructionAction"]) | null;
+            /**
              * Manifest Base Revision
              * @default 0
              */
@@ -1279,6 +1499,8 @@ export interface components {
             proposal_id?: string | null;
             /** Requirement Base Version */
             requirement_base_version: number;
+            /** Selected Block Ids */
+            selected_block_ids?: string[];
             /** Selected Node Ids */
             selected_node_ids?: string[];
         };
@@ -1287,7 +1509,7 @@ export interface components {
             /** Base Revision */
             base_revision: number;
             /** Commands */
-            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Input"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Input"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Input"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Input"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["CreateAndJoinCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             /**
              * Instruction
              * @default
@@ -1361,7 +1583,7 @@ export interface components {
             affected_nodes?: string[];
             capability_gap?: components["schemas"]["CapabilityGap"] | null;
             /** Commands */
-            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["CreateAndJoinCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             mode: components["schemas"]["CustomizationMode"];
             /** Rationale */
             rationale: string;
@@ -1478,6 +1700,15 @@ export interface components {
         };
         /** DesignMessageView */
         DesignMessageView: {
+            /** Block Id */
+            block_id?: string | null;
+            /** Block Revision */
+            block_revision?: number | null;
+            /**
+             * Blueprint Revision
+             * @default 0
+             */
+            blueprint_revision: number;
             /** Build Id */
             build_id: string;
             /** Business Task Id */
@@ -1509,12 +1740,21 @@ export interface components {
         };
         /** DesignSessionView */
         DesignSessionView: {
+            /** Block Subgraphs */
+            block_subgraphs?: components["schemas"]["BlockSubgraphDraft"][];
+            blueprint?: components["schemas"]["SolutionBlueprint"] | null;
+            /**
+             * Blueprint Revision
+             * @default 0
+             */
+            blueprint_revision: number;
             /** Build Id */
             build_id: string;
             /** Build Status */
             build_status: string;
             /** Business Task Id */
             business_task_id?: string | null;
+            construction_state?: components["schemas"]["ConstructionState"];
             latest_execution_plan?: components["schemas"]["ExecutionPlan"] | null;
             latest_readiness?: components["schemas"]["RequirementReadinessReport"] | null;
             manifest?: components["schemas"]["SolutionManifest"] | null;
@@ -1684,6 +1924,26 @@ export interface components {
             /** Purpose */
             purpose: string;
         };
+        /** FinishBlockAction */
+        FinishBlockAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "finish_block";
+            /** Block Id */
+            block_id: string;
+        };
+        /** FocusBlockAction */
+        FocusBlockAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "focus_block";
+            /** Block Id */
+            block_id: string;
+        };
         /**
          * GeneralQuestionKind
          * @enum {string}
@@ -1701,7 +1961,7 @@ export interface components {
             /** Change Summary */
             change_summary?: string[];
             /** Commands */
-            commands: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand-Output"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand-Output"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["CreateAndJoinCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             manifest: components["schemas"]["SolutionManifest"];
             mode?: components["schemas"]["CustomizationMode"] | null;
             /** Patch */
@@ -1849,6 +2109,16 @@ export interface components {
             operator: "eq" | "gte" | "lte";
             /** Threshold */
             threshold: number;
+        };
+        /** RejectCandidateAction */
+        RejectCandidateAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "reject_candidate";
+            /** Candidate Id */
+            candidate_id: string;
         };
         /** RemoveBusinessBlockCommand */
         RemoveBusinessBlockCommand: {
@@ -2101,6 +2371,14 @@ export interface components {
              */
             strategy: "fixed" | "exponential";
         };
+        /** ReturnParentAction */
+        ReturnParentAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "return_parent";
+        };
         /**
          * ReviewDecision
          * @enum {string}
@@ -2182,6 +2460,26 @@ export interface components {
             /** To Block Ids */
             to_block_ids?: string[];
         };
+        /** SelectCandidateAction */
+        SelectCandidateAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "select_candidate";
+            /** Branch Paths */
+            branch_paths?: components["schemas"]["BranchPathSpec"][];
+            /** Candidate Id */
+            candidate_id: string;
+            /** Parallel Branch Node Ids */
+            parallel_branch_node_ids?: string[];
+            /** Parallel Join Target Id */
+            parallel_join_target_id?: string | null;
+            /** @default after */
+            placement: components["schemas"]["CandidatePlacement"];
+            /** Source Node Ids */
+            source_node_ids?: string[];
+        };
         /** SetAgentCapabilitiesCommand */
         SetAgentCapabilitiesCommand: {
             /** Allowed Capabilities */
@@ -2261,6 +2559,36 @@ export interface components {
              */
             requires_approval: boolean;
         };
+        /** SolutionBlueprint */
+        SolutionBlueprint: {
+            /** And Joins */
+            and_joins?: components["schemas"]["AndJoinSpec"][];
+            /** Blocks */
+            blocks: components["schemas"]["BlueprintBlock"][];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Edges */
+            edges?: components["schemas"]["BlueprintEdge"][];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Required Inputs */
+            required_inputs?: string[];
+            /** Required Outputs */
+            required_outputs?: string[];
+            /**
+             * Schema Version
+             * @default solution.blueprint.v1
+             * @constant
+             */
+            schema_version: "solution.blueprint.v1";
+            /** Version */
+            version: string;
+        };
         /** SolutionManifest */
         SolutionManifest: {
             /** Business Blocks */
@@ -2304,6 +2632,14 @@ export interface components {
             schema_version: string;
             /** Version */
             version: string;
+        };
+        /** UndoConstructionAction */
+        UndoConstructionAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "undo";
         };
         /** UpdateAgentConfigCommand */
         UpdateAgentConfigCommand: {
@@ -3377,6 +3713,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignSessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_construction_proposal_api_v1_design_sessions__build_id__construction_proposals__proposal_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                build_id: string;
+                proposal_id: string;
+            };
+            cookie?: {
+                agent_factory_session?: string | null;
+                agent_factory_workspace?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

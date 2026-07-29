@@ -7,6 +7,15 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from agent_contracts.base import JsonObject, StrictModel
+from agent_contracts.blueprints import (
+    BlockGraphProposal,
+    BlockSubgraphDraft,
+    BlueprintProposal,
+    ConstructionAction,
+    ConstructionState,
+    NextNodeCandidate,
+    SolutionBlueprint,
+)
 from agent_contracts.capabilities import CapabilityManifest, CapabilityRef
 from agent_contracts.customization import (
     CustomerCustomizationRequest,
@@ -170,6 +179,12 @@ class DesignTurnResponseKind(StrEnum):
     GRAPH_EDIT_PROPOSAL = "GRAPH_EDIT_PROPOSAL"
     REQUIREMENT_CLARIFICATION = "REQUIREMENT_CLARIFICATION"
     GENERAL_ANSWER = "GENERAL_ANSWER"
+    BLUEPRINT_PROPOSAL = "BLUEPRINT_PROPOSAL"
+    NEXT_NODE_CANDIDATES = "NEXT_NODE_CANDIDATES"
+    BLOCK_GRAPH_PROPOSAL = "BLOCK_GRAPH_PROPOSAL"
+    BLOCK_COMPLETE = "BLOCK_COMPLETE"
+    BLOCK_SELECTION_BLOCKED = "BLOCK_SELECTION_BLOCKED"
+    MANIFEST_COMPILED = "MANIFEST_COMPILED"
 
 
 class DesignTurnIntent(StrEnum):
@@ -334,6 +349,11 @@ class DesignSolutionPayload(StrictModel):
     customization_request: CustomerCustomizationRequest | None = None
     historical_manifests: list[SolutionManifest] = Field(default_factory=list, max_length=50)
     historical_reliability: dict[str, float] = Field(default_factory=dict)
+    blueprint: SolutionBlueprint | None = None
+    blueprint_revision: int = Field(default=0, ge=0)
+    block_subgraphs: list[BlockSubgraphDraft] = Field(default_factory=list, max_length=12)
+    construction_state: ConstructionState = Field(default_factory=ConstructionState)
+    construction_action: ConstructionAction | None = None
 
 
 class DesignTurnResult(StrictModel):
@@ -355,6 +375,13 @@ class DesignTurnResult(StrictModel):
     retrieval_explanations: list[RetrievalExplanation] = Field(default_factory=list)
     pending_decision: MissingDecision | None = None
     planning_feedback_token: str | None = None
+    blueprint_proposal: BlueprintProposal | None = None
+    alternative_blueprints: list[BlueprintProposal] = Field(default_factory=list, max_length=2)
+    block_proposal: BlockGraphProposal | None = None
+    next_node_candidates: list[NextNodeCandidate] = Field(default_factory=list, max_length=5)
+    construction_state: ConstructionState | None = None
+    blueprint: SolutionBlueprint | None = None
+    compiled_manifest: SolutionManifest | None = None
 
     @model_validator(mode="after")
     def response_matches_payload(self) -> DesignTurnResult:
@@ -378,9 +405,22 @@ class DesignTurnResult(StrictModel):
             if self.proposal is not None:
                 raise ValueError("smart delete responses cannot include a graph proposal")
         elif self.smart_delete_analysis is not None:
-            raise ValueError(
-                "smart_delete_analysis requires SMART_DELETE_ANALYSIS response kind"
-            )
+            raise ValueError("smart_delete_analysis requires SMART_DELETE_ANALYSIS response kind")
+        if self.response_kind is DesignTurnResponseKind.BLUEPRINT_PROPOSAL:
+            if self.blueprint_proposal is None:
+                raise ValueError("blueprint proposal responses require blueprint_proposal")
+        elif self.blueprint_proposal is not None or self.alternative_blueprints:
+            raise ValueError("blueprint proposals require BLUEPRINT_PROPOSAL response kind")
+        if self.response_kind is DesignTurnResponseKind.NEXT_NODE_CANDIDATES:
+            if not self.next_node_candidates:
+                raise ValueError("next node responses require candidates")
+        elif self.next_node_candidates:
+            raise ValueError("next_node_candidates require NEXT_NODE_CANDIDATES response kind")
+        if self.response_kind is DesignTurnResponseKind.BLOCK_GRAPH_PROPOSAL:
+            if self.block_proposal is None:
+                raise ValueError("block graph responses require block_proposal")
+        elif self.block_proposal is not None:
+            raise ValueError("block_proposal requires BLOCK_GRAPH_PROPOSAL response kind")
         return self
 
 
@@ -397,6 +437,9 @@ class CreateDesignTurnRequest(StrictModel):
     selected_node_ids: list[str] = Field(default_factory=list, max_length=5)
     agent_advisor_focus: AgentAdvisorFocus | None = None
     proposal_id: str | None = None
+    blueprint_base_revision: int = Field(default=0, ge=0)
+    selected_block_ids: list[str] = Field(default_factory=list, max_length=5)
+    construction_action: ConstructionAction | None = None
 
 
 class DesignMessageView(StrictModel):
@@ -409,6 +452,9 @@ class DesignMessageView(StrictModel):
     business_task_id: str | None = None
     requirement_version: int = Field(ge=1)
     manifest_revision: int = Field(ge=0)
+    blueprint_revision: int = Field(default=0, ge=0)
+    block_id: str | None = None
+    block_revision: int | None = Field(default=None, ge=0)
     created_by: str
     created_at: datetime
 
@@ -425,6 +471,10 @@ class DesignSessionView(StrictModel):
     manifest: SolutionManifest | None = None
     latest_readiness: RequirementReadinessReport | None = None
     latest_execution_plan: ExecutionPlan | None = None
+    blueprint_revision: int = Field(default=0, ge=0)
+    blueprint: SolutionBlueprint | None = None
+    block_subgraphs: list[BlockSubgraphDraft] = Field(default_factory=list)
+    construction_state: ConstructionState = Field(default_factory=ConstructionState)
 
 
 class DesignTurnAccepted(StrictModel):

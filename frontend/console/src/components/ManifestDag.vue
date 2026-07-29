@@ -16,6 +16,7 @@ import type {
   BusinessBlockSpec,
   GraphCommand,
   GraphLayout,
+  NextNodeCandidate,
   SolutionManifest,
 } from '../types'
 import {
@@ -33,6 +34,11 @@ const props = defineProps<{
   executionNodeIds?: string[]
   selectedNodeIds?: string[]
   displayLocale?: CapabilityDisplayLocale
+  flattenGroups?: boolean
+  previewCandidates?: NextNodeCandidate[]
+  previewCandidatePlacements?: Record<string, 'after' | 'branch' | 'parallel'>
+  previewCandidateForkNodes?: Record<string, string>
+  previewSourceNodeIds?: string[]
 }>()
 const emit = defineEmits<{
   commands: [commands: GraphCommand[]]
@@ -63,6 +69,7 @@ type FoldGroup = {
 
 const FOLD_GROUP_PREFIX = '__group__'
 const BOUNDARY_NODE_PREFIX = '__boundary__'
+const CANDIDATE_PREVIEW_NODE_PREFIX = '__candidate_preview__'
 const START_NODE_ID = `${BOUNDARY_NODE_PREFIX}start`
 const END_NODE_ID = `${BOUNDARY_NODE_PREFIX}end`
 const FILE_PROCESSING_CAPABILITY_IDS = new Set([
@@ -93,8 +100,22 @@ function isBoundaryNode(nodeId: string): boolean {
   return nodeId.startsWith(BOUNDARY_NODE_PREFIX)
 }
 
+function isCandidatePreviewNode(nodeId: string): boolean {
+  return nodeId.startsWith(CANDIDATE_PREVIEW_NODE_PREFIX)
+}
+
 function isVirtualDisplayNode(nodeId: string): boolean {
-  return isFoldGroupNode(nodeId) || isBoundaryNode(nodeId)
+  return isFoldGroupNode(nodeId) || isBoundaryNode(nodeId) || isCandidatePreviewNode(nodeId)
+}
+
+function candidatePreviewNodeId(candidateId: string): string {
+  return `${CANDIDATE_PREVIEW_NODE_PREFIX}${candidateId}`
+}
+
+function candidatePlacementLabel(placement: 'after' | 'branch' | 'parallel'): string {
+  if (placement === 'branch') return '条件分支候选'
+  if (placement === 'parallel') return '并行候选'
+  return '串行候选'
 }
 
 function displayPosition(
@@ -479,9 +500,46 @@ function rebuild(resetCommands = true): void {
   const layoutEdges = props.candidate
     ? [...visibleManifest.edges, ...props.manifest.edges]
     : visibleManifest.edges
+  const realNodeIds = new Set(visibleNodes.map((node) => node.id))
+  const realOutgoingNodeIds = new Set(
+    visibleManifest.edges
+      .filter((edge) => realNodeIds.has(edge.source) && realNodeIds.has(edge.target))
+      .map((edge) => edge.source),
+  )
+  const terminalNodeIds = visibleNodes
+    .filter((node) => !realOutgoingNodeIds.has(node.id))
+    .map((node) => node.id)
+  const previewCandidates = props.previewCandidates ?? []
+  const previewEdges = previewCandidates.flatMap((candidate) => {
+    const previewNodeId = candidatePreviewNodeId(candidate.candidate_id)
+    const explicitForkNode = props.previewCandidateForkNodes?.[candidate.candidate_id]
+    const preferredSources = explicitForkNode
+      ? [explicitForkNode]
+      : props.previewSourceNodeIds?.length
+        ? props.previewSourceNodeIds
+        : terminalNodeIds
+    return preferredSources
+      .filter((source) => realNodeIds.has(source))
+      .map((source, index) => ({
+        id: `candidate-preview-${candidate.candidate_id}-${index}-${source}`,
+        source,
+        target: previewNodeId,
+        label: candidatePlacementLabel(
+          props.previewCandidatePlacements?.[candidate.candidate_id]
+            ?? candidate.placement
+            ?? 'after',
+        ),
+        class: 'candidate-preview-edge',
+        deletable: false,
+      } satisfies Edge))
+  })
   const automaticPositions = topDownNodePositions(
-    visibleNodes.map((node) => node.id),
-    layoutEdges,
+    [
+      ...visibleNodes.map((node) => node.id),
+      ...previewCandidates.map((candidate) => candidatePreviewNodeId(candidate.candidate_id)),
+    ],
+    [...layoutEdges, ...previewEdges],
+    { horizontalGap: 300, verticalGap: 220 },
   )
   visibleNodes.forEach((node, index) => {
     const baseline = baselineNodes.get(node.id)
@@ -536,6 +594,36 @@ function rebuild(resetCommands = true): void {
       draggable: true,
     })
   })
+  previewCandidates.forEach((candidate, index) => {
+    const previewNodeId = candidatePreviewNodeId(candidate.candidate_id)
+    const placement = props.previewCandidatePlacements?.[candidate.candidate_id]
+      ?? candidate.placement
+      ?? 'after'
+    nextNodes.push({
+      id: previewNodeId,
+      position: displayPosition(
+        previewNodeId,
+        visibleNodes.length === 0
+          ? { x: 48 + index * 300, y: 190 }
+          : automaticPositions.get(previewNodeId) ?? { x: 48 + index * 300, y: 276 },
+      ),
+      class: 'candidate-preview-node',
+      draggable: true,
+      selectable: false,
+      connectable: false,
+      deletable: false,
+      data: {
+        isCandidatePreview: true,
+        candidateId: candidate.candidate_id,
+        rank: candidate.final_rank,
+        businessName: candidate.display_name,
+        capability: `${candidate.capability.id}@${candidate.capability.version}`,
+        placementLabel: candidatePlacementLabel(placement),
+        reason: candidate.reason,
+        baseClass: 'candidate-preview-node',
+      },
+    })
+  })
   const nextEdges: Edge[] = []
   visibleManifest.edges.forEach((edge, index) => {
     const existed = props.manifest.edges.some(
@@ -566,11 +654,14 @@ function rebuild(resetCommands = true): void {
       }
     }
   }
-  const detectedFoldGroups = collectFoldGroups(
-    visibleNodes,
-    visibleManifest.edges,
-    visibleManifest,
-  )
+  nextEdges.push(...previewEdges)
+  const detectedFoldGroups = props.flattenGroups
+    ? []
+    : collectFoldGroups(
+        visibleNodes,
+        visibleManifest.edges,
+        visibleManifest,
+      )
   foldGroups.value = detectedFoldGroups
   if (
     activeFoldGroupId.value &&
@@ -598,6 +689,11 @@ watch(
     props.executionNodeIds,
     props.selectedNodeIds,
     props.displayLocale,
+    props.flattenGroups,
+    props.previewCandidates,
+    props.previewCandidatePlacements,
+    props.previewCandidateForkNodes,
+    props.previewSourceNodeIds,
   ],
   () => rebuild(),
   { deep: true, immediate: true },
@@ -645,7 +741,11 @@ function onConnect(connection: Connection): void {
 
 function onNodesDelete(deleted: Node[]): void {
   const nodeIds = deleted
-    .filter((node) => !Boolean(node.data.isFoldGroup || node.data.isBoundary))
+    .filter(
+      (node) => !Boolean(
+        node.data.isFoldGroup || node.data.isBoundary || node.data.isCandidatePreview,
+      ),
+    )
     .map((node) => node.id)
   if (deleted.length !== nodeIds.length) rebuild(false)
   if (!nodeIds.length) return
@@ -695,6 +795,7 @@ function onEdgesDelete(deleted: Edge[]): void {
 
 function onNodeClick(payload: NodeMouseEvent): void {
   const { node, event } = payload
+  if (node.data.isCandidatePreview) return
   if (node.data.isFoldGroup || node.data.isBoundary) {
     selectedNodeIds.value = [node.id]
     for (const item of nodes.value) {
@@ -751,7 +852,9 @@ function rememberNodePositions(): void {
   displayPositions.value = nextPositions
   const layoutNodes: GraphLayout['nodes'] = []
   for (const node of nodes.value) {
-    if (Boolean(node.data.isFoldGroup || node.data.isBoundary)) continue
+    if (Boolean(node.data.isFoldGroup || node.data.isBoundary || node.data.isCandidatePreview)) {
+      continue
+    }
     layoutNodes.push({
       node_id: node.id,
       x: node.position.x,
@@ -853,6 +956,16 @@ function onDrop(event: DragEvent): void {
           <small>
             {{ data.isExpandedOnCanvas ? '双击收起子流程' : '双击在主画布右侧展开子流程' }}
           </small>
+        </div>
+        <div v-else-if="data.isCandidatePreview" class="candidate-preview-card">
+          <div class="candidate-preview-title">
+            <span>候选 #{{ data.rank }}</span>
+            <small>{{ data.placementLabel }}</small>
+          </div>
+          <strong>{{ data.businessName }}</strong>
+          <span>{{ data.capability }}</span>
+          <small>{{ data.reason }}</small>
+          <em>虚化预览 · 可拖动调整间距 · 尚未应用</em>
         </div>
         <div v-else class="agent-node">
           <div class="node-title">

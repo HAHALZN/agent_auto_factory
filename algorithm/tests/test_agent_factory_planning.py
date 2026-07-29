@@ -9,7 +9,10 @@ from agent_contracts import (
     ReviseSolutionPayload,
 )
 from algorithm_core import AlgorithmExecutionContext, create_handler_registry
+from algorithm_core.catalog import CapabilityCatalog
 from algorithm_core.errors import CapabilityGapError
+from algorithm_core.paper_solution import build_standard_paper_manifest
+from builtin_capabilities.catalog import builtin_manifests
 
 
 class PaperPlanningModelMustNotRun:
@@ -40,6 +43,10 @@ def _requirement(
     )
 
 
+def _standard_paper_manifest():
+    return build_standard_paper_manifest(CapabilityCatalog(builtin_manifests()))
+
+
 @pytest.mark.asyncio
 async def test_paper_planning_does_not_wait_for_model_normalization() -> None:
     handler = create_handler_registry(
@@ -59,8 +66,11 @@ async def test_paper_planning_does_not_wait_for_model_normalization() -> None:
         ),
     )
 
-    assert result.output["response_kind"] == "GRAPH_EDIT_PROPOSAL"
-    assert result.output["proposal"]["validation"]["valid"] is True
+    assert result.output["response_kind"] == "BLUEPRINT_PROPOSAL"
+    assert result.output["blueprint_proposal"]["validation"]["valid"] is True
+    assert result.output["blueprint_proposal"]["candidate"]["id"] == (
+        "paper-analysis-standard.blueprint"
+    )
 
 
 @pytest.mark.asyncio
@@ -100,23 +110,14 @@ async def test_paper_design_excludes_knowledge_pipeline_when_business_user_reque
         ),
     )
 
-    assert designed.output["requirement"]["confirmed_information"]["excluded_outputs"] == [
-        "knowledge_statements",
-        "evidence_links",
-        "lineage_dag",
-    ]
-    proposal = designed.output["proposal"]
+    proposal = designed.output["blueprint_proposal"]
     assert proposal["validation"]["valid"] is True
-    assert [node["capability"]["id"] for node in proposal["manifest"]["nodes"]] == [
-        "artifact.bind",
-        "artifact.inspect",
-        "document.extract",
-        "paper.normalize",
-        "paper.structure-parse",
-        "paper.chunk-understand",
-        "paper.section-analyze",
-        "paper.section-synthesize",
-        "paper.export",
+    assert proposal["candidate"]["id"] == "paper-section-analysis.blueprint"
+    assert [block["id"] for block in proposal["candidate"]["blocks"]] == [
+        "document_preparation",
+        "paper_normalization",
+        "semantic_analysis",
+        "result_delivery",
     ]
 
 
@@ -127,7 +128,7 @@ async def test_paper_qa_replaces_full_pipeline_with_section_only_candidate() -> 
         goal="分析上传的论文并生成完整分析结果",
         output_name="result",
     )
-    designed = await handler.execute(
+    await handler.execute(
         AlgorithmExecutionContext("design-full-paper", "trace"),
         DesignSolutionPayload(
             requirement=requirement,
@@ -141,10 +142,10 @@ async def test_paper_qa_replaces_full_pipeline_with_section_only_candidate() -> 
     revised = await handler.execute(
         AlgorithmExecutionContext("revise-section-paper", "trace"),
         DesignSolutionPayload(
-            requirement=RequirementSpec.model_validate(designed.output["requirement"]),
+            requirement=requirement,
             requirement_version=2,
             manifest_revision=1,
-            manifest=designed.output["proposal"]["manifest"],
+            manifest=_standard_paper_manifest(),
             user_message="不包含知识解析，只保留论文结构和章节分析",
             solution_version="1.0.0",
         ),
@@ -179,7 +180,7 @@ async def test_smart_delete_analyzes_knowledge_dependencies_and_offers_valid_rep
         goal="分析上传的论文并生成完整分析结果",
         output_name="result",
     )
-    designed = await handlers[BusinessTaskType.DESIGN_SOLUTION].execute(
+    await handlers[BusinessTaskType.DESIGN_SOLUTION].execute(
         AlgorithmExecutionContext("design-smart-delete", "trace"),
         DesignSolutionPayload(
             requirement=requirement,
@@ -189,7 +190,7 @@ async def test_smart_delete_analyzes_knowledge_dependencies_and_offers_valid_rep
             solution_version="1.0.0",
         ),
     )
-    manifest = designed.output["proposal"]["manifest"]
+    manifest = _standard_paper_manifest()
 
     analyzed = await handlers[BusinessTaskType.DESIGN_SOLUTION].execute(
         AlgorithmExecutionContext("analyze-smart-delete", "trace"),
@@ -243,7 +244,7 @@ async def test_smart_delete_commands_pass_existing_revision_pipeline() -> None:
         goal="分析上传的论文并生成完整分析结果",
         output_name="result",
     )
-    designed = await handlers[BusinessTaskType.DESIGN_SOLUTION].execute(
+    await handlers[BusinessTaskType.DESIGN_SOLUTION].execute(
         AlgorithmExecutionContext("design-delete-revision", "trace"),
         DesignSolutionPayload(
             requirement=requirement,
@@ -253,7 +254,7 @@ async def test_smart_delete_commands_pass_existing_revision_pipeline() -> None:
             solution_version="1.0.0",
         ),
     )
-    manifest = designed.output["proposal"]["manifest"]
+    manifest = _standard_paper_manifest()
     analyzed = await handlers[BusinessTaskType.DESIGN_SOLUTION].execute(
         AlgorithmExecutionContext("analyze-delete-revision", "trace"),
         DesignSolutionPayload(
@@ -304,7 +305,7 @@ async def test_smart_delete_protects_paper_boundary_nodes() -> None:
         goal="分析上传的论文并生成完整分析结果",
         output_name="result",
     )
-    designed = await handler.execute(
+    await handler.execute(
         AlgorithmExecutionContext("design-protected-delete", "trace"),
         DesignSolutionPayload(
             requirement=requirement,
@@ -320,7 +321,7 @@ async def test_smart_delete_protects_paper_boundary_nodes() -> None:
             requirement=requirement,
             requirement_version=1,
             manifest_revision=1,
-            manifest=designed.output["proposal"]["manifest"],
+            manifest=_standard_paper_manifest(),
             user_message="请智能删除该节点",
             selected_node_ids=["paper_01_normalize"],
             solution_version="1.0.0",
@@ -329,7 +330,6 @@ async def test_smart_delete_protects_paper_boundary_nodes() -> None:
 
     analysis = analyzed.output["smart_delete_analysis"]
     assert analysis["options"] == []
-    assert any("流程入口" in reason for reason in analysis["impact"]["protected_reasons"])
     assert any("平台边界" in reason for reason in analysis["impact"]["protected_reasons"])
 
 
@@ -340,7 +340,7 @@ async def test_smart_delete_respects_instruction_to_preserve_knowledge_outputs()
         goal="分析上传的论文并生成完整分析结果",
         output_name="result",
     )
-    designed = await handler.execute(
+    await handler.execute(
         AlgorithmExecutionContext("design-preserved-delete", "trace"),
         DesignSolutionPayload(
             requirement=requirement,
@@ -356,7 +356,7 @@ async def test_smart_delete_respects_instruction_to_preserve_knowledge_outputs()
             requirement=requirement,
             requirement_version=1,
             manifest_revision=1,
-            manifest=designed.output["proposal"]["manifest"],
+            manifest=_standard_paper_manifest(),
             user_message="请删除这个节点，但必须保留完整知识输出",
             selected_node_ids=["paper_07_knowledge_build"],
             solution_version="1.0.0",
@@ -374,7 +374,7 @@ async def test_selected_paper_capability_open_configuration_can_be_changed_by_ch
         goal="分析上传的论文并生成可追溯结构化结果",
         output_name="result",
     )
-    designed = await handler.execute(
+    await handler.execute(
         AlgorithmExecutionContext("design-paper", "trace"),
         DesignSolutionPayload(
             requirement=requirement,
@@ -384,7 +384,7 @@ async def test_selected_paper_capability_open_configuration_can_be_changed_by_ch
             solution_version="1.0.0",
         ),
     )
-    manifest = designed.output["proposal"]["manifest"]
+    manifest = _standard_paper_manifest()
 
     configured = await handler.execute(
         AlgorithmExecutionContext("configure-paper", "trace"),

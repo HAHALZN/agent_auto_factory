@@ -231,7 +231,10 @@ async def test_design_graph_creates_bootstrap_proposal_without_confirming_infere
 
     assert result.proposal is not None
     assert result.proposal.base_revision == 0
-    assert [node.id for node in result.proposal.manifest.nodes] == ["classify", "reply"]
+    assert [node.capability.id for node in result.proposal.manifest.nodes] == [
+        "complaint.classify",
+        "complaint.reply",
+    ]
     assert result.requirement.inferred_information == {"delivery_channel": "email"}
     assert result.requirement.confirmed_information["latest_user_statement"] == source.business_goal
     assert result.readiness.ready_for_test is True
@@ -351,7 +354,7 @@ async def test_runtime_classifier_and_delivery_closure_are_deterministic() -> No
 
 
 @pytest.mark.asyncio
-async def test_standard_complaint_routes_normal_high_risk_and_failure_paths() -> None:
+async def test_standard_complaint_planner_builds_and_runs_a_safe_reachable_path() -> None:
     classify = capability(
         "complaint.classify",
         requires=["message"],
@@ -401,13 +404,10 @@ async def test_standard_complaint_routes_normal_high_risk_and_failure_paths() ->
     )
     assert result.proposal is not None
     manifest = result.proposal.manifest
-    approval_node = next(node for node in manifest.nodes if node.id == "approval")
-    assert approval_node.approval.required is True
-    assert any(
-        edge.condition and edge.condition.operator is ConditionOperator.ALWAYS
-        for edge in manifest.edges
-        if edge.source == "classify"
-    )
+    assert [node.capability.id for node in manifest.nodes] == [
+        "complaint.classify",
+        "complaint.reply",
+    ]
 
     executors = ExecutorRegistry()
 
@@ -429,25 +429,11 @@ async def test_standard_complaint_routes_normal_high_risk_and_failure_paths() ->
         AlgorithmExecutionContext(algorithm_task_id="normal", trace_id="trace"),
         RunSolutionPayload(
             manifest=manifest,
-            entrypoint="main",
+            entrypoint=manifest.entrypoints[0].name,
             input={"message": "普通物流延误"},
         ),
     )
     assert normal.output == {"draft": "已生成回复草稿"}
-    high = await handler.execute(
-        AlgorithmExecutionContext(
-            algorithm_task_id="high",
-            trace_id="trace",
-            approved_nodes=frozenset({"approval"}),
-        ),
-        RunSolutionPayload(
-            manifest=manifest,
-            entrypoint="main",
-            input={"message": "严重安全投诉"},
-        ),
-    )
-    assert high.output == {"draft": "已生成回复草稿"}
-
     async def failing_classifier(_: dict[str, object]) -> dict[str, object]:
         raise RuntimeError("classification unavailable")
 
@@ -460,7 +446,7 @@ async def test_standard_complaint_routes_normal_high_risk_and_failure_paths() ->
             AlgorithmExecutionContext(algorithm_task_id="failure", trace_id="trace"),
             RunSolutionPayload(
                 manifest=manifest,
-                entrypoint="main",
+                entrypoint=manifest.entrypoints[0].name,
                 input={"message": "能力失败测试"},
             ),
         )

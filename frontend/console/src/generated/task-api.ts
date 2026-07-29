@@ -344,6 +344,23 @@ export interface components {
              */
             updated_at: string;
         };
+        /** AndJoinSpec */
+        AndJoinSpec: {
+            /** Id */
+            id: string;
+            /**
+             * Mode
+             * @default AND
+             * @constant
+             */
+            mode: "AND";
+            /** Parallel Group Id */
+            parallel_group_id: string;
+            /** Source Ids */
+            source_ids: string[];
+            /** Target Id */
+            target_id: string;
+        };
         /** ApprovalPolicy */
         ApprovalPolicy: {
             /** Expires After Seconds */
@@ -371,6 +388,123 @@ export interface components {
             resource: components["schemas"]["VersionedResourceRef"];
             /** Slot */
             slot: string;
+        };
+        /** BlockAccessReport */
+        BlockAccessReport: {
+            /** Allowed */
+            allowed: boolean;
+            /** Block Id */
+            block_id: string;
+            /** Blocked By */
+            blocked_by?: string[];
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            state: components["schemas"]["BlockAccessState"];
+        };
+        /**
+         * BlockAccessState
+         * @enum {string}
+         */
+        BlockAccessState: "LOCKED" | "AVAILABLE" | "ACTIVE" | "CONFIRMED" | "AFFECTED";
+        /** BlockSubgraphDraft */
+        BlockSubgraphDraft: {
+            /** And Joins */
+            and_joins?: components["schemas"]["AndJoinSpec"][];
+            /** Block Id */
+            block_id: string;
+            /** Edges */
+            edges?: components["schemas"]["ManifestEdge"][];
+            /** Nodes */
+            nodes?: components["schemas"]["ManifestNode"][];
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Schema Version
+             * @default block-subgraph.draft.v1
+             * @constant
+             */
+            schema_version: "block-subgraph.draft.v1";
+            /** Start Nodes */
+            start_nodes?: string[];
+            /** Target Fields */
+            target_fields?: string[];
+        };
+        /** BlueprintBlock */
+        BlueprintBlock: {
+            /** Capability Scope */
+            capability_scope?: string[];
+            /** Child Graph Revision */
+            child_graph_revision?: number | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Display Name */
+            display_name: string;
+            /** Goal */
+            goal: string;
+            /** Id */
+            id: string;
+            /** Required Inputs */
+            required_inputs?: string[];
+            /** Required Outputs */
+            required_outputs?: string[];
+            /** @default UNCONFIGURED */
+            status: components["schemas"]["BlueprintBlockStatus"];
+        };
+        /**
+         * BlueprintBlockStatus
+         * @enum {string}
+         */
+        BlueprintBlockStatus: "UNCONFIGURED" | "DRAFT" | "CONFIRMED" | "AFFECTED";
+        /** BlueprintEdge */
+        BlueprintEdge: {
+            /** Branch Group Id */
+            branch_group_id?: string | null;
+            condition?: components["schemas"]["ConditionExpression"] | null;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /** @default serial */
+            kind: components["schemas"]["BlueprintEdgeKind"];
+            /** Parallel Group Id */
+            parallel_group_id?: string | null;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * BlueprintEdgeKind
+         * @enum {string}
+         */
+        BlueprintEdgeKind: "serial" | "conditional" | "parallel";
+        /**
+         * BranchPathSpec
+         * @description One path in an atomic-node branch group.
+         *
+         *     ``$candidate`` is the reserved target for the candidate node that will be
+         *     created by the selection action. Other targets must already exist in the
+         *     focused block draft.
+         */
+        BranchPathSpec: {
+            condition: components["schemas"]["ConditionExpression"];
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /** Target Node Id */
+            target_node_id: string;
         };
         /** BudgetSpec */
         BudgetSpec: {
@@ -529,6 +663,11 @@ export interface components {
              */
             reason: string;
         };
+        /**
+         * CandidatePlacement
+         * @enum {string}
+         */
+        CandidatePlacement: "after" | "branch" | "parallel";
         /** CapabilityRef */
         CapabilityRef: {
             /** Content Sha256 */
@@ -553,6 +692,16 @@ export interface components {
          * @enum {string}
          */
         ConditionOperator: "exists" | "eq" | "in" | "gt" | "gte" | "lt" | "lte" | "and" | "or" | "not" | "always";
+        /** ConfirmBlueprintAction */
+        ConfirmBlueprintAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "confirm_blueprint";
+            /** Proposal Id */
+            proposal_id: string;
+        };
         /** ConnectNodesCommand */
         ConnectNodesCommand: {
             /**
@@ -561,6 +710,49 @@ export interface components {
              */
             command: "connect_nodes";
             edge: components["schemas"]["ManifestEdge"];
+        };
+        /**
+         * ConstructionPhase
+         * @enum {string}
+         */
+        ConstructionPhase: "PROPOSE_BLUEPRINT" | "WAIT_BLUEPRINT_CONFIRM" | "SELECT_BLOCK" | "RECOMMEND_NODE" | "WAIT_NODE_CHOICE" | "WAIT_PROPOSAL_APPLY" | "VALIDATE_BLOCK" | "GLOBAL_VALIDATE" | "MANIFEST_COMPILED" | "NEEDS_REVIEW";
+        /** ConstructionState */
+        ConstructionState: {
+            /** Available Fields */
+            available_fields?: string[];
+            /** Block Access */
+            block_access?: components["schemas"]["BlockAccessReport"][];
+            /**
+             * Blueprint Revision
+             * @default 0
+             */
+            blueprint_revision: number;
+            /** Focused Block Id */
+            focused_block_id?: string | null;
+            /** Focused Node Ids */
+            focused_node_ids?: string[];
+            /** Missing Fields */
+            missing_fields?: string[];
+            /** Pending Proposal Id */
+            pending_proposal_id?: string | null;
+            /** @default PROPOSE_BLUEPRINT */
+            phase: components["schemas"]["ConstructionPhase"];
+            /** Rejected Candidate Ids */
+            rejected_candidate_ids?: string[];
+        };
+        /** CreateAndJoinCommand */
+        CreateAndJoinCommand: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            command: "create_and_join";
+            /** Parallel Group Id */
+            parallel_group_id: string;
+            /** Source Node Ids */
+            source_node_ids: string[];
+            /** Target Node Id */
+            target_node_id: string;
         };
         /** CreateBusinessTaskRequest */
         CreateBusinessTaskRequest: {
@@ -628,6 +820,17 @@ export interface components {
         /** DesignSolutionPayload */
         DesignSolutionPayload: {
             agent_advisor_focus?: components["schemas"]["AgentAdvisorFocus"] | null;
+            /** Block Subgraphs */
+            block_subgraphs?: components["schemas"]["BlockSubgraphDraft"][];
+            blueprint?: components["schemas"]["SolutionBlueprint"] | null;
+            /**
+             * Blueprint Revision
+             * @default 0
+             */
+            blueprint_revision: number;
+            /** Construction Action */
+            construction_action?: (components["schemas"]["ConfirmBlueprintAction"] | components["schemas"]["FocusBlockAction"] | components["schemas"]["ReturnParentAction"] | components["schemas"]["SelectCandidateAction"] | components["schemas"]["RejectCandidateAction"] | components["schemas"]["FinishBlockAction"] | components["schemas"]["UndoConstructionAction"]) | null;
+            construction_state?: components["schemas"]["ConstructionState"];
             customization_request?: components["schemas"]["CustomerCustomizationRequest"] | null;
             /** Customization Request Id */
             customization_request_id?: string | null;
@@ -735,6 +938,26 @@ export interface components {
             /** Purpose */
             purpose: string;
         };
+        /** FinishBlockAction */
+        FinishBlockAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "finish_block";
+            /** Block Id */
+            block_id: string;
+        };
+        /** FocusBlockAction */
+        FocusBlockAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "focus_block";
+            /** Block Id */
+            block_id: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -810,6 +1033,16 @@ export interface components {
             requirement: components["schemas"]["RequirementSpec"];
             /** Solution Version */
             solution_version: string;
+        };
+        /** RejectCandidateAction */
+        RejectCandidateAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "reject_candidate";
+            /** Candidate Id */
+            candidate_id: string;
         };
         /** RemoveBusinessBlockCommand */
         RemoveBusinessBlockCommand: {
@@ -906,12 +1139,20 @@ export interface components {
              */
             strategy: "fixed" | "exponential";
         };
+        /** ReturnParentAction */
+        ReturnParentAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "return_parent";
+        };
         /** ReviseSolutionPayload */
         ReviseSolutionPayload: {
             /** Base Revision */
             base_revision: number;
             /** Commands */
-            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
+            commands?: (components["schemas"]["AddNodeCommand"] | components["schemas"]["RemoveNodeCommand"] | components["schemas"]["ConnectNodesCommand"] | components["schemas"]["DisconnectNodesCommand"] | components["schemas"]["ReplaceCapabilityCommand"] | components["schemas"]["UpdateNodeConfigCommand"] | components["schemas"]["SetNodeApprovalCommand"] | components["schemas"]["SetEdgeConditionCommand"] | components["schemas"]["SetEntrypointCommand"] | components["schemas"]["AddDynamicAgentNodeCommand"] | components["schemas"]["UpdateAgentConfigCommand"] | components["schemas"]["SetAgentCapabilitiesCommand"] | components["schemas"]["CreateParallelGroupCommand"] | components["schemas"]["CreateAndJoinCommand"] | components["schemas"]["UpsertBusinessBlockCommand"] | components["schemas"]["RemoveBusinessBlockCommand"] | components["schemas"]["BindNodeResourceCommand"])[];
             /**
              * Instruction
              * @default
@@ -948,6 +1189,26 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+        };
+        /** SelectCandidateAction */
+        SelectCandidateAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "select_candidate";
+            /** Branch Paths */
+            branch_paths?: components["schemas"]["BranchPathSpec"][];
+            /** Candidate Id */
+            candidate_id: string;
+            /** Parallel Branch Node Ids */
+            parallel_branch_node_ids?: string[];
+            /** Parallel Join Target Id */
+            parallel_join_target_id?: string | null;
+            /** @default after */
+            placement: components["schemas"]["CandidatePlacement"];
+            /** Source Node Ids */
+            source_node_ids?: string[];
         };
         /** SetAgentCapabilitiesCommand */
         SetAgentCapabilitiesCommand: {
@@ -994,6 +1255,36 @@ export interface components {
             /** Node Id */
             node_id: string;
         };
+        /** SolutionBlueprint */
+        SolutionBlueprint: {
+            /** And Joins */
+            and_joins?: components["schemas"]["AndJoinSpec"][];
+            /** Blocks */
+            blocks: components["schemas"]["BlueprintBlock"][];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Edges */
+            edges?: components["schemas"]["BlueprintEdge"][];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Required Inputs */
+            required_inputs?: string[];
+            /** Required Outputs */
+            required_outputs?: string[];
+            /**
+             * Schema Version
+             * @default solution.blueprint.v1
+             * @constant
+             */
+            schema_version: "solution.blueprint.v1";
+            /** Version */
+            version: string;
+        };
         /** SolutionManifest */
         SolutionManifest: {
             /** Business Blocks */
@@ -1037,6 +1328,14 @@ export interface components {
             schema_version: string;
             /** Version */
             version: string;
+        };
+        /** UndoConstructionAction */
+        UndoConstructionAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "undo";
         };
         /** UpdateAgentConfigCommand */
         UpdateAgentConfigCommand: {

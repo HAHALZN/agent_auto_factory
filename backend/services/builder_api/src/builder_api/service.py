@@ -11,12 +11,14 @@ from agent_contracts import (
     BuildStatus,
     BuildView,
     CapabilityManifest,
+    ConstructionState,
     DeliveryManifest,
     EditProposalView,
     RequirementSpec,
     RequirementStatus,
     RequirementView,
     ReviewView,
+    SolutionBlueprint,
     SolutionLock,
     SolutionManifest,
     canonical_json,
@@ -382,6 +384,7 @@ class BuilderService:
             report=report.model_dump(mode="json"),
             artifact_id=None,
         )
+        assert build.current_manifest_revision is not None
         await self.repository.record_planning_evaluation(
             build=build,
             manifest_revision=build.current_manifest_revision,
@@ -543,6 +546,10 @@ async def build_view(repository: BuilderRepository, build: Build) -> BuildView:
         current = await repository.current_manifest(build)
         manifest = SolutionManifest.model_validate(current.manifest)
         layout = current.layout
+    blueprint = None
+    if build.current_blueprint_revision is not None:
+        current_blueprint = await repository.current_blueprint(build)
+        blueprint = SolutionBlueprint.model_validate(current_blueprint.blueprint)
     return BuildView(
         id=str(build.id),
         workspace_id=str(build.workspace_id),
@@ -555,6 +562,9 @@ async def build_view(repository: BuilderRepository, build: Build) -> BuildView:
         ),
         manifest=manifest,
         layout=layout or {"nodes": []},
+        current_blueprint_revision=build.current_blueprint_revision,
+        blueprint=blueprint,
+        construction_state=ConstructionState.model_validate(build.construction_state),
         created_at=build.created_at,
         updated_at=build.updated_at,
     )

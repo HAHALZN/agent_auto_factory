@@ -199,6 +199,121 @@ export interface BuildView {
   manifest: SolutionManifest | null
   layout?: GraphLayout
   business_task_id?: string | null
+  current_blueprint_revision?: number | null
+  blueprint?: SolutionBlueprint | null
+  construction_state?: ConstructionState
+}
+
+export type BlueprintBlockStatus = 'UNCONFIGURED' | 'DRAFT' | 'CONFIRMED' | 'AFFECTED'
+
+export interface BlueprintBlock {
+  id: string
+  display_name: string
+  goal: string
+  description: string
+  required_inputs: string[]
+  required_outputs: string[]
+  capability_scope: string[]
+  status: BlueprintBlockStatus
+  child_graph_revision: number | null
+}
+
+export interface BlueprintEdge {
+  source: string
+  target: string
+  kind: 'serial' | 'conditional' | 'parallel'
+  branch_group_id?: string | null
+  parallel_group_id?: string | null
+  condition?: Record<string, unknown> | null
+  is_default?: boolean
+}
+
+export interface AndJoinSpec {
+  id: string
+  parallel_group_id: string
+  source_ids: string[]
+  target_id: string
+  mode: 'AND'
+}
+
+export interface SolutionBlueprint {
+  schema_version: 'solution.blueprint.v1'
+  id: string
+  version: string
+  name: string
+  description: string
+  required_inputs: string[]
+  required_outputs: string[]
+  blocks: BlueprintBlock[]
+  edges: BlueprintEdge[]
+  and_joins?: AndJoinSpec[]
+}
+
+export interface BlockSubgraphDraft {
+  schema_version: 'block-subgraph.draft.v1'
+  block_id: string
+  revision: number
+  nodes: ManifestNode[]
+  edges: ManifestEdge[]
+  start_nodes: string[]
+  target_fields: string[]
+}
+
+export interface ConstructionState {
+  phase: string
+  blueprint_revision: number
+  focused_block_id: string | null
+  focused_node_ids: string[]
+  available_fields: string[]
+  missing_fields: string[]
+  rejected_candidate_ids: string[]
+  pending_proposal_id: string | null
+  block_access?: BlockAccessReport[]
+}
+
+export type BlockAccessState = 'LOCKED' | 'AVAILABLE' | 'ACTIVE' | 'CONFIRMED' | 'AFFECTED'
+
+export interface BlockAccessReport {
+  block_id: string
+  state: BlockAccessState
+  allowed: boolean
+  blocked_by: string[]
+  reason: string
+}
+
+export interface NextNodeCandidate {
+  candidate_id: string
+  capability: { id: string; version: string; content_sha256?: string | null }
+  display_name: string
+  placement: 'after' | 'branch' | 'parallel'
+  greedy_score: number
+  final_rank: number
+  ranking_mode: 'greedy' | 'model' | 'model_fallback'
+  reason: string
+  requires: string[]
+  provides: string[]
+  covered_outputs: string[]
+  missing_dependencies: string[]
+  warnings: string[]
+}
+
+export interface BlueprintProposal {
+  proposal_id: string
+  base_revision: number
+  candidate: SolutionBlueprint
+  score: number
+  reason: string
+  validation: { valid: boolean; errors: string[]; warnings: string[] }
+}
+
+export interface BlockGraphProposal {
+  proposal_id: string
+  block_id: string
+  base_revision: number
+  commands: GraphCommand[]
+  candidate: BlockSubgraphDraft
+  change_summary: string[]
+  validation: { valid: boolean; errors: string[]; warnings: string[] }
 }
 
 export interface DeploymentView {
@@ -271,6 +386,9 @@ export interface DesignMessageView {
   business_task_id: string | null
   requirement_version: number
   manifest_revision: number
+  blueprint_revision: number
+  block_id: string | null
+  block_revision: number | null
   created_at: string
 }
 
@@ -286,6 +404,10 @@ export interface DesignSessionView {
   manifest: SolutionManifest | null
   latest_readiness: RequirementReadinessReport | null
   latest_execution_plan: ExecutionPlan | null
+  blueprint_revision: number
+  blueprint: SolutionBlueprint | null
+  block_subgraphs: BlockSubgraphDraft[]
+  construction_state: ConstructionState
 }
 
 export interface DesignTurnAccepted {
@@ -413,6 +535,12 @@ export interface DesignTurnResult {
     | 'GRAPH_EDIT_PROPOSAL'
     | 'REQUIREMENT_CLARIFICATION'
     | 'GENERAL_ANSWER'
+    | 'BLUEPRINT_PROPOSAL'
+    | 'NEXT_NODE_CANDIDATES'
+    | 'BLOCK_GRAPH_PROPOSAL'
+    | 'BLOCK_COMPLETE'
+    | 'BLOCK_SELECTION_BLOCKED'
+    | 'MANIFEST_COMPILED'
   assistant_message: string
   requirement: Record<string, unknown>
   questions: ClarificationQuestion[]
@@ -435,6 +563,13 @@ export interface DesignTurnResult {
   retrieval_explanations?: RetrievalExplanation[]
   pending_decision?: MissingDecision | null
   proposal_id?: string | null
+  blueprint_proposal?: BlueprintProposal | null
+  alternative_blueprints?: BlueprintProposal[]
+  block_proposal?: BlockGraphProposal | null
+  next_node_candidates?: NextNodeCandidate[]
+  construction_state?: ConstructionState | null
+  blueprint?: SolutionBlueprint | null
+  compiled_manifest?: SolutionManifest | null
 }
 
 export interface ResourceDraft {

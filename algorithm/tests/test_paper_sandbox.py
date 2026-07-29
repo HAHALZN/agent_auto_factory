@@ -115,7 +115,7 @@ def test_standard_paper_manifest_can_disable_parallel_analysis() -> None:
     assert len(manifest.edges) == len(manifest.nodes) - 1
     assert [(edge.source, edge.target) for edge in manifest.edges] == [
         (source.id, target.id)
-        for source, target in zip(manifest.nodes, manifest.nodes[1:], strict=True)
+        for source, target in zip(manifest.nodes, manifest.nodes[1:], strict=False)
     ]
 
 
@@ -275,12 +275,6 @@ async def test_paper_sandbox_is_deterministic_without_model() -> None:
 @pytest.mark.asyncio
 async def test_shared_extractor_rejects_invalid_paper_files_and_unsafe_artifact_paths() -> None:
     store = MemoryWorkspaceArtifactStore("workspace-a", "run-a")
-    context = CapabilityExecutionContext(
-        workspace_id="workspace-a",
-        run_id="run-a",
-        invocation_id="invoke-a",
-        artifact_workspace=store,
-    )
     with pytest.raises(ValueError, match="invalid PDF signature"):
         await extract_document_text(
             {
@@ -464,11 +458,13 @@ def test_customer_proposal_migrates_legacy_paper_revision_before_customizing() -
     current = build_standard_paper_manifest(catalog)
     legacy_data = current.model_dump(mode="json")
     for node in legacy_data["nodes"]:
-        node["capability"]["content_sha256"] = "0" * 64
+        if node["capability"]["id"].startswith("paper."):
+            node["capability"]["content_sha256"] = "0" * 64
         config = node["config"]
-        config["goal"] = config.pop("analysis_goal")
-        config["language"] = config.pop("output_language")
-        config["depth"] = config.pop("analysis_depth")
+        if "analysis_goal" in config:
+            config["goal"] = config.pop("analysis_goal")
+            config["language"] = config.pop("output_language")
+            config["depth"] = config.pop("analysis_depth")
     legacy = type(current).model_validate(legacy_data)
     request = CustomerCustomizationRequest(
         base_revision=2,

@@ -1,5 +1,47 @@
 {
   "$defs": {
+    "AndJoinSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "mode": {
+          "const": "AND",
+          "default": "AND",
+          "title": "Mode",
+          "type": "string"
+        },
+        "parallel_group_id": {
+          "minLength": 1,
+          "title": "Parallel Group Id",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "parallel_group_id",
+        "source_ids",
+        "target_id"
+      ],
+      "title": "AndJoinSpec",
+      "type": "object"
+    },
     "ApprovalPolicy": {
       "additionalProperties": false,
       "properties": {
@@ -29,6 +71,207 @@
       },
       "title": "ApprovalPolicy",
       "type": "object"
+    },
+    "BlockAccessReport": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "block_id": {
+          "title": "Block Id",
+          "type": "string"
+        },
+        "blocked_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked By",
+          "type": "array"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/BlockAccessState"
+        }
+      },
+      "required": [
+        "block_id",
+        "state",
+        "allowed"
+      ],
+      "title": "BlockAccessReport",
+      "type": "object"
+    },
+    "BlockAccessState": {
+      "enum": [
+        "LOCKED",
+        "AVAILABLE",
+        "ACTIVE",
+        "CONFIRMED",
+        "AFFECTED"
+      ],
+      "title": "BlockAccessState",
+      "type": "string"
+    },
+    "BlueprintBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "capability_scope": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capability Scope",
+          "type": "array"
+        },
+        "child_graph_revision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Child Graph Revision"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Description",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "goal": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Goal",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "required_inputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Inputs",
+          "type": "array"
+        },
+        "required_outputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Outputs",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/BlueprintBlockStatus",
+          "default": "UNCONFIGURED"
+        }
+      },
+      "required": [
+        "id",
+        "display_name",
+        "goal"
+      ],
+      "title": "BlueprintBlock",
+      "type": "object"
+    },
+    "BlueprintBlockStatus": {
+      "enum": [
+        "UNCONFIGURED",
+        "DRAFT",
+        "CONFIRMED",
+        "AFFECTED"
+      ],
+      "title": "BlueprintBlockStatus",
+      "type": "string"
+    },
+    "BlueprintEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "branch_group_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Group Id"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConditionExpression"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "is_default": {
+          "default": false,
+          "title": "Is Default",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/BlueprintEdgeKind",
+          "default": "serial"
+        },
+        "parallel_group_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parallel Group Id"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "BlueprintEdge",
+      "type": "object"
+    },
+    "BlueprintEdgeKind": {
+      "enum": [
+        "serial",
+        "conditional",
+        "parallel"
+      ],
+      "title": "BlueprintEdgeKind",
+      "type": "string"
     },
     "BuildStatus": {
       "enum": [
@@ -256,6 +499,100 @@
       "title": "ConditionOperator",
       "type": "string"
     },
+    "ConstructionPhase": {
+      "enum": [
+        "PROPOSE_BLUEPRINT",
+        "WAIT_BLUEPRINT_CONFIRM",
+        "SELECT_BLOCK",
+        "RECOMMEND_NODE",
+        "WAIT_NODE_CHOICE",
+        "WAIT_PROPOSAL_APPLY",
+        "VALIDATE_BLOCK",
+        "GLOBAL_VALIDATE",
+        "MANIFEST_COMPILED",
+        "NEEDS_REVIEW"
+      ],
+      "title": "ConstructionPhase",
+      "type": "string"
+    },
+    "ConstructionState": {
+      "additionalProperties": false,
+      "properties": {
+        "available_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Available Fields",
+          "type": "array"
+        },
+        "block_access": {
+          "items": {
+            "$ref": "#/$defs/BlockAccessReport"
+          },
+          "maxItems": 12,
+          "title": "Block Access",
+          "type": "array"
+        },
+        "blueprint_revision": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Blueprint Revision",
+          "type": "integer"
+        },
+        "focused_block_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Focused Block Id"
+        },
+        "focused_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Focused Node Ids",
+          "type": "array"
+        },
+        "missing_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Fields",
+          "type": "array"
+        },
+        "pending_proposal_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pending Proposal Id"
+        },
+        "phase": {
+          "$ref": "#/$defs/ConstructionPhase",
+          "default": "PROPOSE_BLUEPRINT"
+        },
+        "rejected_candidate_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rejected Candidate Ids",
+          "type": "array"
+        }
+      },
+      "title": "ConstructionState",
+      "type": "object"
+    },
     "GraphLayout": {
       "additionalProperties": false,
       "properties": {
@@ -478,6 +815,82 @@
       "title": "RetryPolicy",
       "type": "object"
     },
+    "SolutionBlueprint": {
+      "additionalProperties": false,
+      "properties": {
+        "and_joins": {
+          "items": {
+            "$ref": "#/$defs/AndJoinSpec"
+          },
+          "title": "And Joins",
+          "type": "array"
+        },
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/BlueprintBlock"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Blocks",
+          "type": "array"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/BlueprintEdge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "required_inputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Inputs",
+          "type": "array"
+        },
+        "required_outputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Outputs",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "solution.blueprint.v1",
+          "default": "solution.blueprint.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "blocks"
+      ],
+      "title": "SolutionBlueprint",
+      "type": "object"
+    },
     "SolutionManifest": {
       "additionalProperties": false,
       "properties": {
@@ -623,6 +1036,17 @@
   },
   "additionalProperties": false,
   "properties": {
+    "blueprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SolutionBlueprint"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "business_task_id": {
       "anyOf": [
         {
@@ -635,10 +1059,25 @@
       "default": null,
       "title": "Business Task Id"
     },
+    "construction_state": {
+      "$ref": "#/$defs/ConstructionState"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
       "type": "string"
+    },
+    "current_blueprint_revision": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Blueprint Revision"
     },
     "current_manifest_revision": {
       "anyOf": [

@@ -12,9 +12,13 @@ from uuid import UUID, uuid4
 import httpx
 from agent_contracts import (
     ApproveResourceDraftRequest,
+    BlockSubgraphDraft,
+    BlueprintBlockStatus,
     BuildStatus,
     BuildView,
     BusinessTaskType,
+    ConstructionPhase,
+    ConstructionState,
     ConversationRouteRequest,
     ConversationRouteResponse,
     ConversationStreamDisplay,
@@ -32,12 +36,12 @@ from agent_contracts import (
     CustomizationRequestView,
     DeploymentStatus,
     DeploymentView,
-    EditProposalView,
     DesignMessageContext,
     DesignMessageView,
     DesignSessionView,
     DesignSolutionPayload,
     DesignTurnAccepted,
+    EditProposalView,
     EvaluateSolutionPayload,
     ExecutionPlan,
     GraphEditProposal,
@@ -56,6 +60,7 @@ from agent_contracts import (
     Role,
     RunSolutionPayload,
     SandboxRunRequest,
+    SolutionBlueprint,
     SolutionManifest,
     content_sha256,
 )
@@ -67,6 +72,7 @@ from agent_sdk.db.models import (
     CapabilityRecord,
     CustomizationRequestRecord,
     DesignMessage,
+    EditProposalRecord,
     PublishedSolution,
     ResourceDraftRecord,
     ResourceVersionRecord,
@@ -675,6 +681,19 @@ async def get_design_session(
             "business_task_id": str(current_task_id) if current_task_id else None,
             "requirement": spec,
             "manifest": manifest,
+            "blueprint_revision": build.current_blueprint_revision or 0,
+            "blueprint": (
+                SolutionBlueprint.model_validate(
+                    (await repository.current_blueprint(build)).blueprint
+                )
+                if build.current_blueprint_revision is not None
+                else None
+            ),
+            "block_subgraphs": [
+                BlockSubgraphDraft.model_validate(record.subgraph)
+                for record in await repository.current_block_subgraphs(build)
+            ],
+            "construction_state": ConstructionState.model_validate(build.construction_state),
         }
     if current_task_id is not None:
         async with task_database.session(workspace_id=principal.workspace_id) as session:
@@ -732,6 +751,23 @@ async def create_design_turn(
         current_revision = build.current_manifest_revision or 0
         if current_revision != request.manifest_base_revision:
             raise Conflict("manifest_base_revision is stale")
+        current_blueprint_revision = build.current_blueprint_revision or 0
+        if current_blueprint_revision != request.blueprint_base_revision:
+            raise Conflict("blueprint_base_revision is stale")
+        if (
+            request.construction_action is not None
+            and request.construction_action.action == "confirm_blueprint"
+        ):
+            try:
+                confirmation_id = UUID(request.construction_action.proposal_id)
+            except ValueError as exc:
+                raise InvalidRequest("blueprint proposal_id must be a UUID") from exc
+            confirmation = await repository.require_edit_proposal(build.id, confirmation_id)
+            await _apply_construction_proposal(repository, build, confirmation)
+            current_blueprint_revision = build.current_blueprint_revision or 0
+        if request.construction_action is not None and request.construction_action.action == "undo":
+            await _undo_construction(repository, build)
+            current_blueprint_revision = build.current_blueprint_revision or 0
         version = await repository.current_requirement_version(requirement)
         spec = RequirementSpec.model_validate(version.spec)
         manifest = (
@@ -739,6 +775,15 @@ async def create_design_turn(
             if build.current_manifest_revision is not None
             else None
         )
+        blueprint = (
+            SolutionBlueprint.model_validate((await repository.current_blueprint(build)).blueprint)
+            if build.current_blueprint_revision is not None
+            else None
+        )
+        block_subgraphs = [
+            BlockSubgraphDraft.model_validate(record.subgraph)
+            for record in await repository.current_block_subgraphs(build)
+        ]
         if request.proposal_id is not None:
             try:
                 proposal_id = UUID(request.proposal_id)
@@ -770,6 +815,13 @@ async def create_design_turn(
             content=request.message,
             requirement_version=requirement.current_version,
             manifest_revision=current_revision,
+            blueprint_revision=current_blueprint_revision,
+            block_id=(
+                getattr(request.construction_action, "block_id", None)
+                if request.construction_action is not None
+                and request.construction_action.action in {"focus_block", "finish_block"}
+                else ConstructionState.model_validate(build.construction_state).focused_block_id
+            ),
         )
         message_id = message.id
         requirement_id = requirement.id
@@ -790,6 +842,11 @@ async def create_design_turn(
         solution_version=manifest.version if manifest else "1.0.0",
         historical_manifests=historical_manifests,
         historical_reliability=historical_reliability,
+        blueprint=blueprint,
+        blueprint_revision=current_blueprint_revision,
+        block_subgraphs=block_subgraphs,
+        construction_state=ConstructionState.model_validate(build.construction_state),
+        construction_action=request.construction_action,
     )
     try:
         task = await _submit_design_task(
@@ -820,6 +877,29 @@ async def create_design_turn(
         manifest_revision=request.manifest_base_revision,
         status=task.status,
     )
+
+
+@app.post(
+    "/api/v1/design-sessions/{build_id}/construction-proposals/{proposal_id}/apply",
+)
+async def apply_construction_proposal(
+    build_id: UUID,
+    proposal_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> dict[str, object]:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        repository = BuilderRepository(session, principal)
+        build = await repository.require_build(build_id, for_update=True)
+        proposal = await repository.require_edit_proposal(build_id, proposal_id)
+        await _apply_construction_proposal(repository, build, proposal)
+        return {
+            "build_id": str(build.id),
+            "scope_type": proposal.scope_type,
+            "applied_revision": proposal.applied_revision,
+            "blueprint_revision": build.current_blueprint_revision or 0,
+            "construction_state": build.construction_state,
+        }
 
 
 @app.post("/api/v1/builds", response_model=BuildView, status_code=201)
@@ -1856,9 +1936,172 @@ def _design_message_view(message: DesignMessage) -> DesignMessageView:
         business_task_id=(str(message.business_task_id) if message.business_task_id else None),
         requirement_version=message.requirement_version,
         manifest_revision=message.manifest_revision,
+        blueprint_revision=message.blueprint_revision,
+        block_id=message.block_id,
+        block_revision=message.block_revision,
         created_by=str(message.created_by),
         created_at=message.created_at,
     )
+
+
+async def _apply_construction_proposal(
+    repository: BuilderRepository,
+    build: object,
+    proposal: EditProposalRecord,
+) -> None:
+    from agent_sdk.db.models import Build
+
+    if not isinstance(build, Build):
+        raise TypeError("construction proposal requires a Build")
+    if proposal.applied_revision is not None:
+        raise Conflict("construction proposal was already applied")
+    if not proposal.validation.get("valid"):
+        raise InvalidRequest("invalid construction proposal cannot be applied")
+    if not isinstance(proposal.candidate_artifact, dict):
+        raise InvalidRequest("construction proposal has no candidate artifact")
+    if proposal.scope_type == "blueprint":
+        current_blueprint_revision = build.current_blueprint_revision or 0
+        if current_blueprint_revision != proposal.base_revision:
+            raise Conflict("blueprint proposal base revision is stale")
+        blueprint = SolutionBlueprint.model_validate(proposal.candidate_artifact)
+        revision = await repository.add_blueprint_revision(build, blueprint)
+        proposal.applied_revision = revision.revision
+        build.construction_state = ConstructionState(
+            phase=ConstructionPhase.SELECT_BLOCK,
+            blueprint_revision=revision.revision,
+        ).model_dump(mode="json")
+        build.status = BuildStatus.NEEDS_INPUT
+        return
+    if proposal.scope_type == "block_subgraph":
+        if not proposal.scope_id:
+            raise InvalidRequest("block proposal has no block scope")
+        current_block = await repository.current_block_subgraph(build, proposal.scope_id)
+        current_revision = current_block.revision if current_block else 0
+        if current_revision != proposal.base_revision:
+            raise Conflict("block proposal base revision is stale")
+        draft = BlockSubgraphDraft.model_validate(proposal.candidate_artifact)
+        if draft.block_id != proposal.scope_id:
+            raise InvalidRequest("block proposal candidate does not match its scope")
+        block_record = await repository.add_block_subgraph_revision(build, draft)
+        current_blueprint = SolutionBlueprint.model_validate(
+            (await repository.current_blueprint(build)).blueprint
+        )
+        if proposal.scope_id not in {block.id for block in current_blueprint.blocks}:
+            raise InvalidRequest("block proposal references an unknown blueprint block")
+        affected_descendants = _blueprint_descendants(
+            current_blueprint,
+            proposal.scope_id,
+        )
+        blocks = [
+            block.model_copy(
+                update={
+                    "status": BlueprintBlockStatus.DRAFT,
+                    "child_graph_revision": block_record.revision,
+                }
+            )
+            if block.id == proposal.scope_id
+            else block.model_copy(update={"status": BlueprintBlockStatus.AFFECTED})
+            if (block.id in affected_descendants and block.child_graph_revision is not None)
+            else block
+            for block in current_blueprint.blocks
+        ]
+        blueprint_record = await repository.add_blueprint_revision(
+            build,
+            current_blueprint.model_copy(update={"blocks": blocks}),
+        )
+        proposal.applied_revision = block_record.revision
+        build.construction_state = ConstructionState(
+            phase=ConstructionPhase.RECOMMEND_NODE,
+            blueprint_revision=blueprint_record.revision,
+            focused_block_id=proposal.scope_id,
+            focused_node_ids=[node.id for node in draft.nodes[-1:]],
+        ).model_dump(mode="json")
+        build.status = BuildStatus.NEEDS_INPUT
+        return
+    raise InvalidRequest("proposal is not a blueprint or block construction proposal")
+
+
+def _blueprint_descendants(
+    blueprint: SolutionBlueprint,
+    source_block_id: str,
+) -> set[str]:
+    adjacency: dict[str, set[str]] = {block.id: set() for block in blueprint.blocks}
+    for edge in blueprint.edges:
+        adjacency[edge.source].add(edge.target)
+    for join in blueprint.and_joins:
+        for source_id in join.source_ids:
+            adjacency[source_id].add(join.target_id)
+    descendants: set[str] = set()
+    pending = list(adjacency[source_block_id])
+    while pending:
+        block_id = pending.pop()
+        if block_id in descendants:
+            continue
+        descendants.add(block_id)
+        pending.extend(adjacency[block_id])
+    return descendants
+
+
+async def _undo_construction(repository: BuilderRepository, build: object) -> None:
+    from agent_sdk.db.models import Build
+
+    if not isinstance(build, Build):
+        raise TypeError("construction undo requires a Build")
+    state = ConstructionState.model_validate(build.construction_state)
+    if state.pending_proposal_id is not None:
+        build.construction_state = state.model_copy(
+            update={
+                "phase": ConstructionPhase.RECOMMEND_NODE,
+                "pending_proposal_id": None,
+            }
+        ).model_dump(mode="json")
+        return
+    if state.focused_block_id is None:
+        raise InvalidRequest("there is no focused block to undo")
+    current = await repository.current_block_subgraph(build, state.focused_block_id)
+    if current is None:
+        raise InvalidRequest("the focused block has no applied change to undo")
+    previous = (
+        await repository.block_subgraph_revision(
+            build,
+            state.focused_block_id,
+            current.revision - 1,
+        )
+        if current.revision > 1
+        else None
+    )
+    reverted = (
+        BlockSubgraphDraft.model_validate(previous.subgraph)
+        if previous is not None
+        else BlockSubgraphDraft(block_id=state.focused_block_id)
+    )
+    reverted_record = await repository.add_block_subgraph_revision(build, reverted)
+    current_blueprint = SolutionBlueprint.model_validate(
+        (await repository.current_blueprint(build)).blueprint
+    )
+    blocks = [
+        block.model_copy(
+            update={
+                "status": BlueprintBlockStatus.DRAFT,
+                "child_graph_revision": reverted_record.revision,
+            }
+        )
+        if block.id == state.focused_block_id
+        else block
+        for block in current_blueprint.blocks
+    ]
+    blueprint_record = await repository.add_blueprint_revision(
+        build,
+        current_blueprint.model_copy(update={"blocks": blocks}),
+    )
+    build.construction_state = state.model_copy(
+        update={
+            "phase": ConstructionPhase.RECOMMEND_NODE,
+            "blueprint_revision": blueprint_record.revision,
+            "focused_node_ids": [node.id for node in reverted.nodes[-1:]],
+            "pending_proposal_id": None,
+        }
+    ).model_dump(mode="json")
 
 
 async def _customization_view(
@@ -1867,8 +2110,7 @@ async def _customization_view(
 ) -> CustomizationRequestView:
     draft_records = await repository.resource_drafts(record.id)
     current_drafts = [
-        ResourceDraft.model_validate(_resource_draft_payload(draft))
-        for draft in draft_records
+        ResourceDraft.model_validate(_resource_draft_payload(draft)) for draft in draft_records
     ]
     decision = (
         CustomizationDecision.model_validate(record.decision)
@@ -1979,9 +2221,7 @@ async def _resolved_workspace_resources(
                 f"bound workspace resource is not executable: {resource_id}@{version}"
             )
         if record.content_sha256 != expected_sha256:
-            raise InvalidRequest(
-                f"bound workspace resource hash mismatch: {resource_id}@{version}"
-            )
+            raise InvalidRequest(f"bound workspace resource hash mismatch: {resource_id}@{version}")
         resolved[f"{resource_id}@{version}"] = dict(record.content)
     return resolved
 

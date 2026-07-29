@@ -418,6 +418,42 @@
       "title": "ConnectNodesCommand",
       "type": "object"
     },
+    "CreateAndJoinCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "create_and_join",
+          "default": "create_and_join",
+          "title": "Command",
+          "type": "string"
+        },
+        "parallel_group_id": {
+          "minLength": 1,
+          "title": "Parallel Group Id",
+          "type": "string"
+        },
+        "source_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "title": "Source Node Ids",
+          "type": "array"
+        },
+        "target_node_id": {
+          "title": "Target Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "parallel_group_id",
+        "source_node_ids",
+        "target_node_id"
+      ],
+      "title": "CreateAndJoinCommand",
+      "type": "object"
+    },
     "CreateParallelGroupCommand": {
       "additionalProperties": false,
       "properties": {
@@ -1312,6 +1348,7 @@
             "add_node": "#/$defs/AddNodeCommand",
             "bind_node_resource": "#/$defs/BindNodeResourceCommand",
             "connect_nodes": "#/$defs/ConnectNodesCommand",
+            "create_and_join": "#/$defs/CreateAndJoinCommand",
             "create_parallel_group": "#/$defs/CreateParallelGroupCommand",
             "disconnect_nodes": "#/$defs/DisconnectNodesCommand",
             "remove_business_block": "#/$defs/RemoveBusinessBlockCommand",
@@ -1366,6 +1403,9 @@
           },
           {
             "$ref": "#/$defs/CreateParallelGroupCommand"
+          },
+          {
+            "$ref": "#/$defs/CreateAndJoinCommand"
           },
           {
             "$ref": "#/$defs/UpsertBusinessBlockCommand"
