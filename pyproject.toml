@@ -17,6 +17,7 @@ dependencies = [
   "control-api",
   "runtime-api",
   "capability-worker",
+  "agent-compiler",
 ]
 
 [project.optional-dependencies]
@@ -37,6 +38,7 @@ members = [
   "contracts/python/agent_contracts",
   "backend/packages/*",
   "backend/services/*",
+  "backend/workers/*",
   "algorithm/capabilities",
   "algorithm/core",
   "algorithm/evaluation_engine",
@@ -60,6 +62,7 @@ model-gateway = { workspace = true }
 control-api = { workspace = true }
 runtime-api = { workspace = true }
 capability-worker = { workspace = true }
+agent-compiler = { workspace = true }
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
@@ -83,6 +86,7 @@ pythonpath = [
   "backend/services/control_api/src",
   "backend/services/runtime_api/src",
   "backend/services/capability_worker/src",
+  "backend/workers/agent_compiler/src",
 ]
 markers = [
   "integration: requires infrastructure services",
@@ -121,4 +125,5 @@ packages = [
   "control_api",
   "runtime_api",
   "capability_worker",
+  "agent_compiler",
 ]

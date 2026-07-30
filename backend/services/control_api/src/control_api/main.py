@@ -5,19 +5,30 @@ import io
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    AgentCompileJobView,
+    AgentDesignProposal,
+    AgentDraftRevision,
+    AgentDraftView,
     AgentSessionDecisionRequest,
     AgentSessionStreamRequest,
     AgentSessionTurnRequest,
     AgentSessionView,
+    AgentVersion,
+    AgentView,
+    ApproveAgentDraftRevisionRequest,
     CapabilityCatalogView,
     CapabilityPackageLock,
     CapabilityPackageSpec,
+    CompileAgentDraftRequest,
     ConfirmAgentSolutionRequest,
+    CreateAgentDraftRequest,
+    CreateAgentRequest,
     CreateAgentSessionRequest,
     CreateWorkflowReleaseRequest,
     CreateWorkflowRunRequest,
@@ -37,6 +48,7 @@ from agent_contracts import (
     WorkflowRunEventsView,
     WorkflowRunView,
     WorkflowSandboxRunView,
+    content_sha256,
 )
 from agent_sdk.artifacts import ArtifactObjectStore
 from agent_sdk.auth import (
@@ -46,6 +58,11 @@ from agent_sdk.auth import (
     issue_service_token,
 )
 from agent_sdk.db.models import (
+    AgentCompileJobRecord,
+    AgentDraftRecord,
+    AgentDraftRevisionRecord,
+    AgentRecord,
+    AgentVersionRecord,
     Artifact,
     CapabilityPackageRecord,
     Membership,
@@ -84,6 +101,7 @@ app.add_middleware(
     },
 )
 artifact_store = ArtifactObjectStore(settings)
+AGENT_COMPILER_VERSION = "2.0.0"
 
 
 @app.get("/health")
@@ -316,6 +334,233 @@ async def register_capability_package(
     return package
 
 
+@app.post("/api/v2/agents", response_model=AgentView, status_code=201)
+async def create_agent(
+    request: CreateAgentRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        existing = await session.scalar(
+            select(AgentRecord).where(
+                AgentRecord.workspace_id == principal.workspace_id,
+                AgentRecord.definition_id == request.definition.id,
+            )
+        )
+        if existing is not None:
+            raise HTTPException(status_code=409, detail="Agent definition id already exists")
+        record = AgentRecord(
+            workspace_id=principal.workspace_id,
+            definition_id=request.definition.id,
+            definition=request.definition.model_dump(mode="json"),
+            status="draft",
+            created_by=principal.user_id,
+        )
+        session.add(record)
+        await session.flush()
+        return _agent_view(record)
+
+
+@app.post("/api/v2/agents/{agent_id}/drafts", response_model=AgentDraftView, status_code=201)
+async def create_agent_draft(
+    agent_id: UUID,
+    request: CreateAgentDraftRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentDraftView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        agent = await session.scalar(
+            select(AgentRecord).where(
+                AgentRecord.id == agent_id,
+                AgentRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if agent is None:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        if request.proposal.agent.id != agent.definition_id:
+            raise HTTPException(status_code=409, detail="Proposal belongs to another Agent")
+        if request.proposal.workspace_id != str(principal.workspace_id):
+            raise HTTPException(status_code=403, detail="Proposal workspace scope mismatch")
+        draft = AgentDraftRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=agent.id,
+            status="AWAITING_APPROVAL",
+            current_revision=1,
+            created_by=principal.user_id,
+        )
+        session.add(draft)
+        await session.flush()
+        revision = AgentDraftRevisionRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=agent.id,
+            draft_id=draft.id,
+            revision=1,
+            content_hash=content_sha256(request.proposal),
+            proposal=request.proposal.model_dump(mode="json"),
+            status="awaiting_approval",
+        )
+        session.add(revision)
+        await session.flush()
+        return _agent_draft_view(draft, revision)
+
+
+@app.post(
+    "/api/v2/agent-drafts/{draft_id}/revisions/{revision}/approve",
+    response_model=AgentDraftView,
+)
+async def approve_agent_draft_revision(
+    draft_id: UUID,
+    revision: int,
+    request: ApproveAgentDraftRevisionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentDraftView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if request.revision != revision:
+        raise HTTPException(status_code=409, detail="stale revision number")
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        draft = await session.scalar(
+            select(AgentDraftRecord)
+            .where(
+                AgentDraftRecord.id == draft_id,
+                AgentDraftRecord.workspace_id == principal.workspace_id,
+            )
+            .with_for_update()
+        )
+        if draft is None:
+            raise HTTPException(status_code=404, detail="Agent draft not found")
+        record = await session.scalar(
+            select(AgentDraftRevisionRecord)
+            .where(
+                AgentDraftRevisionRecord.draft_id == draft_id,
+                AgentDraftRevisionRecord.revision == revision,
+            )
+            .with_for_update()
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="Agent draft revision not found")
+        if draft.current_revision != revision or record.content_hash != request.content_hash:
+            raise HTTPException(status_code=409, detail="stale revision or content hash")
+        if record.status not in {"awaiting_approval", "approved"}:
+            raise HTTPException(status_code=409, detail="Agent draft revision cannot be approved")
+        record.status = "approved"
+        record.approved_by = principal.user_id
+        record.approved_at = datetime.now(UTC)
+        draft.status = "APPROVED"
+        await session.flush()
+        return _agent_draft_view(draft, record)
+
+
+@app.post(
+    "/api/v2/agent-drafts/{draft_id}/compile",
+    response_model=AgentCompileJobView,
+    status_code=202,
+)
+async def compile_agent_draft(
+    draft_id: UUID,
+    request: CompileAgentDraftRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentCompileJobView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        draft = await session.scalar(
+            select(AgentDraftRecord)
+            .where(
+                AgentDraftRecord.id == draft_id,
+                AgentDraftRecord.workspace_id == principal.workspace_id,
+            )
+            .with_for_update()
+        )
+        if draft is None:
+            raise HTTPException(status_code=404, detail="Agent draft not found")
+        revision = await session.scalar(
+            select(AgentDraftRevisionRecord).where(
+                AgentDraftRevisionRecord.draft_id == draft_id,
+                AgentDraftRevisionRecord.revision == request.revision,
+            )
+        )
+        if revision is None:
+            raise HTTPException(status_code=404, detail="Agent draft revision not found")
+        if (
+            draft.current_revision != request.revision
+            or revision.content_hash != request.content_hash
+        ):
+            raise HTTPException(status_code=409, detail="stale revision or content hash")
+        if revision.status != "approved":
+            raise HTTPException(status_code=409, detail="Agent draft revision is not approved")
+        idempotency_key = f"{revision.id}:{revision.content_hash}:{AGENT_COMPILER_VERSION}"
+        existing = await session.scalar(
+            select(AgentCompileJobRecord).where(
+                AgentCompileJobRecord.idempotency_key == idempotency_key
+            )
+        )
+        if existing is not None:
+            if existing.requested_version != request.version:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Approved revision is already compiling as another version",
+                )
+            return _agent_compile_job_view(existing)
+        published = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.agent_id == draft.agent_id,
+                AgentVersionRecord.version == request.version,
+            )
+        )
+        if published is not None:
+            raise HTTPException(status_code=409, detail="Agent version is immutable and exists")
+        job = AgentCompileJobRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=draft.agent_id,
+            draft_id=draft.id,
+            revision_id=revision.id,
+            revision=revision.revision,
+            content_hash=revision.content_hash,
+            requested_version=request.version,
+            compiler_version=AGENT_COMPILER_VERSION,
+            idempotency_key=idempotency_key,
+            status="QUEUED",
+            requested_by=principal.user_id,
+        )
+        session.add(job)
+        draft.status = "COMPILING"
+        await session.flush()
+        return _agent_compile_job_view(job)
+
+
+@app.get("/api/v2/compile-jobs/{job_id}", response_model=AgentCompileJobView)
+async def get_agent_compile_job(
+    job_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentCompileJobView:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        job = await session.scalar(
+            select(AgentCompileJobRecord).where(
+                AgentCompileJobRecord.id == job_id,
+                AgentCompileJobRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if job is None:
+            raise HTTPException(status_code=404, detail="Agent compile job not found")
+        return _agent_compile_job_view(job)
+
+
+@app.get("/api/v2/agent-versions/{version_id}", response_model=AgentVersion)
+async def get_agent_version(
+    version_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentVersion:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        version = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Agent version not found")
+        return AgentVersion.model_validate(version.manifest)
+
+
 @app.post("/api/v2/agent-sessions", response_model=AgentSessionView, status_code=201)
 async def create_agent_session(
     request: CreateAgentSessionRequest,
@@ -369,6 +614,68 @@ def _sse_event(event: str, data: dict[str, object]) -> str:
 
 def _assistant_chunks(content: str, *, size: int = 24) -> list[str]:
     return [content[index : index + size] for index in range(0, len(content), size)]
+
+
+def _agent_view(record: AgentRecord) -> AgentView:
+    return AgentView(
+        id=str(record.id),
+        workspace_id=str(record.workspace_id),
+        definition=record.definition,
+        status=record.status,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+def _agent_draft_revision(record: AgentDraftRevisionRecord) -> AgentDraftRevision:
+    return AgentDraftRevision(
+        id=str(record.id),
+        agent_id=AgentDesignProposal.model_validate(record.proposal).agent.id,
+        draft_id=str(record.draft_id),
+        revision=record.revision,
+        proposal=AgentDesignProposal.model_validate(record.proposal),
+        content_hash=record.content_hash,
+        status=record.status,
+        approved_by=str(record.approved_by) if record.approved_by is not None else None,
+        approved_at=record.approved_at,
+        created_at=record.created_at,
+    )
+
+
+def _agent_draft_view(
+    draft: AgentDraftRecord,
+    revision: AgentDraftRevisionRecord,
+) -> AgentDraftView:
+    return AgentDraftView(
+        id=str(draft.id),
+        agent_id=str(draft.agent_id),
+        workspace_id=str(draft.workspace_id),
+        status=draft.status,
+        current_revision=draft.current_revision,
+        revision=_agent_draft_revision(revision),
+        created_at=draft.created_at,
+        updated_at=draft.updated_at,
+    )
+
+
+def _agent_compile_job_view(record: AgentCompileJobRecord) -> AgentCompileJobView:
+    return AgentCompileJobView(
+        id=str(record.id),
+        agent_id=str(record.agent_id),
+        draft_id=str(record.draft_id),
+        revision_id=str(record.revision_id),
+        revision=record.revision,
+        content_hash=record.content_hash,
+        requested_version=record.requested_version,
+        compiler_version=record.compiler_version,
+        status=record.status,
+        result_version_id=(
+            str(record.result_version_id) if record.result_version_id is not None else None
+        ),
+        error=record.error,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
 
 
 @app.post("/api/v2/agent-session-turn-streams")

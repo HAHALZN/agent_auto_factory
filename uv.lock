@@ -5,6 +5,7 @@ requires-python = ">=3.11, <3.13"
 [manifest]
 members = [
     "agent-auto-factory-dev",
+    "agent-compiler",
     "agent-contracts",
     "agent-sdk",
     "algorithm-api",
@@ -24,6 +25,7 @@ name = "agent-auto-factory-dev"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "agent-compiler" },
     { name = "agent-contracts" },
     { name = "agent-sdk" },
     { name = "alembic" },
@@ -54,6 +56,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agent-compiler", editable = "backend/workers/agent_compiler" },
     { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
     { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
     { name = "alembic", specifier = ">=1.14,<2" },
@@ -78,6 +81,25 @@ requires-dist = [
     { name = "workflow-core", editable = "algorithm/workflow_core" },
 ]
 provides-extras = ["dev"]
+
+[[package]]
+name = "agent-compiler"
+version = "0.1.0"
+source = { editable = "backend/workers/agent_compiler" }
+dependencies = [
+    { name = "agent-contracts" },
+    { name = "agent-sdk" },
+    { name = "control-api" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
+    { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
+    { name = "control-api", editable = "backend/services/control_api" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<3" },
+]
 
 [[package]]
 name = "agent-contracts"

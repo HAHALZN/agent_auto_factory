@@ -213,6 +213,8 @@ class AgentVersion(StrictModel):
     approved_revision_id: str
     approved_content_hash: Sha256
     manifest_sha256: Sha256
+    package_sha256: Sha256
+    object_key: str
     agent: AgentDefinition
     capability_tree: BusinessCapabilityTree
     scenarios: list[ScenarioDesign]
@@ -231,3 +233,72 @@ class AgentVersion(StrictModel):
         if not self.evaluation_report.passed:
             raise ValueError("agent version requires a passing evaluation report")
         return self
+
+
+class CreateAgentRequest(StrictModel):
+    definition: AgentDefinition
+
+
+class AgentView(StrictModel):
+    id: str
+    workspace_id: str
+    definition: AgentDefinition
+    status: Literal["draft", "active", "deprecated"]
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class CreateAgentDraftRequest(StrictModel):
+    proposal: AgentDesignProposal
+
+
+class AgentDraftView(StrictModel):
+    id: str
+    agent_id: str
+    workspace_id: str
+    status: Literal[
+        "DRAFT",
+        "AWAITING_APPROVAL",
+        "APPROVED",
+        "COMPILING",
+        "COMPILE_FAILED",
+        "PUBLISHED",
+    ]
+    current_revision: int = Field(ge=1)
+    revision: AgentDraftRevision
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class ApproveAgentDraftRevisionRequest(StrictModel):
+    revision: int = Field(ge=1)
+    content_hash: Sha256
+
+
+class CompileAgentDraftRequest(ApproveAgentDraftRevisionRequest):
+    version: SemanticVersion
+
+
+class AgentCompileJobView(StrictModel):
+    id: str
+    agent_id: str
+    draft_id: str
+    revision_id: str
+    revision: int = Field(ge=1)
+    content_hash: Sha256
+    requested_version: SemanticVersion
+    compiler_version: SemanticVersion
+    status: Literal[
+        "QUEUED",
+        "VALIDATING",
+        "RESOLVING",
+        "COMPILING",
+        "TESTING",
+        "PACKAGING",
+        "SUCCEEDED",
+        "FAILED",
+    ]
+    result_version_id: str | None = None
+    error: JsonObject | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
