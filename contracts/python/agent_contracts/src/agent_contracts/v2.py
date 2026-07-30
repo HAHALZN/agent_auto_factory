@@ -19,6 +19,35 @@ class AgentSessionPhase(StrEnum):
     RELEASED = "RELEASED"
 
 
+class TurnIntentType(StrEnum):
+    DIRECT_ANSWER = "DIRECT_ANSWER"
+    CREATE_AGENT = "CREATE_AGENT"
+    MODIFY_AGENT = "MODIFY_AGENT"
+    ASK_ABOUT_PLAN = "ASK_ABOUT_PLAN"
+    ANSWER_PENDING_DECISION = "ANSWER_PENDING_DECISION"
+    CONFIRM_PLAN = "CONFIRM_PLAN"
+    RUN_SANDBOX = "RUN_SANDBOX"
+    RELEASE_AGENT = "RELEASE_AGENT"
+    CANCEL_OR_STOP = "CANCEL_OR_STOP"
+    UNCLEAR = "UNCLEAR"
+
+
+class TurnIntentDecision(StrictModel):
+    type: TurnIntentType
+    confidence: float = Field(ge=0, le=1)
+    source: Literal[
+        "explicit_action",
+        "pending_decision",
+        "session_context",
+        "embedding",
+        "model_fallback",
+        "conservative_fallback",
+    ]
+    should_plan: bool = False
+    should_mutate_requirement: bool = False
+    evidence: list[str] = Field(default_factory=list, max_length=10)
+
+
 class AgentSessionMessage(StrictModel):
     id: str
     role: Literal["user", "assistant", "system"]
@@ -522,6 +551,7 @@ class AgentSessionView(StrictModel):
     draft: WorkflowDraft | None = None
     sandbox_run: JsonObject | None = None
     release: JsonObject | None = None
+    last_intent: TurnIntentDecision | None = None
     events: list[JsonObject] = Field(default_factory=list)
 
 
@@ -529,6 +559,7 @@ class CreateAgentSessionRequest(StrictModel):
     message: str = Field(min_length=1, max_length=20_000)
     client_session_id: str = Field(min_length=1, max_length=200)
     message_id: str | None = Field(default=None, min_length=1, max_length=200)
+    intent_hint: TurnIntentType | None = None
 
 
 class AgentSessionStreamRequest(StrictModel):
@@ -536,6 +567,7 @@ class AgentSessionStreamRequest(StrictModel):
     message: str = Field(min_length=1, max_length=20_000)
     message_id: str = Field(min_length=1, max_length=200)
     client_session_id: str = Field(min_length=1, max_length=200)
+    intent_hint: TurnIntentType | None = None
 
 
 class SyncCapabilityCatalogRequest(StrictModel):
@@ -545,6 +577,7 @@ class SyncCapabilityCatalogRequest(StrictModel):
 class AgentSessionTurnRequest(StrictModel):
     message: str = Field(min_length=1, max_length=20_000)
     message_id: str | None = None
+    intent_hint: TurnIntentType | None = None
 
 
 class AgentSessionDecisionRequest(StrictModel):

@@ -6,6 +6,13 @@ from algorithm_core.v2_catalog import (
     DisabledEmbeddingProvider,
     EmbeddingProvider,
 )
+from algorithm_core.v2_conversation import ConversationResponder, DeterministicConversationResponder
+from algorithm_core.v2_intent import (
+    EmbeddingIntentRouter,
+    IntentRouter,
+    LayeredIntentRouter,
+    SessionDefaultIntentRouter,
+)
 from algorithm_core.v2_ledger import RequirementLedger
 from algorithm_core.v2_orchestrator import (
     AgentCreationOrchestrator,
@@ -30,16 +37,22 @@ __all__ = [
     "CandidateRetriever",
     "CapabilityCatalogProjection",
     "CapabilityCatalogSearch",
+    "ConversationResponder",
+    "DeterministicConversationResponder",
     "DeterministicRequirementExtractor",
     "DisabledEmbeddingProvider",
+    "EmbeddingIntentRouter",
     "EmbeddingProvider",
     "GoalCompiler",
     "GoalDAG",
     "GoalNode",
     "GraphPlanner",
+    "IntentRouter",
+    "LayeredIntentRouter",
     "RequirementExtraction",
     "RequirementExtractor",
     "RequirementLedger",
     "RetrievedCandidate",
     "RiskEvaluator",
+    "SessionDefaultIntentRouter",
 ]

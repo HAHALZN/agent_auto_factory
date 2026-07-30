@@ -77,6 +77,31 @@ async def test_structured_model_can_reuse_an_injected_http_client() -> None:
 
 
 @pytest.mark.asyncio
+async def test_embedding_response_preserves_input_order() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/embeddings"
+        body = json.loads(request.content)
+        assert body == {"model": "structured-model", "input": ["first", "second"]}
+        return httpx.Response(
+            200,
+            json={
+                "model": "embedding-model-2026",
+                "data": [
+                    {"index": 1, "embedding": [0, 1]},
+                    {"index": 0, "embedding": [1, 0]},
+                ],
+                "usage": {"prompt_tokens": 3, "total_tokens": 3},
+            },
+        )
+
+    gateway = ModelGateway(StaticSecretResolver(), transport=httpx.MockTransport(handler))
+    response = await gateway.embed(profile=profile(), texts=["first", "second"])
+
+    assert response.embeddings == [[1.0, 0.0], [0.0, 1.0]]
+    assert response.usage.total_tokens == 3
+
+
+@pytest.mark.asyncio
 async def test_invalid_model_json_is_structured_failure() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"choices": [{"message": {"content": "not-json"}}]})

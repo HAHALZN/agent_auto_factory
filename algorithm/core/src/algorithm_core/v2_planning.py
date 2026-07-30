@@ -238,6 +238,14 @@ class CandidateRetriever:
                 continue
             if _violates_hard_constraints(capability, active):
                 continue
+            if (
+                capability.id == "control.dynamic-agent"
+                and not _boolean_fact(active, "runtime.dynamic_planning")
+            ):
+                # A dynamic Agent is a constrained sub-runtime, not a universal
+                # zero-dependency business capability. It may only enter recall
+                # after requirement understanding explicitly enables it.
+                continue
             risk = self.risk_evaluator.evaluate(
                 capability,
                 context=context,
@@ -375,7 +383,7 @@ class BeamSearchPlanner:
                     if max_latency_seconds is not None and next_latency > max_latency_seconds:
                         continue
                     new_fields = set(capability.provides) - state.available
-                    if not new_fields and state.selected:
+                    if not new_fields:
                         continue
                     coverage_gain = len(new_fields & target) / max(len(target), 1)
                     next_states.append(
@@ -923,6 +931,11 @@ def _numeric_fact(active: Mapping[str, object], key: str) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return max(float(value), 0.0)
+
+
+def _boolean_fact(active: Mapping[str, object], key: str) -> bool:
+    fact = active.get(key)
+    return getattr(fact, "value", None) is True
 
 
 def _string_set_fact(active: Mapping[str, object], key: str) -> set[str] | None:

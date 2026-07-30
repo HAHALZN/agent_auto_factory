@@ -34,4 +34,15 @@ describe('real conversation workspace', () => {
     })
     expect(wrapper.text()).toContain('今天想创建什么？')
   })
+
+  it('shows a routed turn failure instead of silently restoring the composer', () => {
+    const creation = useAgentCreationStore()
+    creation.session = clarificationSession
+    creation.error = '当前会话状态不允许执行该操作'
+    const wrapper = mount(ChatWorkspace, {
+      props: { mode: 'builder', featureOpen: false, projectName: '新建 Agent' },
+    })
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('当前会话状态不允许')
+  })
 })

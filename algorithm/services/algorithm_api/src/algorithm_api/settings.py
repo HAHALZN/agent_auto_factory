@@ -24,6 +24,9 @@ class AlgorithmSettings(BaseSettings):
     llm_model: str = ""
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_seconds: int = Field(default=120, gt=0, le=600)
+    embedding_model: str = ""
+    embedding_minimum_score: float = Field(default=0.62, ge=0, le=1)
+    embedding_minimum_margin: float = Field(default=0.05, ge=0, le=1)
 
     @property
     def is_production(self) -> bool:

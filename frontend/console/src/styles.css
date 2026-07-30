@@ -170,6 +170,18 @@ h1, h2, h3, p { margin: 0; }
 .chat-workspace:not(.welcome-mode) .composer-wrap.compact {
   flex: 0 0 auto;
 }
+
+.chat-error {
+  flex: 0 0 auto;
+  margin: 0 22px 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(184, 62, 50, .18);
+  border-radius: 9px;
+  color: #a13e35;
+  background: #fff5f3;
+  font-size: 11px;
+  line-height: 1.45;
+}
 @media (max-width: 1180px){.app-shell{grid-template-columns:224px minmax(0,1fr)}.workspace.is-split{grid-template-columns:minmax(340px,43%) minmax(460px,57%)}.workflow-header-actions .saved-state{display:none}}
 @media (max-width: 780px){.app-shell{grid-template-columns:190px minmax(0,1fr)}.brand-name,.new-agent-button kbd,.conversation-meta,.account-copy small{display:none}.workspace.is-split{grid-template-columns:minmax(300px,45%) minmax(390px,55%)}.workflow-header{padding-left:12px}.workflow-header-actions .icon-button{display:none}.message-thread{padding:22px 14px}.composer-wrap.compact{margin:0 12px 12px}}
 

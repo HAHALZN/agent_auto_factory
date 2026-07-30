@@ -382,19 +382,18 @@ async def stream_agent_session_turn(
         try:
             yield _sse_event(
                 "session.status",
-                {"stage": "understanding", "label": "正在理解业务需求"},
+                {"stage": "routing", "label": "正在识别当前请求"},
             )
             if request.session_id is None:
-                yield _sse_event(
-                    "session.status",
-                    {"stage": "retrieval", "label": "正在检索可用能力"},
-                )
                 await _sync_capability_catalog(principal)
                 path = "/internal/v2/agent-sessions"
                 payload = {
                     "message": request.message,
                     "message_id": request.message_id,
                     "client_session_id": request.client_session_id,
+                    "intent_hint": (
+                        request.intent_hint.value if request.intent_hint is not None else None
+                    ),
                 }
             else:
                 try:
@@ -404,11 +403,17 @@ async def stream_agent_session_turn(
                         status_code=422, detail="session_id must be a UUID"
                     ) from exc
                 path = f"/internal/v2/agent-sessions/{session_id}/turns"
-                payload = {"message": request.message, "message_id": request.message_id}
+                payload = {
+                    "message": request.message,
+                    "message_id": request.message_id,
+                    "intent_hint": (
+                        request.intent_hint.value if request.intent_hint is not None else None
+                    ),
+                }
 
             yield _sse_event(
                 "session.status",
-                {"stage": "planning", "label": "正在生成并校验候选方案"},
+                {"stage": "processing", "label": "正在处理本轮对话"},
             )
             response = await _algorithm_request(
                 principal=principal,

@@ -18,6 +18,12 @@ from agent_contracts import (
     SyncCapabilityCatalogRequest,
     WorkflowDraft,
 )
+from algorithm_core.v2_conversation import DeterministicConversationResponder
+from algorithm_core.v2_intent import (
+    EmbeddingIntentRouter,
+    LayeredIntentRouter,
+    SessionDefaultIntentRouter,
+)
 from algorithm_core.v2_orchestrator import AgentCreationOrchestrator
 from algorithm_core.v2_planning import GraphPlanner
 from fastapi import FastAPI, Header, HTTPException, Request, status
@@ -38,6 +44,11 @@ from algorithm_api.v2_catalog_repository import (
 )
 from algorithm_api.v2_extractor import StructuredRequirementExtractor
 from algorithm_api.v2_feedback_repository import PlanningFeedbackRepository
+from algorithm_api.v2_intent import (
+    GatewayEmbeddingProvider,
+    ModelConversationResponder,
+    StructuredModelIntentRouter,
+)
 from algorithm_api.v2_repository import AgentSessionNotFound, AgentSessionRepository
 
 settings = get_algorithm_settings()
@@ -59,6 +70,14 @@ def _model_is_configured() -> bool:
     )
 
 
+def _embedding_is_configured() -> bool:
+    return bool(
+        settings.llm_base_url.strip()
+        and settings.embedding_model.strip()
+        and settings.llm_api_key.get_secret_value().strip()
+    )
+
+
 def _requirement_profile() -> ModelProfile:
     return ModelProfile(
         id="agent-creation-requirement-extractor",
@@ -71,22 +90,57 @@ def _requirement_profile() -> ModelProfile:
     )
 
 
+def _embedding_profile() -> ModelProfile:
+    return ModelProfile(
+        id="agent-creation-intent-embedding",
+        version="2.0.0",
+        base_url=settings.llm_base_url,
+        model=settings.embedding_model,
+        api_key_secret_ref="settings://llm-api-key",  # noqa: S106
+        timeout_seconds=settings.llm_timeout_seconds,
+    )
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     async with AsyncExitStack() as stack:
-        if _model_is_configured():
+        gateway: ModelGateway | None = None
+        if _model_is_configured() or _embedding_is_configured():
             model_client = httpx.AsyncClient(
                 base_url=settings.llm_base_url.rstrip("/"),
                 timeout=settings.llm_timeout_seconds,
             )
             stack.push_async_callback(model_client.aclose)
             gateway = ModelGateway(_SettingsSecretResolver(), client=model_client)
+        if gateway is not None and _model_is_configured():
             extractor = StructuredRequirementExtractor(gateway, _requirement_profile())
+            model_router = StructuredModelIntentRouter(
+                gateway,
+                _requirement_profile(),
+                fallback=SessionDefaultIntentRouter(),
+            )
+            responder = ModelConversationResponder(
+                gateway,
+                _requirement_profile(),
+                fallback=DeterministicConversationResponder(),
+            )
         else:
             extractor = None
+            model_router = SessionDefaultIntentRouter()
+            responder = DeterministicConversationResponder()
+        semantic_router = model_router
+        if gateway is not None and _embedding_is_configured():
+            semantic_router = EmbeddingIntentRouter(
+                GatewayEmbeddingProvider(gateway, _embedding_profile()),
+                fallback=model_router,
+                minimum_score=settings.embedding_minimum_score,
+                minimum_margin=settings.embedding_minimum_margin,
+            )
         application.state.orchestrator = AgentCreationOrchestrator(
             GraphPlanner(catalog),
             extractor=extractor,
+            intent_router=LayeredIntentRouter(semantic_router),
+            conversation_responder=responder,
         )
         try:
             yield
@@ -207,6 +261,7 @@ async def create_agent_session(
         message=request.message,
         message_id=request.message_id or request_id,
         permissions=frozenset(claims.permissions),
+        intent_hint=request.intent_hint,
     )
     async with database.session() as session:
         repository = AgentSessionRepository(session)
@@ -268,6 +323,7 @@ async def create_agent_session_turn(
             message=request.message,
             message_id=request.message_id or request_id,
             permissions=frozenset(claims.permissions),
+            intent_hint=request.intent_hint,
         )
         await repository.save(record, view)
         return view

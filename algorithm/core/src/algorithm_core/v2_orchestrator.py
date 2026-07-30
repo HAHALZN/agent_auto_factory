@@ -15,12 +15,23 @@ from agent_contracts import (
     RequirementFact,
     RequirementFactSource,
     RequirementFactStatus,
+    TurnIntentDecision,
+    TurnIntentType,
     WorkflowReleaseView,
     WorkflowSandboxRunView,
 )
 from agent_contracts.base import JsonObject, StrictModel
 from pydantic import Field
 
+from algorithm_core.v2_conversation import (
+    ConversationResponder,
+    DeterministicConversationResponder,
+)
+from algorithm_core.v2_intent import (
+    IntentRouter,
+    LayeredIntentRouter,
+    SessionDefaultIntentRouter,
+)
 from algorithm_core.v2_ledger import RequirementLedger
 from algorithm_core.v2_planning import GraphPlanner
 
@@ -108,9 +119,15 @@ class AgentCreationOrchestrator:
         planner: GraphPlanner,
         *,
         extractor: RequirementExtractor | None = None,
+        intent_router: IntentRouter | None = None,
+        conversation_responder: ConversationResponder | None = None,
     ) -> None:
         self.planner = planner
         self.extractor = extractor or DeterministicRequirementExtractor()
+        self.intent_router = intent_router or LayeredIntentRouter(SessionDefaultIntentRouter())
+        self.conversation_responder = (
+            conversation_responder or DeterministicConversationResponder()
+        )
         self.ledger = RequirementLedger()
 
     async def create(
@@ -121,8 +138,38 @@ class AgentCreationOrchestrator:
         message: str,
         message_id: str,
         permissions: frozenset[str],
+        intent_hint: TurnIntentType | None = None,
     ) -> AgentSessionView:
         empty = RequirementContextRevision(session_id=session_id, revision=1)
+        intent = await self.intent_router.classify(
+            message=message,
+            session=None,
+            intent_hint=intent_hint,
+        )
+        if intent.type is not TurnIntentType.CREATE_AGENT:
+            initial = AgentSessionView(
+                id=session_id,
+                workspace_id=workspace_id,
+                phase=AgentSessionPhase.DISCOVERY,
+                messages=[
+                    AgentSessionMessage(
+                        id=message_id,
+                        role="user",
+                        content=message,
+                        requirement_revision=empty.revision,
+                    )
+                ],
+                requirement_context=empty,
+                last_intent=intent,
+                events=[_intent_event(intent, message_id=message_id)],
+            )
+            return await self._handle_non_planning_turn(
+                initial,
+                message=message,
+                message_id=message_id,
+                intent=intent,
+                user_message_already_added=True,
+            )
         extraction = await self.extractor.extract(message=message, context=None)
         context = self._merge_extraction(empty, extraction, message_id=message_id)
         session = AgentSessionView(
@@ -139,7 +186,11 @@ class AgentCreationOrchestrator:
             ],
             requirement_context=context,
             understanding=extraction.understanding,
-            events=[{"type": "session.created", "message_id": message_id}],
+            last_intent=intent,
+            events=[
+                {"type": "session.created", "message_id": message_id},
+                _intent_event(intent, message_id=message_id),
+            ],
         )
         return self._respond(await self._refresh(session, permissions=permissions))
 
@@ -150,23 +201,103 @@ class AgentCreationOrchestrator:
         message: str,
         message_id: str,
         permissions: frozenset[str],
+        intent_hint: TurnIntentType | None = None,
     ) -> AgentSessionView:
-        self._require_phase(
-            session,
-            AgentSessionPhase.DISCOVERY,
-            AgentSessionPhase.CLARIFICATION,
-            AgentSessionPhase.SOLUTION_REVIEW,
+        intent = await self.intent_router.classify(
+            message=message,
+            session=session,
+            intent_hint=intent_hint,
         )
+        routed = session.model_copy(
+            update={
+                "last_intent": intent,
+                "events": [*session.events, _intent_event(intent, message_id=message_id)],
+            }
+        )
+        if intent.type in {
+            TurnIntentType.DIRECT_ANSWER,
+            TurnIntentType.ASK_ABOUT_PLAN,
+            TurnIntentType.UNCLEAR,
+            TurnIntentType.CANCEL_OR_STOP,
+            TurnIntentType.RUN_SANDBOX,
+            TurnIntentType.RELEASE_AGENT,
+        }:
+            return await self._handle_non_planning_turn(
+                routed,
+                message=message,
+                message_id=message_id,
+                intent=intent,
+            )
+        if intent.type is TurnIntentType.CONFIRM_PLAN:
+            self._require_phase(routed, AgentSessionPhase.SOLUTION_REVIEW)
+            if routed.solution is None:
+                raise ValueError("session has no solution to confirm")
+            with_user = self._append_user_message(routed, message=message, message_id=message_id)
+            return await self.confirm_solution(
+                with_user,
+                solution_id=routed.solution.id,
+                requirement_revision=routed.requirement_context.revision,
+                permissions=permissions,
+            )
+        if intent.type is TurnIntentType.ANSWER_PENDING_DECISION:
+            if routed.pending_decision is None:
+                return await self._handle_non_planning_turn(
+                    routed,
+                    message=message,
+                    message_id=message_id,
+                    intent=TurnIntentDecision(
+                        type=TurnIntentType.UNCLEAR,
+                        confidence=0,
+                        source="session_context",
+                        evidence=["当前没有等待回答的确认问题"],
+                    ),
+                )
+            value = _parse_pending_answer(routed.pending_decision.fact_key, message)
+            return await self.decide(
+                routed,
+                AgentSessionDecisionRequest(
+                    decision_id=routed.pending_decision.id,
+                    fact_key=routed.pending_decision.fact_key,
+                    value=value,
+                    value_type=_requirement_value_type(value),
+                ),
+                message_id=message_id,
+                permissions=permissions,
+            )
+        allowed = (
+            (
+                AgentSessionPhase.DISCOVERY,
+                AgentSessionPhase.CLARIFICATION,
+                AgentSessionPhase.SOLUTION_REVIEW,
+            )
+            if intent.type is TurnIntentType.CREATE_AGENT
+            else (
+                AgentSessionPhase.CLARIFICATION,
+                AgentSessionPhase.SOLUTION_REVIEW,
+                AgentSessionPhase.BUILDING,
+                AgentSessionPhase.TESTING,
+                AgentSessionPhase.READY_TO_RELEASE,
+            )
+        )
+        self._require_phase(routed, *allowed)
         extraction = await self.extractor.extract(
             message=message,
-            context=session.requirement_context,
+            context=routed.requirement_context,
         )
         context = self._merge_extraction(
-            session.requirement_context,
+            routed.requirement_context,
             extraction,
             message_id=message_id,
         )
-        updated = session.model_copy(
+        superseded_events = [
+            *routed.events,
+            *(
+                [{"type": "workflow.draft.superseded", "draft_id": routed.draft.id}]
+                if routed.draft is not None
+                else []
+            ),
+        ]
+        updated = routed.model_copy(
             update={
                 "requirement_context": context,
                 "understanding": {**session.understanding, **extraction.understanding},
@@ -180,15 +311,105 @@ class AgentCreationOrchestrator:
                     ),
                 ],
                 "events": [
-                    *session.events,
+                    *superseded_events,
                     {"type": "requirement.updated", "message_id": message_id},
                 ],
                 "solution": None,
                 "pending_decision": None,
                 "draft": None,
+                "sandbox_run": None,
+                "release": None,
             }
         )
         return self._respond(await self._refresh(updated, permissions=permissions))
+
+    async def _handle_non_planning_turn(
+        self,
+        session: AgentSessionView,
+        *,
+        message: str,
+        message_id: str,
+        intent: TurnIntentDecision,
+        user_message_already_added: bool = False,
+    ) -> AgentSessionView:
+        current = (
+            session
+            if user_message_already_added
+            else self._append_user_message(session, message=message, message_id=message_id)
+        )
+        events = list(current.events)
+        if intent.type is TurnIntentType.UNCLEAR:
+            response = (
+                "我还不能确定您是想咨询当前方案，还是要修改 Agent。"
+                "请明确说明“解释方案”或“修改流程”，本轮不会改变画布。"
+            )
+            kind = "clarification"
+        elif intent.type is TurnIntentType.CANCEL_OR_STOP:
+            response = "已停止当前对话操作，本轮没有修改需求、计划或画布。"
+            kind = "status"
+        elif intent.type is TurnIntentType.RUN_SANDBOX:
+            response = (
+                "已识别为沙箱测试请求。请使用当前 Draft 的“沙箱测试”操作启动测试；"
+                "本轮对话不会修改流程。"
+                if current.draft is not None
+                else "当前还没有可测试的 Workflow Draft，请先确认并完成计划构建。"
+            )
+            kind = "status"
+            events.append({"type": "sandbox.requested", "message_id": message_id})
+        elif intent.type is TurnIntentType.RELEASE_AGENT:
+            response = (
+                "已识别为发布请求。发布属于受控操作，请使用发布按钮确认版本后执行；"
+                "本轮对话不会直接发布。"
+                if current.phase is AgentSessionPhase.READY_TO_RELEASE
+                else "当前 Agent 尚未达到可发布状态，请先完成并通过沙箱测试。"
+            )
+            kind = "status"
+            events.append({"type": "release.requested", "message_id": message_id})
+        else:
+            response = await self.conversation_responder.answer(
+                message=message,
+                session=current,
+                intent=intent,
+            )
+            kind = "message"
+        revision = current.requirement_context.revision
+        return current.model_copy(
+            update={
+                "last_intent": intent,
+                "events": events,
+                "messages": [
+                    *current.messages,
+                    AgentSessionMessage(
+                        id=f"assistant-route-{message_id}",
+                        role="assistant",
+                        content=response,
+                        kind=kind,
+                        requirement_revision=revision,
+                    ),
+                ],
+            }
+        )
+
+    @staticmethod
+    def _append_user_message(
+        session: AgentSessionView,
+        *,
+        message: str,
+        message_id: str,
+    ) -> AgentSessionView:
+        return session.model_copy(
+            update={
+                "messages": [
+                    *session.messages,
+                    AgentSessionMessage(
+                        id=message_id,
+                        role="user",
+                        content=message,
+                        requirement_revision=session.requirement_context.revision,
+                    ),
+                ]
+            }
+        )
 
     async def decide(
         self,
@@ -585,3 +806,46 @@ class AgentCreationOrchestrator:
                 if fact.source.type == "user"
             ],
         )
+
+
+def _intent_event(intent: TurnIntentDecision, *, message_id: str) -> JsonObject:
+    return {
+        "type": "turn.intent.classified",
+        "message_id": message_id,
+        "intent": intent.type.value,
+        "confidence": intent.confidence,
+        "source": intent.source,
+        "should_plan": intent.should_plan,
+        "should_mutate_requirement": intent.should_mutate_requirement,
+        "evidence": intent.evidence,
+    }
+
+
+def _parse_pending_answer(fact_key: str, message: str) -> object:
+    value = message.strip()
+    if fact_key == "output.fields" or "," in value or "，" in value:
+        return [item.strip() for item in re.split(r"[,，]", value) if item.strip()]
+    return value
+
+
+def _requirement_value_type(value: object) -> Literal[
+    "string",
+    "number",
+    "boolean",
+    "enum",
+    "string_list",
+    "object",
+    "schema",
+    "cron",
+    "duration",
+    "money",
+]:
+    if isinstance(value, list):
+        return "string_list"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, dict):
+        return "object"
+    return "string"

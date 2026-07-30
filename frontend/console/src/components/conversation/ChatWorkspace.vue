@@ -11,7 +11,7 @@ import PromptComposer from './PromptComposer.vue'
 defineProps<{ mode: 'welcome' | 'builder'; featureOpen: boolean; projectName: string }>()
 defineEmits<{ toggleFeature: []; openTest: [] }>()
 const creation = useAgentCreationStore()
-const { session, composerDraft, busy, pendingUserMessage, streamingReply, streamingStage } = storeToRefs(creation)
+const { session, composerDraft, busy, error, pendingUserMessage, streamingReply, streamingStage } = storeToRefs(creation)
 const threadEl = ref<HTMLElement | null>(null)
 
 async function scrollBottom(): Promise<void> {
@@ -50,6 +50,7 @@ watch(
         <div v-if="session?.solution?.plan_review" class="message-row assistant plan-message"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><PlanReviewCard :review="session.solution.plan_review" :status="session.solution.status" :busy="busy" @confirm="creation.confirmPlan" /></div></div>
         <div v-if="session?.pending_decision" class="message-row assistant decision-message"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><ClarificationCard :decision="session.pending_decision" :busy="busy" @answer="creation.submitDecision" /></div></div>
       </div>
+      <div v-if="error" class="chat-error" role="alert">{{ error }}</div>
       <PromptComposer v-model="composerDraft" compact :busy="busy" @submit="creation.sendMessage" @stop="creation.stopTurn" />
     </template>
   </section>

@@ -40,6 +40,13 @@ class StructuredModelResponse:
     model: str
 
 
+@dataclass(frozen=True)
+class EmbeddingModelResponse:
+    embeddings: list[list[float]]
+    usage: ModelUsage
+    model: str
+
+
 class ModelGateway:
     def __init__(
         self,
@@ -127,6 +134,66 @@ class ModelGateway:
                     usage.get("completion_tokens") or usage.get("output_tokens") or 0
                 ),
                 total_tokens=int(usage.get("total_tokens") or 0),
+                latency_seconds=monotonic() - started,
+            ),
+            model=str(body.get("model") or profile.model),
+        )
+
+    async def embed(
+        self,
+        *,
+        profile: ModelProfile,
+        texts: list[str],
+    ) -> EmbeddingModelResponse:
+        if not texts:
+            return EmbeddingModelResponse(
+                embeddings=[],
+                usage=ModelUsage(0, 0, 0, 0),
+                model=profile.model,
+            )
+        api_key = await self.secret_resolver.resolve(profile.api_key_secret_ref)
+        started = monotonic()
+        body: object | None = None
+        for attempt in range(profile.max_retries + 1):
+            try:
+                async with self._request_client(profile) as client:
+                    response = await client.post(
+                        "/embeddings",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        json={"model": profile.model, "input": texts},
+                        timeout=profile.timeout_seconds,
+                    )
+                    response.raise_for_status()
+                    body = response.json()
+                break
+            except (httpx.HTTPError, ValueError) as exc:
+                if attempt >= profile.max_retries:
+                    raise ModelGatewayError("embedding request failed") from exc
+                await asyncio.sleep(min(0.25 * (2**attempt), 2.0))
+        if not isinstance(body, dict) or not isinstance(body.get("data"), list):
+            raise ModelGatewayError("embedding model returned an invalid response envelope")
+        try:
+            ordered = sorted(body["data"], key=lambda item: int(item["index"]))
+            embeddings = [
+                [float(value) for value in item["embedding"]]
+                for item in ordered
+            ]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ModelGatewayError("embedding model returned invalid vectors") from exc
+        if len(embeddings) != len(texts) or any(not vector for vector in embeddings):
+            raise ModelGatewayError("embedding model returned an unexpected vector count")
+        dimensions = {len(vector) for vector in embeddings}
+        if len(dimensions) != 1:
+            raise ModelGatewayError("embedding model returned inconsistent vector dimensions")
+        usage = body.get("usage") or {}
+        prompt_tokens = int(usage.get("prompt_tokens") or 0)
+        total_tokens = int(usage.get("total_tokens") or prompt_tokens)
+        return EmbeddingModelResponse(
+            embeddings=embeddings,
+            usage=ModelUsage(
+                prompt_tokens=prompt_tokens,
+                completion_tokens=0,
+                total_tokens=total_tokens,
                 latency_seconds=monotonic() - started,
             ),
             model=str(body.get("model") or profile.model),

@@ -2,6 +2,7 @@ import pytest
 from agent_contracts import (
     AgentSessionDecisionRequest,
     AgentSessionPhase,
+    AgentSessionView,
     CapabilityPlanningSpec,
     CapabilityRiskProfile,
     CapabilitySpec,
@@ -10,6 +11,8 @@ from agent_contracts import (
     RequirementFactSource,
     RequirementFactStatus,
     SkillSpec,
+    TurnIntentDecision,
+    TurnIntentType,
     WorkflowEdge,
     WorkflowEntrypoint,
     WorkflowGraph,
@@ -23,6 +26,31 @@ from algorithm_core.v2_ledger import RequirementLedger
 from algorithm_core.v2_orchestrator import AgentCreationOrchestrator
 from algorithm_core.v2_planning import GraphPlanner
 from algorithm_core.v2_risk import RiskEvaluator
+
+
+class FollowupIntentRouter:
+    def __init__(self, followup: TurnIntentType) -> None:
+        self.followup = followup
+
+    async def classify(
+        self,
+        *,
+        message: str,
+        session: AgentSessionView | None,
+        intent_hint: TurnIntentType | None = None,
+    ) -> TurnIntentDecision:
+        del message
+        intent = intent_hint or (
+            TurnIntentType.CREATE_AGENT if session is None else self.followup
+        )
+        mutates = intent in {TurnIntentType.CREATE_AGENT, TurnIntentType.MODIFY_AGENT}
+        return TurnIntentDecision(
+            type=intent,
+            confidence=1,
+            source="session_context",
+            should_plan=mutates,
+            should_mutate_requirement=mutates,
+        )
 
 
 def capability(*, approval: bool = False) -> CapabilitySpec:
@@ -81,6 +109,76 @@ async def test_v2_orchestrator_creates_solution_then_draft() -> None:
         "step_1_document-analyze",
         "end",
     ]
+
+
+@pytest.mark.asyncio
+async def test_informational_turn_does_not_mutate_requirement_or_draft() -> None:
+    orchestrator = AgentCreationOrchestrator(
+        GraphPlanner(CapabilityCatalogProjection([capability()])),
+        intent_router=FollowupIntentRouter(TurnIntentType.ASK_ABOUT_PLAN),
+    )
+    session = await orchestrator.create(
+        session_id="session-explain",
+        workspace_id="workspace-1",
+        message="分析文档并生成结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+    confirmed = await orchestrator.confirm_solution(
+        session,
+        solution_id=session.solution.id,
+        requirement_revision=session.requirement_context.revision,
+        permissions=frozenset(),
+    )
+
+    explained = await orchestrator.turn(
+        confirmed,
+        message="为什么需要这个节点？",
+        message_id="message-2",
+        permissions=frozenset(),
+    )
+
+    assert explained.phase is AgentSessionPhase.TESTING
+    assert explained.requirement_context == confirmed.requirement_context
+    assert explained.draft == confirmed.draft
+    assert explained.last_intent is not None
+    assert explained.last_intent.type is TurnIntentType.ASK_ABOUT_PLAN
+    assert "本轮仅解释方案" in explained.messages[-1].content
+
+
+@pytest.mark.asyncio
+async def test_modification_after_draft_creates_new_review_revision() -> None:
+    orchestrator = AgentCreationOrchestrator(
+        GraphPlanner(CapabilityCatalogProjection([capability()])),
+        intent_router=FollowupIntentRouter(TurnIntentType.MODIFY_AGENT),
+    )
+    session = await orchestrator.create(
+        session_id="session-revise",
+        workspace_id="workspace-1",
+        message="分析文档并生成结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+    confirmed = await orchestrator.confirm_solution(
+        session,
+        solution_id=session.solution.id,
+        requirement_revision=session.requirement_context.revision,
+        permissions=frozenset(),
+    )
+
+    revised = await orchestrator.turn(
+        confirmed,
+        message="给流程增加一个结果校验步骤",
+        message_id="message-2",
+        permissions=frozenset(),
+    )
+
+    assert revised.phase is AgentSessionPhase.SOLUTION_REVIEW
+    assert revised.requirement_context.revision == confirmed.requirement_context.revision + 1
+    assert revised.draft is None
+    assert revised.solution is not None
+    assert revised.solution.status == "READY"
+    assert any(event["type"] == "workflow.draft.superseded" for event in revised.events)
 
 
 @pytest.mark.asyncio
@@ -166,6 +264,7 @@ async def test_released_session_cannot_be_mutated_by_a_new_turn() -> None:
             message="覆盖之前的流程",
             message_id="message-2",
             permissions=frozenset(),
+            intent_hint=TurnIntentType.MODIFY_AGENT,
         )
 
 

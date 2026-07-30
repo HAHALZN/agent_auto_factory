@@ -256,3 +256,25 @@ async def test_feedback_quality_changes_deterministic_candidate_ranking() -> Non
     )
 
     assert [item.capability.id for item in candidates[:2]] == [second.id, first.id]
+
+
+@pytest.mark.asyncio
+async def test_dynamic_agent_is_not_a_default_zero_progress_plan() -> None:
+    dynamic = _capability("control.dynamic-agent")
+    context = RequirementContextRevision(
+        session_id="session-dynamic",
+        revision=1,
+        facts=[_fact("goal.business_outcome", "创建一个论文分析 Agent")],
+    )
+    planner = GraphPlanner(CapabilityCatalogProjection([dynamic]))
+
+    review = await planner.preview(
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    assert not review.confirmable
+    assert not review.items
+    assert review.pending_decision is not None
+    assert review.pending_decision.fact_key == "output.fields"

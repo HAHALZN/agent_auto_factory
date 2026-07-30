@@ -11,6 +11,7 @@ from agent_contracts import (
     RequirementFact,
     RequirementFactSource,
     RequirementFactStatus,
+    TurnIntentType,
     WorkflowControl,
     WorkflowEdge,
     WorkflowEntrypoint,
@@ -42,6 +43,17 @@ def test_stream_turn_requires_stable_retry_identifiers() -> None:
     )
     assert request.session_id is None
     assert request.message_id == "message-1"
+
+
+def test_stream_turn_accepts_a_typed_intent_hint_for_structured_actions() -> None:
+    request = AgentSessionStreamRequest(
+        message="确认当前计划",
+        message_id="message-2",
+        client_session_id="browser-session-1",
+        intent_hint=TurnIntentType.CONFIRM_PLAN,
+    )
+
+    assert request.intent_hint is TurnIntentType.CONFIRM_PLAN
 
 
 def test_requirement_fact_preserves_namespace_and_source() -> None:

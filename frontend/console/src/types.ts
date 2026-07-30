@@ -114,6 +114,27 @@ export interface AgentSolutionV2 {
   requirement_revision: number
 }
 
+export type TurnIntentTypeV2 =
+  | 'DIRECT_ANSWER'
+  | 'CREATE_AGENT'
+  | 'MODIFY_AGENT'
+  | 'ASK_ABOUT_PLAN'
+  | 'ANSWER_PENDING_DECISION'
+  | 'CONFIRM_PLAN'
+  | 'RUN_SANDBOX'
+  | 'RELEASE_AGENT'
+  | 'CANCEL_OR_STOP'
+  | 'UNCLEAR'
+
+export interface TurnIntentDecisionV2 {
+  type: TurnIntentTypeV2
+  confidence: number
+  source: string
+  should_plan: boolean
+  should_mutate_requirement: boolean
+  evidence: string[]
+}
+
 export type WorkflowNodeKindV2 =
   | 'start'
   | 'end'
@@ -277,6 +298,7 @@ export interface AgentSessionViewV2 {
   draft: WorkflowDraftV2 | null
   sandbox_run: WorkflowSandboxRunV2 | null
   release: WorkflowReleaseV2 | null
+  last_intent?: TurnIntentDecisionV2 | null
   events: JsonObject[]
 }
 
