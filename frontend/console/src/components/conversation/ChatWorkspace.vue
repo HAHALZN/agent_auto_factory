@@ -1,0 +1,49 @@
+<script setup lang="ts">
+import { Bot, MoreHorizontal, PanelRightClose, PanelRightOpen, Sparkles } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
+import { nextTick, ref, watch } from 'vue'
+
+import { useAgentCreationStore } from '../../stores/agent-creation'
+import ClarificationCard from './ClarificationCard.vue'
+import PlanReviewCard from './PlanReviewCard.vue'
+import PromptComposer from './PromptComposer.vue'
+
+defineProps<{ mode: 'welcome' | 'builder'; featureOpen: boolean; projectName: string }>()
+defineEmits<{ toggleFeature: []; openTest: [] }>()
+const creation = useAgentCreationStore()
+const { session, composerDraft, busy, pendingUserMessage, streamingReply, streamingStage } = storeToRefs(creation)
+const threadEl = ref<HTMLElement | null>(null)
+
+async function scrollBottom(): Promise<void> {
+  await nextTick()
+  threadEl.value?.scrollTo({ top: threadEl.value.scrollHeight, behavior: 'smooth' })
+}
+
+watch([() => session.value?.messages.length, streamingReply, streamingStage], () => void scrollBottom())
+</script>
+
+<template>
+  <section class="chat-workspace" :class="{ 'welcome-mode': mode === 'welcome' }">
+    <header v-if="mode === 'builder'" class="chat-header">
+      <div class="chat-project-title"><strong>{{ projectName }}</strong><span class="status-dot"></span><small>{{ featureOpen ? '工作流已生成' : '对话构建' }}</small></div>
+      <button class="icon-button" :aria-label="featureOpen ? '收起功能面板' : '展开功能面板'" :disabled="!session?.draft" @click="$emit('toggleFeature')"><PanelRightClose v-if="featureOpen" :size="18" /><PanelRightOpen v-else :size="18" /></button>
+      <button class="icon-button" aria-label="对话设置"><MoreHorizontal :size="18" /></button>
+    </header>
+    <template v-if="mode === 'welcome'">
+      <div class="welcome-center"><div class="pami-orb"><Sparkles :size="26" /></div><h1>今天想创建什么？</h1><p>描述你的业务需求，我会为你规划 Agent 与工作流。</p></div>
+      <PromptComposer v-model="composerDraft" :busy="busy" @submit="creation.sendMessage" @stop="creation.stopTurn" />
+    </template>
+    <template v-else>
+      <div ref="threadEl" class="message-thread" aria-live="polite">
+        <div v-for="message in session?.messages ?? []" :key="message.id" class="message-row" :class="message.role">
+          <div v-if="message.role === 'assistant'" class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><p>{{ message.content }}</p></div>
+        </div>
+        <div v-if="pendingUserMessage" class="message-row user"><div class="message-content"><p>{{ pendingUserMessage }}</p></div></div>
+        <div v-if="busy && (streamingReply || streamingStage)" class="message-row assistant"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><p v-if="streamingReply">{{ streamingReply }}</p><div v-else class="thinking"><span></span><span></span><span></span>{{ streamingStage }}</div></div></div>
+        <div v-if="session?.solution?.plan_review" class="message-row assistant plan-message"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><PlanReviewCard :review="session.solution.plan_review" :status="session.solution.status" :busy="busy" @confirm="creation.confirmPlan" /></div></div>
+        <div v-if="session?.pending_decision" class="message-row assistant decision-message"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><ClarificationCard :decision="session.pending_decision" :busy="busy" @answer="creation.submitDecision" /></div></div>
+      </div>
+      <PromptComposer v-model="composerDraft" compact :busy="busy" @submit="creation.sendMessage" @stop="creation.stopTurn" />
+    </template>
+  </section>
+</template>
