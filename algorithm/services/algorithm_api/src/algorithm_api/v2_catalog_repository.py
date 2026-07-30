@@ -188,7 +188,7 @@ class CapabilityProjectionRepository:
                         for term in terms
                     ),
                 )
-            ).params(catalog_query=normalized)
+            )
             lexical_order = [
                 text(
                     "ts_rank(search_vector, "
@@ -198,14 +198,18 @@ class CapabilityProjectionRepository:
         else:
             lexical_statement = base_statement
             lexical_order = []
+        lexical_query = lexical_statement.order_by(
+            *lexical_order,
+            CapabilityProjectionRecord.capability_id,
+            CapabilityProjectionRecord.version,
+        ).limit(max(limit * 3, 100))
+        if normalized:
+            # Apply parameters after every clause has been attached. The rank
+            # expression also references catalog_query and would otherwise add
+            # an unbound parameter after an earlier Statement.params() call.
+            lexical_query = lexical_query.params(catalog_query=normalized)
         lexical_records = list(
-            await self.session.scalars(
-                lexical_statement.order_by(
-                    *lexical_order,
-                    CapabilityProjectionRecord.capability_id,
-                    CapabilityProjectionRecord.version,
-                ).limit(max(limit * 3, 100))
-            )
+            await self.session.scalars(lexical_query)
         )
         broad_records = list(
             await self.session.scalars(
