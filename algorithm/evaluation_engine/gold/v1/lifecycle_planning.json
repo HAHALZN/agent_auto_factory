@@ -1,0 +1,21 @@
+{
+  "schema_version": "agent-lifecycle-gold.v1",
+  "cases": [
+    {
+      "id": "literature-download",
+      "requirement": "检索并下载符合条件的论文全文",
+      "relevant_capability_ids": ["literature.search", "literature.download"],
+      "forbidden_capability_ids": ["paper.semantic-analysis"],
+      "expected_scenarios": ["literature-acquisition"],
+      "expected_outputs": ["local_document"]
+    },
+    {
+      "id": "paper-evidence-analysis",
+      "requirement": "对已上传论文进行语义分析并构建证据",
+      "relevant_capability_ids": ["artifact.bind", "document.extract", "paper.semantic-analysis"],
+      "forbidden_capability_ids": ["literature.download"],
+      "expected_scenarios": ["paper-analysis"],
+      "expected_outputs": ["evidence_graph"]
+    }
+  ]
+}

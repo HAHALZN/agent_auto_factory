@@ -44,6 +44,10 @@ def build_project_release_package(
     for override in proposal.workflow_overrides:
         if graph_hashes.get(override.workflow_id) != override.base_graph_sha256:
             raise ValueError(f"WorkflowOverride is stale: {override.workflow_id}")
+        if override.operations:
+            raise ValueError(
+                f"unsupported WorkflowOverride operations: {override.workflow_id}"
+            )
     project_diff: dict[str, object] = {
         "capability_bindings": [
             item.model_dump(mode="json") for item in proposal.capability_bindings

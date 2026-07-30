@@ -7,6 +7,7 @@ from agent_contracts import (
     AgentVersion,
     ProjectRequirements,
     ProjectSolutionRevision,
+    WorkflowOverride,
     content_sha256,
 )
 from algorithm_core.project_planning import ProjectSolutionOrchestrator
@@ -58,3 +59,23 @@ def test_project_compiler_rejects_a_silent_base_agent_upgrade() -> None:
 
     with pytest.raises(ValueError, match="base AgentVersion"):
         build_project_release_package(upgraded, revision, compiler_version="2.0.0")
+
+
+def test_project_compiler_rejects_an_override_it_cannot_apply() -> None:
+    base, revision = _revision()
+    graph = base.workflow_graphs[0]
+    override = WorkflowOverride(
+        workflow_id=graph.id,
+        base_graph_sha256=content_sha256(graph),
+        operations=[{"op": "replace", "path": "/nodes/0/config", "value": {}}],
+    )
+    proposal = revision.proposal.model_copy(update={"workflow_overrides": [override]})
+    changed = revision.model_copy(
+        update={
+            "proposal": proposal,
+            "content_hash": content_sha256(proposal),
+        }
+    )
+
+    with pytest.raises(ValueError, match="unsupported WorkflowOverride"):
+        build_project_release_package(base, changed, compiler_version="2.0.0")

@@ -117,9 +117,12 @@ class PlanningFeedbackRecord(AlgorithmBase):
 
 class PlanningQualityRecord(AlgorithmBase):
     __tablename__ = "planning_quality"
-    __table_args__ = (UniqueConstraint("workspace_id", "subject_id"),)
+    __table_args__ = (UniqueConstraint("workspace_id", "scenario_id", "subject_id"),)
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    scenario_id: Mapped[str] = mapped_column(
+        String(200), nullable=False, default="global", index=True
+    )
     subject_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
     accepted_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rejected_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

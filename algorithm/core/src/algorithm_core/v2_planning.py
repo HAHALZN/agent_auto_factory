@@ -227,6 +227,11 @@ class CandidateRetriever:
         quality_scores = await self.catalog.quality_scores(
             workspace_id=workspace_id,
             subject_ids=[item.id for item, _ in source_candidates],
+            scenario_id=(
+                str(active["scenario.id"].value)
+                if active.get("scenario.id") is not None
+                else "global"
+            ),
         )
         for capability, node_kind in source_candidates:
             if capability.status not in {"verified", "stable"}:

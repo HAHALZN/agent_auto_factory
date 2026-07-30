@@ -8,6 +8,7 @@ from agent_contracts import (
     AgentEntrypoint,
     BusinessCapabilityNode,
     BusinessCapabilityTree,
+    PlanningFeedback,
     ScenarioDesign,
     WorkflowDraft,
     WorkflowEdge,
@@ -18,6 +19,27 @@ from agent_contracts import (
     content_sha256,
 )
 from pydantic import ValidationError
+
+
+def test_planning_feedback_preserves_context_and_selection_evidence() -> None:
+    feedback = PlanningFeedback(
+        id="feedback-1",
+        workspace_id="workspace-1",
+        session_id="session-1",
+        draft_id="draft-1",
+        scenario_id="literature-download",
+        subject_ids=["paper.search", "paper.download"],
+        candidate_subject_ids=["paper.analyze", "paper.search", "paper.download"],
+        selected_subject_ids=["paper.search", "paper.download"],
+        outcome="run_succeeded",
+        replacement_reason="download path chosen instead of analysis",
+        run_result={"status": "SUCCEEDED"},
+        delivery_result={"accepted": True},
+    )
+
+    assert feedback.scenario_id == "literature-download"
+    assert feedback.selected_subject_ids == ["paper.search", "paper.download"]
+    assert feedback.delivery_result == {"accepted": True}
 
 
 def _workflow(workflow_id: str, scenario_id: str) -> WorkflowDraft:

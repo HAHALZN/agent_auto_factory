@@ -24,6 +24,7 @@ class AlgorithmSettings(BaseSettings):
     llm_model: str = ""
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_seconds: int = Field(default=120, gt=0, le=600)
+    agent_lifecycle_enabled: bool = True
 
     @property
     def is_production(self) -> bool:

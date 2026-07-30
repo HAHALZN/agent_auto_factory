@@ -221,8 +221,10 @@ class AgentVersion(StrictModel):
     capability_tree: BusinessCapabilityTree
     scenarios: list[ScenarioDesign]
     workflow_graphs: list[WorkflowGraph]
+    workflow_bindings: dict[str, str] = Field(default_factory=dict)
     entrypoints: list[AgentEntrypoint]
     dependency_locks: list[DependencyLock]
+    risk_decisions: list[RiskDecision] = Field(default_factory=list)
     evaluation_report: EvaluationReport
     compiler_version: SemanticVersion
     status: Literal["published", "deprecated"] = "published"
@@ -234,6 +236,13 @@ class AgentVersion(StrictModel):
             raise ValueError("agent version identity does not match its definition")
         if not self.evaluation_report.passed:
             raise ValueError("agent version requires a passing evaluation report")
+        graph_ids = {graph.id for graph in self.workflow_graphs}
+        unknown_graphs = set(self.workflow_bindings.values()) - graph_ids
+        if unknown_graphs:
+            raise ValueError(
+                "workflow bindings reference unknown graphs: "
+                + ", ".join(sorted(unknown_graphs))
+            )
         return self
 
 
@@ -494,3 +503,8 @@ class ConfirmProjectSolutionRequest(StrictModel):
 
 class CompileProjectSolutionRequest(ConfirmProjectSolutionRequest):
     compiler_version: SemanticVersion = "2.0.0"
+
+
+class CreateAgentEntrypointRunRequest(StrictModel):
+    entrypoint_id: str = Field(min_length=1, max_length=200)
+    input: JsonObject = Field(default_factory=dict)

@@ -32,6 +32,7 @@ x-app: &app
     JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-development-signing-key-at-least-32-bytes}
     OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://127.0.0.1:17700/api/v2/auth/oidc/callback}
     CONSOLE_URL: ${CONSOLE_URL:-http://127.0.0.1:17700}
+    AGENT_LIFECYCLE_ENABLED: ${AGENT_LIFECYCLE_ENABLED:-true}
   restart: unless-stopped
   depends_on:
     postgres:
@@ -62,6 +63,7 @@ x-algorithm: &algorithm
     LLM_MODEL: ${LLM_MODEL:-}
     LLM_API_KEY: ${LLM_API_KEY:-}
     LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+    AGENT_LIFECYCLE_ENABLED: ${AGENT_LIFECYCLE_ENABLED:-true}
     ARTIFACT_S3_ENDPOINT: http://minio:9000
     ARTIFACT_S3_BUCKET: ${MINIO_BUCKET:-agent-factory}
     ARTIFACT_S3_ACCESS_KEY: ${MINIO_ACCESS_KEY:-agent-factory}

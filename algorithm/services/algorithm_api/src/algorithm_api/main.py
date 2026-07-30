@@ -121,6 +121,21 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def agent_lifecycle_feature_gate(request: Request, call_next):  # type: ignore[no-untyped-def]
+    lifecycle_prefixes = (
+        "/internal/v2/agent-design-proposals",
+        "/internal/v2/agent-assets",
+        "/internal/v2/evolution-proposals",
+        "/internal/v2/project-solution-proposals",
+    )
+    if not settings.agent_lifecycle_enabled and request.url.path.startswith(
+        lifecycle_prefixes
+    ):
+        return JSONResponse(status_code=404, content={"detail": "Agent lifecycle is disabled"})
+    return await call_next(request)
+
+
 @app.exception_handler(AgentSessionNotFound)
 async def handle_agent_session_not_found(_: Request, exc: AgentSessionNotFound) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": f"agent session not found: {exc}"})

@@ -66,6 +66,7 @@ def _version(version_id: str, *, deployment_modes: list[str]) -> AgentVersion:
             )
         ],
         workflow_graphs=[graph],
+        workflow_bindings={"workflow-search": graph.id},
         entrypoints=[
             AgentEntrypoint(
                 id="search",

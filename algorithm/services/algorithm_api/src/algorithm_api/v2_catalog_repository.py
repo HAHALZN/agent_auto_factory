@@ -272,9 +272,11 @@ class PostgresCapabilityCatalogProjection:
         *,
         workspace_id: str,
         subject_ids: list[str],
+        scenario_id: str = "global",
     ) -> dict[str, float]:
         async with self.database.session() as session:
             return await PlanningFeedbackRepository(session).scores(
                 workspace_id=workspace_id,
                 subject_ids=subject_ids,
+                scenario_id=scenario_id,
             )

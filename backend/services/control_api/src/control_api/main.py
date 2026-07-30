@@ -33,6 +33,7 @@ from agent_contracts import (
     ConfirmAgentSolutionRequest,
     ConfirmProjectSolutionRequest,
     CreateAgentDraftRequest,
+    CreateAgentEntrypointRunRequest,
     CreateAgentRequest,
     CreateAgentSessionRequest,
     CreateProjectSolutionRequest,
@@ -86,9 +87,10 @@ from agent_sdk.db.models import (
 )
 from agent_sdk.idempotency import RedisIdempotencyMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select, text
 
+from control_api.agent_runtime import build_agent_execution_request
 from control_api.dependencies import authenticated_principal, database, redis, settings
 from control_api.project_compiler import build_project_release_package
 from control_api.release import build_workflow_release_package
@@ -119,6 +121,24 @@ app.add_middleware(
 artifact_store = ArtifactObjectStore(settings)
 AGENT_COMPILER_VERSION = "2.0.0"
 PROJECT_COMPILER_VERSION = "2.0.0"
+
+
+@app.middleware("http")
+async def agent_lifecycle_feature_gate(request: Request, call_next):  # type: ignore[no-untyped-def]
+    lifecycle_prefixes = (
+        "/api/v2/agents",
+        "/api/v2/agent-drafts",
+        "/api/v2/compile-jobs",
+        "/api/v2/agent-versions",
+        "/api/v2/projects/",
+        "/api/v2/project-solutions",
+        "/api/v2/project-releases",
+    )
+    if not settings.agent_lifecycle_enabled and request.url.path.startswith(
+        lifecycle_prefixes
+    ):
+        return JSONResponse(status_code=404, content={"detail": "Agent lifecycle is disabled"})
+    return await call_next(request)
 
 
 @app.get("/health")
@@ -743,6 +763,8 @@ async def compile_project_solution(
     principal: Annotated[Principal, Depends(authenticated_principal)],
 ) -> ProjectRelease:
     _require_role(principal, Role.BUSINESS_DESIGNER)
+    if request.compiler_version != PROJECT_COMPILER_VERSION:
+        raise HTTPException(status_code=409, detail="Unsupported Project Compiler version")
     async with database.session(workspace_id=principal.workspace_id) as session:
         solution = await session.scalar(
             select(ProjectSolutionRecord).where(
@@ -862,6 +884,84 @@ async def get_project_release(
         if record is None:
             raise HTTPException(status_code=404, detail="Project release not found")
         return _project_release(record)
+
+
+@app.post(
+    "/api/v2/agent-versions/{version_id}/runs",
+    response_model=WorkflowRunView,
+    status_code=202,
+)
+async def run_agent_version_entrypoint(
+    version_id: UUID,
+    request: CreateAgentEntrypointRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    version = await _load_agent_version(principal, version_id)
+    execution = await _agent_execution_request(
+        principal=principal,
+        version=version,
+        source_release_id=version_id,
+        request=request,
+    )
+    response = await _service_request(
+        principal=principal,
+        service="runtime",
+        method="POST",
+        path=f"/internal/v2/workflow-releases/{version_id}/runs",
+        business_task_id="workflow-run",
+        payload=execution.model_dump(mode="json"),
+    )
+    return WorkflowRunView.model_validate(response)
+
+
+@app.post(
+    "/api/v2/project-releases/{release_id}/runs",
+    response_model=WorkflowRunView,
+    status_code=202,
+)
+async def run_project_release_entrypoint(
+    release_id: UUID,
+    request: CreateAgentEntrypointRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        release = await session.scalar(
+            select(ProjectReleaseRecord).where(
+                ProjectReleaseRecord.id == release_id,
+                ProjectReleaseRecord.workspace_id == principal.workspace_id,
+                ProjectReleaseRecord.status.in_({"released", "delivered"}),
+            )
+        )
+        if release is None:
+            raise HTTPException(status_code=404, detail="Project release not found")
+        base_record = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == release.base_agent_version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+                AgentVersionRecord.manifest_sha256 == release.base_agent_version_hash,
+                AgentVersionRecord.status == "published",
+            )
+        )
+        if base_record is None:
+            raise HTTPException(status_code=409, detail="Locked base AgentVersion is unavailable")
+        version = AgentVersion.model_validate(base_record.manifest)
+    execution = await _agent_execution_request(
+        principal=principal,
+        version=version,
+        source_release_id=release_id,
+        request=request,
+    )
+    response = await _service_request(
+        principal=principal,
+        service="runtime",
+        method="POST",
+        path=f"/internal/v2/workflow-releases/{release_id}/runs",
+        business_task_id="workflow-run",
+        payload=execution.model_dump(mode="json"),
+    )
+    return WorkflowRunView.model_validate(response)
 
 
 @app.post("/api/v2/agent-sessions", response_model=AgentSessionView, status_code=201)
@@ -992,6 +1092,59 @@ async def _load_agent_version(principal: Principal, version_id: UUID) -> AgentVe
         if version is None:
             raise HTTPException(status_code=404, detail="Agent version not found")
         return AgentVersion.model_validate(version.manifest)
+
+
+async def _agent_execution_request(
+    *,
+    principal: Principal,
+    version: AgentVersion,
+    source_release_id: UUID,
+    request: CreateAgentEntrypointRunRequest,
+) -> ExecuteWorkflowRunRequest:
+    if version.compiler_version != AGENT_COMPILER_VERSION:
+        raise HTTPException(
+            status_code=409,
+            detail="AgentVersion compiler is incompatible with this runtime",
+        )
+    package_locks = {
+        (lock.subject_id, lock.version): lock
+        for lock in version.dependency_locks
+        if lock.kind == "package"
+    }
+    packages: list[CapabilityPackageSpec] = []
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        for (package_id, package_version), lock in sorted(package_locks.items()):
+            record = await session.scalar(
+                select(CapabilityPackageRecord).where(
+                    CapabilityPackageRecord.workspace_id == principal.workspace_id,
+                    CapabilityPackageRecord.package_id == package_id,
+                    CapabilityPackageRecord.version == package_version,
+                )
+            )
+            if record is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Locked Capability Package is unavailable: {package_id}",
+                )
+            package = CapabilityPackageSpec.model_validate(record.package)
+            if package.content_sha256 != lock.content_sha256:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Locked Capability Package hash changed: {package_id}",
+                )
+            packages.append(package)
+    try:
+        return build_agent_execution_request(
+            version,
+            source_release_id=str(source_release_id),
+            workspace_id=str(principal.workspace_id),
+            entrypoint_id=request.entrypoint_id,
+            input=request.input,
+            packages=packages,
+            actor_permissions=sorted(role.value for role in principal.roles),
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _project_solution_revision(
@@ -1494,21 +1647,81 @@ async def _record_run_feedback(
                 WorkflowReleaseRecord.workspace_id == principal.workspace_id,
             )
         )
-        if release is None:
-            return
-        subject_ids = sorted(
-            {
-                str(item["id"])
-                for item in release.capability_lock
-                if isinstance(item, dict) and item.get("id")
-            }
-        )
+        scenario_id = run.graph_id
+        candidate_subject_ids: list[str] = []
+        selected_subject_ids: list[str] = []
+        session_id = "published-run"
+        draft_id = run.graph_id
+        if release is not None:
+            selected_subject_ids = sorted(
+                {
+                    str(item["id"])
+                    for item in release.capability_lock
+                    if isinstance(item, dict) and item.get("id")
+                }
+            )
+            candidate_subject_ids = selected_subject_ids
+            session_id = release.session_id
+            draft_id = release.draft_id
+        else:
+            agent_record = await session.scalar(
+                select(AgentVersionRecord).where(
+                    AgentVersionRecord.id == UUID(run.release_id),
+                    AgentVersionRecord.workspace_id == principal.workspace_id,
+                )
+            )
+            project_release = None
+            if agent_record is None:
+                project_release = await session.scalar(
+                    select(ProjectReleaseRecord).where(
+                        ProjectReleaseRecord.id == UUID(run.release_id),
+                        ProjectReleaseRecord.workspace_id == principal.workspace_id,
+                    )
+                )
+                if project_release is not None:
+                    agent_record = await session.scalar(
+                        select(AgentVersionRecord).where(
+                            AgentVersionRecord.id
+                            == project_release.base_agent_version_id,
+                            AgentVersionRecord.workspace_id
+                            == principal.workspace_id,
+                        )
+                    )
+            if agent_record is None:
+                return
+            version = AgentVersion.model_validate(agent_record.manifest)
+            draft_id, scenario_id = _agent_graph_context(version, run.graph_id)
+            candidate_subject_ids = sorted(
+                lock.subject_id
+                for lock in version.dependency_locks
+                if lock.kind == "capability"
+            )
+            selected_subject_ids = candidate_subject_ids
+            session_id = version.approved_revision_id
+            if project_release is not None:
+                bindings = project_release.project_diff.get("capability_bindings")
+                if isinstance(bindings, list):
+                    candidate_subject_ids = sorted(
+                        str(item["capability_id"])
+                        for item in bindings
+                        if isinstance(item, dict) and item.get("capability_id")
+                    )
+                    selected_subject_ids = sorted(
+                        str(item["capability_id"])
+                        for item in bindings
+                        if isinstance(item, dict)
+                        and item.get("capability_id")
+                        and item.get("enabled") is True
+                    )
         feedback = PlanningFeedback(
             id=feedback_id,
             workspace_id=str(principal.workspace_id),
-            session_id=release.session_id,
-            draft_id=release.draft_id,
-            subject_ids=subject_ids,
+            session_id=session_id,
+            draft_id=draft_id,
+            scenario_id=scenario_id,
+            subject_ids=selected_subject_ids,
+            candidate_subject_ids=candidate_subject_ids,
+            selected_subject_ids=selected_subject_ids,
             outcome=outcome,
             latency_seconds=max(
                 0.0,
@@ -1519,6 +1732,11 @@ async def _record_run_feedback(
                 "release_id": run.release_id,
                 "status": run.status.value,
             },
+            run_result={
+                "run_id": run.id,
+                "status": run.status.value,
+                "error": run.error,
+            },
         )
     await _algorithm_request(
         principal=principal,
@@ -1526,6 +1744,26 @@ async def _record_run_feedback(
         path="/internal/v2/planning-feedback",
         payload=feedback.model_dump(mode="json"),
     )
+
+
+def _agent_graph_context(version: AgentVersion, graph_id: str) -> tuple[str, str]:
+    draft_id = next(
+        (
+            workflow_id
+            for workflow_id, bound_graph_id in version.workflow_bindings.items()
+            if bound_graph_id == graph_id
+        ),
+        graph_id,
+    )
+    scenario_id = next(
+        (
+            scenario.id
+            for scenario in version.scenarios
+            if draft_id in scenario.workflow_draft_ids
+        ),
+        graph_id,
+    )
+    return draft_id, scenario_id
 
 
 async def _load_release_execution(

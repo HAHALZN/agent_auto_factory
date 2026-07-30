@@ -70,6 +70,23 @@ def _capability(
     )
 
 
+class _ScenarioAwareCatalog(CapabilityCatalogProjection):
+    def __init__(self, capabilities: list[CapabilitySpec]) -> None:
+        super().__init__(capabilities)
+        self.requested_scenario: str | None = None
+
+    async def quality_scores(
+        self,
+        *,
+        workspace_id: str,
+        subject_ids: list[str],
+        scenario_id: str = "global",
+    ) -> dict[str, float]:
+        del workspace_id, subject_ids
+        self.requested_scenario = scenario_id
+        return {}
+
+
 def test_goal_compiler_preserves_explicit_business_step_dependencies() -> None:
     context = RequirementContextRevision(
         session_id="session-1",
@@ -256,6 +273,30 @@ async def test_feedback_quality_changes_deterministic_candidate_ranking() -> Non
     )
 
     assert [item.capability.id for item in candidates[:2]] == [second.id, first.id]
+
+
+@pytest.mark.asyncio
+async def test_candidate_retrieval_passes_requirement_scenario_to_quality_lookup() -> None:
+    capability = _capability("paper.download", provides=["paper_file"])
+    context = RequirementContextRevision(
+        session_id="session-scenario",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "download paper"),
+            _fact("output.fields", ["paper_file"], "string_list"),
+            _fact("scenario.id", "literature-download"),
+        ],
+    )
+    catalog = _ScenarioAwareCatalog([capability])
+
+    await CandidateRetriever(catalog).retrieve(
+        goal=GoalCompiler().compile(context),
+        context=context,
+        workspace_id="workspace-1",
+        permissions=frozenset(),
+    )
+
+    assert catalog.requested_scenario == "literature-download"
 
 
 @pytest.mark.asyncio

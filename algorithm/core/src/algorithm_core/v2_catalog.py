@@ -62,8 +62,9 @@ class CapabilityCatalogProjection:
         *,
         workspace_id: str,
         subject_ids: list[str],
+        scenario_id: str = "global",
     ) -> dict[str, float]:
-        del workspace_id
+        del workspace_id, scenario_id
         return {item: self._quality[item] for item in subject_ids if item in self._quality}
 
 
@@ -97,6 +98,7 @@ class CapabilityCatalogSearch(Protocol):
         *,
         workspace_id: str,
         subject_ids: list[str],
+        scenario_id: str = "global",
     ) -> dict[str, float]: ...
 
 
