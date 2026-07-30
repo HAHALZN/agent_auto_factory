@@ -384,6 +384,7 @@ async def stream_agent_session_turn(
                 "session.status",
                 {"stage": "understanding", "label": "正在理解业务需求"},
             )
+            payload: dict[str, object]
             if request.session_id is None:
                 yield _sse_event(
                     "session.status",
