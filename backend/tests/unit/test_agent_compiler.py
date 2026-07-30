@@ -134,7 +134,7 @@ def test_agent_release_package_is_deterministic_and_contains_all_compile_outputs
             "evaluation/report.json",
             "locks/dependencies.lock.json",
             "release/metadata.json",
-            "workflows/workflow-search/execution-plan.json",
+            "workflows/workflow-search/execution-plans/default.json",
             "workflows/workflow-search/graph.json",
         }
 
@@ -159,3 +159,34 @@ def test_agent_compiler_rejects_stale_or_unapproved_revision() -> None:
             expected_revision=1,
             expected_content_hash=approved.content_hash,
         )
+
+
+def test_agent_package_compiles_every_graph_entrypoint_without_overwriting() -> None:
+    revision = _approved_revision()
+    draft = revision.proposal.workflow_drafts[0]
+    graph = draft.graph.model_copy(
+        update={
+            "entrypoints": [
+                *draft.graph.entrypoints,
+                WorkflowEntrypoint(id="secondary", start_node="start"),
+            ]
+        }
+    )
+    changed_draft = draft.model_copy(update={"graph": graph})
+    proposal = revision.proposal.model_copy(update={"workflow_drafts": [changed_draft]})
+    changed_revision = revision.model_copy(
+        update={"proposal": proposal, "content_hash": content_sha256(proposal)}
+    )
+
+    package = build_agent_release_package(
+        changed_revision,
+        version="1.0.0",
+        dependency_locks=[],
+        evaluation_report=_evaluation(),
+        compiler_version="2.0.0",
+    )
+
+    assert set(package.execution_plans["workflow-search"]) == {"default", "secondary"}
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        assert "workflows/workflow-search/execution-plans/default.json" in archive.namelist()
+        assert "workflows/workflow-search/execution-plans/secondary.json" in archive.namelist()

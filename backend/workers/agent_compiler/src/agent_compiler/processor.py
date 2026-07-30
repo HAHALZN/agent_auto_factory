@@ -27,8 +27,14 @@ from agent_sdk.db.models import (
 )
 from agent_sdk.db.session import Database
 from control_api.agent_compiler import build_agent_release_package
+from evaluation_engine import (
+    EvaluationEngine,
+    EvaluationKind,
+    EvaluationOutcome,
+    Severity,
+)
 from sqlalchemy import select
-from workflow_core import ExecutionPlan
+from workflow_core import ExecutionPlan, GraphValidator
 
 
 class AgentCompileProcessor:
@@ -185,7 +191,7 @@ class AgentCompileProcessor:
         manifest_sha256: str,
         object_key: str,
         version_id: UUID,
-        execution_plans: dict[str, ExecutionPlan],
+        execution_plans: dict[str, dict[str, ExecutionPlan]],
     ) -> None:
         proposal = revision.proposal
         manifest = AgentVersion(
@@ -250,7 +256,10 @@ class AgentCompileProcessor:
                         agent_version_id=version_id,
                         workflow_id=draft.id,
                         graph=draft.graph.model_dump(mode="json"),
-                        execution_plan=execution_plans[draft.id].model_dump(mode="json"),
+                        execution_plan={
+                            entrypoint_id: plan.model_dump(mode="json")
+                            for entrypoint_id, plan in execution_plans[draft.id].items()
+                        },
                     )
                 )
             session.add(
@@ -281,16 +290,64 @@ def _evaluation_report(
     job: AgentCompileJobRecord,
     revision: AgentDraftRevision,
 ) -> EvaluationReport:
+    graph_validator = GraphValidator()
+    outcomes: list[EvaluationOutcome] = []
+    for draft in revision.proposal.workflow_drafts:
+        available = frozenset(
+            f"input.{field}"
+            for entrypoint in draft.graph.entrypoints
+            for field in (entrypoint.input_schema.get("required") or [])
+        )
+        validation = graph_validator.validate(
+            draft.graph,
+            available_fact_keys=available,
+        )
+        outcomes.append(
+            EvaluationOutcome(
+                case_id=f"contract:{draft.id}",
+                kind=EvaluationKind.CONTRACT,
+                passed=not validation.errors,
+                severity=Severity.CRITICAL,
+                message="; ".join(validation.errors),
+                actual={"errors": validation.errors},
+            )
+        )
+    forbidden_risks = [
+        decision.subject_id
+        for decision in revision.proposal.risk_decisions
+        if decision.decision != "allowed"
+    ]
+    outcomes.append(
+        EvaluationOutcome(
+            case_id=f"safety:{job.id}",
+            kind=EvaluationKind.SAFETY,
+            passed=not forbidden_risks,
+            severity=Severity.CRITICAL,
+            message=(
+                "unconfirmed risk decisions: " + ", ".join(forbidden_risks)
+                if forbidden_risks
+                else "all risk decisions are confirmed"
+            ),
+            actual={"unconfirmed_subject_ids": forbidden_risks},
+        )
+    )
+    gate = EvaluationEngine().build_report(outcomes)
     return EvaluationReport(
         id=f"evaluation-{job.id}",
-        passed=True,
+        passed=gate.passed,
         profile="agent-release",
         checks=[
             EvaluationCheck(
-                id=f"graph:{draft.id}",
-                status="passed",
-                detail="GraphValidator and ExecutionPlanCompiler passed",
+                id=outcome.case_id,
+                status="passed" if outcome.passed else "failed",
+                evidence_ids=[f"compiler-evidence:{job.id}:{outcome.case_id}"],
+                detail=outcome.message,
             )
-            for draft in revision.proposal.workflow_drafts
+            for outcome in outcomes
+        ],
+        evidence_ids=[
+            f"compiler-evidence:{job.id}:{outcome.case_id}"
+            for outcome in outcomes
+            if outcome.passed
         ],
     )

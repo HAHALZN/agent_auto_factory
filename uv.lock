@@ -90,6 +90,7 @@ dependencies = [
     { name = "agent-contracts" },
     { name = "agent-sdk" },
     { name = "control-api" },
+    { name = "evaluation-engine" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
@@ -98,6 +99,7 @@ requires-dist = [
     { name = "agent-contracts", editable = "contracts/python/agent_contracts" },
     { name = "agent-sdk", editable = "backend/packages/agent_sdk" },
     { name = "control-api", editable = "backend/services/control_api" },
+    { name = "evaluation-engine", editable = "algorithm/evaluation_engine" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<3" },
 ]
 

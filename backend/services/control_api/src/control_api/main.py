@@ -822,7 +822,7 @@ async def compile_project_solution(
     artifact_id = uuid4()
     object_key = (
         f"project-releases/{principal.workspace_id}/{solution.project_id}/"
-        f"{package.package_sha256}.zip"
+        f"{package.package_sha256}/{artifact_id}.zip"
     )
     await asyncio.to_thread(
         artifact_store.upload,

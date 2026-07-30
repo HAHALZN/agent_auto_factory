@@ -20,7 +20,7 @@ class AgentReleasePackage:
     content: bytes
     manifest_sha256: str
     package_sha256: str
-    execution_plans: dict[str, ExecutionPlan]
+    execution_plans: dict[str, dict[str, ExecutionPlan]]
 
 
 def validate_approved_revision(
@@ -63,27 +63,28 @@ def build_agent_release_package(
         raise ValueError("all Agent risk decisions must be allowed before release")
     _validate_dependency_locks(revision, dependency_locks)
 
-    draft_by_id = {draft.id: draft for draft in proposal.workflow_drafts}
     graph_validator = GraphValidator()
     plan_compiler = ExecutionPlanCompiler(graph_validator)
-    execution_plans: dict[str, ExecutionPlan] = {}
-    for entrypoint in sorted(proposal.entrypoints, key=lambda item: item.id):
-        draft = draft_by_id[entrypoint.workflow_draft_id]
+    execution_plans: dict[str, dict[str, ExecutionPlan]] = {}
+    for draft in sorted(proposal.workflow_drafts, key=lambda item: item.id):
         if draft.pending_decision is not None or draft.validation_errors:
             raise ValueError(f"workflow {draft.id} is not ready for compilation")
-        available = frozenset(
-            f"input.{field}" for field in (entrypoint.input_schema.get("required") or [])
-        )
-        graph_validator.validate(
-            draft.graph,
-            available_fact_keys=available,
-            raise_on_error=True,
-        )
-        execution_plans[draft.id] = plan_compiler.compile(
-            draft.graph,
-            entrypoint_id=entrypoint.workflow_entrypoint_id,
-            available_fact_keys=available,
-        )
+        execution_plans[draft.id] = {}
+        for graph_entrypoint in sorted(draft.graph.entrypoints, key=lambda item: item.id):
+            available = frozenset(
+                f"input.{field}"
+                for field in (graph_entrypoint.input_schema.get("required") or [])
+            )
+            graph_validator.validate(
+                draft.graph,
+                available_fact_keys=available,
+                raise_on_error=True,
+            )
+            execution_plans[draft.id][graph_entrypoint.id] = plan_compiler.compile(
+                draft.graph,
+                entrypoint_id=graph_entrypoint.id,
+                available_fact_keys=available,
+            )
 
     manifest = {
         "schema_version": "agent.release.v2",
@@ -123,11 +124,12 @@ def build_agent_release_package(
         )
         for draft in sorted(proposal.workflow_drafts, key=lambda item: item.id):
             _write_json(archive, f"workflows/{draft.id}/graph.json", draft.graph)
-            _write_json(
-                archive,
-                f"workflows/{draft.id}/execution-plan.json",
-                execution_plans[draft.id],
-            )
+            for entrypoint_id, execution_plan in sorted(execution_plans[draft.id].items()):
+                _write_json(
+                    archive,
+                    f"workflows/{draft.id}/execution-plans/{entrypoint_id}.json",
+                    execution_plan,
+                )
         _write_json(
             archive,
             "locks/dependencies.lock.json",

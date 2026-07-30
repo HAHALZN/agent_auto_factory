@@ -79,3 +79,17 @@ def test_project_compiler_rejects_an_override_it_cannot_apply() -> None:
 
     with pytest.raises(ValueError, match="unsupported WorkflowOverride"):
         build_project_release_package(base, changed, compiler_version="2.0.0")
+
+
+def test_project_compiler_rejects_disabling_a_capability_still_used_by_base_graph() -> None:
+    base, revision = _revision()
+    disabled = revision.proposal.capability_bindings[0].model_copy(
+        update={"binding_type": "disabled", "enabled": False}
+    )
+    proposal = revision.proposal.model_copy(update={"capability_bindings": [disabled]})
+    changed = revision.model_copy(
+        update={"proposal": proposal, "content_hash": content_sha256(proposal)}
+    )
+
+    with pytest.raises(ValueError, match="disabled capability remains in base graph"):
+        build_project_release_package(base, changed, compiler_version="2.0.0")

@@ -40,6 +40,29 @@ def build_project_release_package(
         raise ValueError("base AgentVersion id or hash does not match the confirmed solution")
     if proposal.pending_decisions:
         raise ValueError("ProjectSolution has pending decisions")
+    locked_capabilities = {
+        lock.subject_id for lock in base.dependency_locks if lock.kind == "capability"
+    }
+    disabled_capabilities = {
+        binding.capability_id
+        for binding in proposal.capability_bindings
+        if not binding.enabled or binding.binding_type == "disabled"
+    }
+    unsafe_disabled = sorted(locked_capabilities.intersection(disabled_capabilities))
+    if unsafe_disabled:
+        raise ValueError(
+            "disabled capability remains in base graph dependency lock: "
+            + ", ".join(unsafe_disabled)
+        )
+    configured = sorted(
+        binding.capability_id
+        for binding in proposal.capability_bindings
+        if binding.configuration
+    )
+    if configured:
+        raise ValueError(
+            "unsupported project capability configuration: " + ", ".join(configured)
+        )
     graph_hashes = {graph.id: content_sha256(graph) for graph in base.workflow_graphs}
     for override in proposal.workflow_overrides:
         if graph_hashes.get(override.workflow_id) != override.base_graph_sha256:
