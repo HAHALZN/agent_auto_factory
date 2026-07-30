@@ -12,6 +12,7 @@ build/
 *.egg-info/
 .runtime/
 .data/
+.worktrees/
 frontend/console/node_modules/
 frontend/console/dist/
 playwright-report/
