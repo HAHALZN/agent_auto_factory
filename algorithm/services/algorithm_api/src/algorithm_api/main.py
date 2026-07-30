@@ -7,20 +7,38 @@ from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    AgentAssetIntelligenceReport,
+    AgentDesignProposal,
     AgentSessionDecisionRequest,
     AgentSessionTurnRequest,
     AgentSessionView,
+    AgentVersionDiff,
+    AnalyzeAgentAssetsRequest,
     ConfirmAgentSolutionRequest,
+    CreateAgentDesignProposalRequest,
     CreateAgentSessionRequest,
+    DiffAgentVersionsRequest,
+    EvolutionProposal,
+    MatchProjectSolutionsRequest,
     PlanningFeedback,
+    ProjectSolutionCandidates,
+    ProposeEvolutionRequest,
     RecordWorkflowReleaseResultRequest,
     RecordWorkflowSandboxResultRequest,
+    ReplanAgentDesignProposalRequest,
     SyncCapabilityCatalogRequest,
     WorkflowDraft,
 )
-from algorithm_core.v2_conversation import DeterministicConversationResponder
+from algorithm_core.agent_design import AgentDesignOrchestrator
+from algorithm_core.asset_intelligence import AgentAssetIntelligence
+from algorithm_core.project_planning import ProjectSolutionOrchestrator
+from algorithm_core.v2_conversation import (
+    ConversationResponder,
+    DeterministicConversationResponder,
+)
 from algorithm_core.v2_intent import (
     EmbeddingIntentRouter,
+    IntentRouter,
     LayeredIntentRouter,
     SessionDefaultIntentRouter,
 )
@@ -31,12 +49,14 @@ from fastapi.responses import JSONResponse
 from model_gateway import ModelGateway, ModelProfile
 from sqlalchemy import text
 
+from algorithm_api.asset_repository import AgentAssetProjectionRepository
 from algorithm_api.auth import (
     ServiceAuthenticationError,
     ServiceClaims,
     decode_business_token,
 )
 from algorithm_api.database import AlgorithmDatabase
+from algorithm_api.embeddings import OpenAICompatibleEmbeddingProvider
 from algorithm_api.settings import get_algorithm_settings
 from algorithm_api.v2_catalog_repository import (
     CapabilityProjectionRepository,
@@ -53,8 +73,20 @@ from algorithm_api.v2_repository import AgentSessionNotFound, AgentSessionReposi
 
 settings = get_algorithm_settings()
 database = AlgorithmDatabase(settings.algorithm_database_url)
-catalog = PostgresCapabilityCatalogProjection(database)
+embedding_provider = OpenAICompatibleEmbeddingProvider(
+    base_url=settings.embedding_base_url,
+    api_key=settings.embedding_api_key.get_secret_value(),
+    model=settings.embedding_model,
+    dimensions=settings.embedding_dimensions,
+)
+catalog = PostgresCapabilityCatalogProjection(
+    database,
+    embedding_provider=embedding_provider,
+)
 fallback_orchestrator = AgentCreationOrchestrator(GraphPlanner(catalog))
+fallback_agent_design_orchestrator = AgentDesignOrchestrator(GraphPlanner(catalog))
+asset_intelligence = AgentAssetIntelligence()
+project_solution_orchestrator = ProjectSolutionOrchestrator()
 
 
 class _SettingsSecretResolver:
@@ -112,6 +144,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             stack.push_async_callback(model_client.aclose)
             gateway = ModelGateway(_SettingsSecretResolver(), client=model_client)
+        model_router: IntentRouter
+        responder: ConversationResponder
         if gateway is not None and _model_is_configured():
             extractor = StructuredRequirementExtractor(gateway, _requirement_profile())
             model_router = StructuredModelIntentRouter(
@@ -128,7 +162,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             extractor = None
             model_router = SessionDefaultIntentRouter()
             responder = DeterministicConversationResponder()
-        semantic_router = model_router
+        semantic_router: IntentRouter = model_router
         if gateway is not None and _embedding_is_configured():
             semantic_router = EmbeddingIntentRouter(
                 GatewayEmbeddingProvider(gateway, _embedding_profile()),
@@ -142,6 +176,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             intent_router=LayeredIntentRouter(semantic_router),
             conversation_responder=responder,
         )
+        application.state.agent_design_orchestrator = AgentDesignOrchestrator(
+            GraphPlanner(catalog)
+        )
         try:
             yield
         finally:
@@ -153,6 +190,21 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def agent_lifecycle_feature_gate(request: Request, call_next):  # type: ignore[no-untyped-def]
+    lifecycle_prefixes = (
+        "/internal/v2/agent-design-proposals",
+        "/internal/v2/agent-assets",
+        "/internal/v2/evolution-proposals",
+        "/internal/v2/project-solution-proposals",
+    )
+    if not settings.agent_lifecycle_enabled and request.url.path.startswith(
+        lifecycle_prefixes
+    ):
+        return JSONResponse(status_code=404, content={"detail": "Agent lifecycle is disabled"})
+    return await call_next(request)
 
 
 @app.exception_handler(AgentSessionNotFound)
@@ -177,10 +229,11 @@ def require_scope(
     *,
     workspace_id: str,
     request_id: str,
+    business_task_id: str = "agent-session",
 ) -> None:
     if (
         claims.workspace_id != workspace_id
-        or claims.business_task_id != "agent-session"
+        or claims.business_task_id != business_task_id
         or claims.request_id != request_id
     ):
         raise HTTPException(status_code=403, detail="service token scope mismatch")
@@ -190,14 +243,28 @@ def _orchestrator() -> AgentCreationOrchestrator:
     return getattr(app.state, "orchestrator", fallback_orchestrator)
 
 
+def _agent_design_orchestrator() -> AgentDesignOrchestrator:
+    return getattr(
+        app.state,
+        "agent_design_orchestrator",
+        fallback_agent_design_orchestrator,
+    )
+
+
 def _authorize(
     authorization: str | None,
     *,
     workspace_id: str,
     request_id: str,
+    business_task_id: str = "agent-session",
 ) -> ServiceClaims:
     claims = authenticate(authorization)
-    require_scope(claims, workspace_id=workspace_id, request_id=request_id)
+    require_scope(
+        claims,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id=business_task_id,
+    )
     return claims
 
 
@@ -225,11 +292,182 @@ async def sync_capability_catalog(
 ) -> dict[str, object]:
     _authorize(authorization, workspace_id=workspace_id, request_id=request_id)
     async with database.session() as session:
-        count = await CapabilityProjectionRepository(session).replace_scope(
+        count = await CapabilityProjectionRepository(
+            session,
+            embedding_provider=embedding_provider,
+        ).replace_scope(
             workspace_id=workspace_id,
             packages=request.packages,
         )
     return {"status": "synchronized", "count": count}
+
+
+@app.post(
+    "/internal/v2/agent-design-proposals",
+    response_model=AgentDesignProposal,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_agent_design_proposal(
+    request: CreateAgentDesignProposalRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentDesignProposal:
+    claims = _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-design",
+    )
+    permissions = frozenset(claims.permissions) & frozenset(
+        request.permissions or claims.permissions
+    )
+    return await _agent_design_orchestrator().generate(
+        proposal_id=request.proposal_id or f"proposal-{uuid4()}",
+        workspace_id=workspace_id,
+        context=request.context,
+        permissions=permissions,
+    )
+
+
+@app.post(
+    "/internal/v2/agent-design-proposals/{proposal_id}/replan",
+    response_model=AgentDesignProposal,
+)
+async def replan_agent_design_proposal(
+    proposal_id: str,
+    request: ReplanAgentDesignProposalRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentDesignProposal:
+    claims = _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-design",
+    )
+    permissions = frozenset(claims.permissions) & frozenset(
+        request.permissions or claims.permissions
+    )
+    return await _agent_design_orchestrator().generate(
+        proposal_id=proposal_id,
+        workspace_id=workspace_id,
+        context=request.context,
+        permissions=permissions,
+    )
+
+
+@app.post(
+    "/internal/v2/agent-assets/analyze",
+    response_model=AgentAssetIntelligenceReport,
+)
+async def analyze_agent_assets(
+    request: AnalyzeAgentAssetsRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentAssetIntelligenceReport:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-assets",
+    )
+    async with database.session() as session:
+        repository = AgentAssetProjectionRepository(session)
+        cached = await repository.get(workspace_id=workspace_id, request=request)
+        if cached is not None:
+            return cached
+        report = asset_intelligence.analyze(
+            request.version,
+            delivery_evidence=request.delivery_evidence,
+            deprecated_capabilities=frozenset(request.deprecated_capabilities),
+        )
+        await repository.put(
+            workspace_id=workspace_id,
+            request=request,
+            report=report,
+        )
+        return report
+
+
+@app.post(
+    "/internal/v2/agent-assets/diff",
+    response_model=AgentVersionDiff,
+)
+async def diff_agent_versions(
+    request: DiffAgentVersionsRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentVersionDiff:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-assets",
+    )
+    return asset_intelligence.diff(request.previous, request.current)
+
+
+@app.post(
+    "/internal/v2/evolution-proposals",
+    response_model=EvolutionProposal | None,
+)
+async def propose_agent_evolution(
+    request: ProposeEvolutionRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> EvolutionProposal | None:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-assets",
+    )
+    proposal = asset_intelligence.propose_evolution(
+        request.version,
+        customization_id=request.customization_id,
+        source_project_solution_versions=request.source_project_solution_versions,
+        reuse_evidence=request.reuse_evidence,
+    )
+    if proposal is not None:
+        async with database.session() as session:
+            await AgentAssetProjectionRepository(session).save_evolution(
+                workspace_id=workspace_id,
+                proposal=proposal,
+            )
+    return proposal
+
+
+@app.post(
+    "/internal/v2/project-solution-proposals",
+    response_model=ProjectSolutionCandidates,
+)
+async def propose_project_solutions(
+    request: MatchProjectSolutionsRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> ProjectSolutionCandidates:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="project-solution",
+    )
+    return ProjectSolutionCandidates(
+        proposals=project_solution_orchestrator.propose(
+            proposal_id=request.proposal_id,
+            project_id=request.project_id,
+            workspace_id=workspace_id,
+            requirements=request.requirements,
+            candidate_versions=request.candidate_versions,
+            limit=request.limit,
+        )
+    )
 
 
 @app.post(

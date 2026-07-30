@@ -57,6 +57,14 @@ async def prepare() -> None:
             await connection.execute(
                 f'CREATE DATABASE "{algorithm_database}" OWNER algorithm_service'
             )
+        algorithm_connection = await asyncpg.connect(
+            database_url,
+            database=algorithm_database,
+        )
+        try:
+            await algorithm_connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        finally:
+            await algorithm_connection.close()
     finally:
         await connection.close()
 

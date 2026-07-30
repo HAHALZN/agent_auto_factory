@@ -74,13 +74,14 @@ class AgentSessionRepository:
         owner_subject: str,
         client_session_id: str,
     ) -> AgentSessionRecord | None:
-        return await self.session.scalar(
+        record: AgentSessionRecord | None = await self.session.scalar(
             select(AgentSessionRecord).where(
                 AgentSessionRecord.workspace_id == workspace_id,
                 AgentSessionRecord.owner_subject == owner_subject,
                 AgentSessionRecord.client_session_id == client_session_id,
             )
         )
+        return record
 
     async def save(self, record: AgentSessionRecord, view: AgentSessionView) -> None:
         if view.requirement_context.revision < record.current_requirement_revision:

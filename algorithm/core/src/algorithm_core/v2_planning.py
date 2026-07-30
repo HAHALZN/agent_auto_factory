@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from itertools import pairwise
 
 from agent_contracts import (
     AgentPlanReview,
@@ -228,6 +227,11 @@ class CandidateRetriever:
         quality_scores = await self.catalog.quality_scores(
             workspace_id=workspace_id,
             subject_ids=[item.id for item, _ in source_candidates],
+            scenario_id=(
+                str(active["scenario.id"].value)
+                if active.get("scenario.id") is not None
+                else "global"
+            ),
         )
         for capability, node_kind in source_candidates:
             if capability.status not in {"verified", "stable"}:
@@ -687,12 +691,19 @@ def _build_graph(
             output_schema=_object_schema(initial_fields, initial_fields),
         )
     ]
+    entry_node_by_index: dict[int, str] = {}
+    capability_node_by_index: dict[int, str] = {}
     for index, item in enumerate(selected, start=1):
         capability = item.capability
+        capability_node_id = _node_id(index, capability.id)
+        capability_node_by_index[index] = capability_node_id
+        entry_node_by_index[index] = capability_node_id
         if capability.risk.approval_required:
+            approval_node_id = f"approval_{index}_{_slug(capability.id)}"
+            entry_node_by_index[index] = approval_node_id
             nodes.append(
                 WorkflowNode(
-                    id=f"approval_{index}_{_slug(capability.id)}",
+                    id=approval_node_id,
                     kind=WorkflowNodeKind.HUMAN_TASK,
                     config={
                         "subject_id": capability.id,
@@ -703,7 +714,7 @@ def _build_graph(
             )
         nodes.append(
             WorkflowNode(
-                id=_node_id(index, capability.id),
+                id=capability_node_id,
                 kind=item.node_kind,
                 ref=WorkflowNodeRef(
                     id=capability.id,
@@ -723,17 +734,50 @@ def _build_graph(
                 },
             )
         )
-    nodes.append(WorkflowNode(id="end", kind=WorkflowNodeKind.END))
-    node_ids = [node.id for node in nodes]
-    edges = [
-        WorkflowEdge(
-            id=f"edge_{index}",
-            source=source,
-            target=target,
-            control=WorkflowControl(type="success"),
+    predecessor_indexes = _capability_predecessors(goal, selected)
+    edges: list[WorkflowEdge] = []
+
+    def add_edge(source: str, target: str) -> None:
+        edges.append(
+            WorkflowEdge(
+                id=f"edge_{len(edges) + 1}",
+                source=source,
+                target=target,
+                control=WorkflowControl(type="success"),
+            )
         )
-        for index, (source, target) in enumerate(pairwise(node_ids), start=1)
-    ]
+
+    for index, item in enumerate(selected, start=1):
+        target = entry_node_by_index[index]
+        predecessors = predecessor_indexes[index]
+        if not predecessors:
+            add_edge("start", target)
+        elif len(predecessors) == 1:
+            add_edge(capability_node_by_index[next(iter(predecessors))], target)
+        else:
+            join_id = f"join_{index}_{_slug(item.capability.id)}"
+            nodes.append(
+                WorkflowNode(
+                    id=join_id,
+                    kind=WorkflowNodeKind.JOIN,
+                    config={"mode": "AND"},
+                    metadata={"generated_by": "goal_dag", "stage": "join"},
+                )
+            )
+            for predecessor in sorted(predecessors):
+                add_edge(capability_node_by_index[predecessor], join_id)
+            add_edge(join_id, target)
+        if target != capability_node_by_index[index]:
+            add_edge(target, capability_node_by_index[index])
+
+    consumed = {
+        predecessor
+        for predecessors in predecessor_indexes.values()
+        for predecessor in predecessors
+    }
+    nodes.append(WorkflowNode(id="end", kind=WorkflowNodeKind.END))
+    for index in sorted(set(capability_node_by_index) - consumed):
+        add_edge(capability_node_by_index[index], "end")
     graph_id = _slug(goal.description) or "agent-workflow"
     return WorkflowGraph(
         id=graph_id,
@@ -766,6 +810,59 @@ def _build_graph(
             ],
         },
     )
+
+
+def _capability_predecessors(
+    goal: GoalDAG,
+    selected: list[RetrievedCandidate],
+) -> dict[int, set[int]]:
+    predecessors: dict[int, set[int]] = {
+        index: set() for index in range(1, len(selected) + 1)
+    }
+    for index, item in enumerate(selected, start=1):
+        for required_field in item.capability.requires:
+            providers = [
+                provider_index
+                for provider_index, provider in enumerate(selected[: index - 1], start=1)
+                if required_field in provider.capability.provides
+            ]
+            if providers:
+                predecessors[index].add(providers[-1])
+
+    goal_mapping: dict[str, int] = {}
+    unused = set(range(1, len(selected) + 1))
+    for goal_node in goal.nodes:
+        scored = [
+            (
+                _semantic_overlap(
+                    _terms(goal_node.description),
+                    _terms(
+                        " ".join(
+                            [
+                                selected[index - 1].capability.id,
+                                *selected[index - 1].capability.planning.intents,
+                            ]
+                        )
+                    ),
+                ),
+                index,
+            )
+            for index in unused
+        ]
+        score, mapped_index = max(scored, default=(0.0, 0))
+        if score <= 0:
+            continue
+        goal_mapping[goal_node.id] = mapped_index
+        unused.remove(mapped_index)
+    for goal_node in goal.nodes:
+        target = goal_mapping.get(goal_node.id)
+        if target is None:
+            continue
+        for dependency in goal_node.depends_on:
+            source = goal_mapping.get(dependency)
+            if source is not None and source < target:
+                predecessors[target].add(source)
+    return predecessors
 
 
 def _pending_decision(

@@ -523,7 +523,11 @@ class PlanningFeedback(StrictModel):
     workspace_id: str
     session_id: str
     draft_id: str
+    scenario_id: str = "global"
     subject_ids: list[str] = Field(default_factory=list)
+    candidate_subject_ids: list[str] = Field(default_factory=list)
+    selected_subject_ids: list[str] = Field(default_factory=list)
+    replacement_reason: str | None = None
     outcome: Literal[
         "plan_accepted",
         "plan_rejected",
@@ -535,6 +539,9 @@ class PlanningFeedback(StrictModel):
     ]
     cost: float = Field(default=0, ge=0)
     latency_seconds: float = Field(default=0, ge=0)
+    sandbox_result: JsonObject = Field(default_factory=dict)
+    run_result: JsonObject = Field(default_factory=dict)
+    delivery_result: JsonObject = Field(default_factory=dict)
     detail: JsonObject = Field(default_factory=dict)
     occurred_at: datetime | None = None
 

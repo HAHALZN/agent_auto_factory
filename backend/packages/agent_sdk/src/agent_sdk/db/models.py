@@ -109,6 +109,211 @@ class WorkflowReleaseRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     published_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
 
+class AgentRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agents"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "definition_id",
+            name="uq_agents_workspace_definition",
+        ),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    definition_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    definition: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class AgentDraftRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agent_drafts"
+    __table_args__ = ({"schema": "control"},)
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    agent_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("control.agents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    current_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class AgentDraftRevisionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agent_draft_revisions"
+    __table_args__ = (
+        UniqueConstraint("draft_id", "revision", name="uq_agent_draft_revisions_revision"),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    agent_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("control.agents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    draft_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("control.agent_drafts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    proposal: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    approved_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentCompileJobRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agent_compile_jobs"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_agent_compile_jobs_idempotency"),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    agent_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    draft_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    revision_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    requested_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    compiler_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
+    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    claimed_by: Mapped[str | None] = mapped_column(String(200))
+    result_version_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    requested_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class AgentVersionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agent_versions"
+    __table_args__ = (
+        UniqueConstraint(
+            "agent_id",
+            "version",
+            name="uq_agent_versions_agent_version",
+        ),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    agent_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    version: Mapped[str] = mapped_column(String(50), nullable=False)
+    approved_revision_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    approved_content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    manifest: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    package_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    compiler_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    published_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class AgentVersionScenarioRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agent_version_scenarios"
+    __table_args__ = (
+        UniqueConstraint(
+            "agent_version_id",
+            "scenario_id",
+            name="uq_agent_version_scenarios_scenario",
+        ),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    agent_version_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    scenario_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    scenario: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class AgentVersionWorkflowRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agent_version_workflows"
+    __table_args__ = (
+        UniqueConstraint(
+            "agent_version_id",
+            "workflow_id",
+            name="uq_agent_version_workflows_workflow",
+        ),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    agent_version_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    workflow_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    graph: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    execution_plan: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class AgentEvaluationReportRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "agent_evaluation_reports"
+    __table_args__ = ({"schema": "control"},)
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    agent_version_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    passed: Mapped[bool] = mapped_column(nullable=False, index=True)
+
+
+class ProjectSolutionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "project_solutions"
+    __table_args__ = ({"schema": "control"},)
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    project_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    current_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class ProjectSolutionRevisionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "project_solution_revisions"
+    __table_args__ = (
+        UniqueConstraint("solution_id", "revision", name="uq_project_solution_revision"),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    solution_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("control.project_solutions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    proposal: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    confirmed_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProjectReleaseRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "project_releases"
+    __table_args__ = (
+        UniqueConstraint(
+            "solution_revision_id",
+            name="uq_project_releases_solution_revision",
+        ),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    project_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    solution_revision_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    base_agent_version_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    base_agent_version_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    project_diff: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    package_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    compiler_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    released_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
 class Artifact(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "artifacts"
     __table_args__ = {"schema": "runtime"}

@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=120, gt=0)
     secret_provider: Literal["disabled", "environment"] = "disabled"  # noqa: S105
     secret_environment_prefix: str = "AGENT_FACTORY_SECRET_"  # noqa: S105
+    agent_lifecycle_enabled: bool = True
 
     @property
     def is_production(self) -> bool:

@@ -117,9 +117,12 @@ class PlanningFeedbackRecord(AlgorithmBase):
 
 class PlanningQualityRecord(AlgorithmBase):
     __tablename__ = "planning_quality"
-    __table_args__ = (UniqueConstraint("workspace_id", "subject_id"),)
+    __table_args__ = (UniqueConstraint("workspace_id", "scenario_id", "subject_id"),)
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    scenario_id: Mapped[str] = mapped_column(
+        String(200), nullable=False, default="global", index=True
+    )
     subject_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
     accepted_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rejected_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -130,4 +133,28 @@ class PlanningQualityRecord(AlgorithmBase):
     total_latency_seconds: Mapped[float] = mapped_column(nullable=False, default=0.0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AgentAssetProjectionRecord(AlgorithmBase):
+    __tablename__ = "agent_asset_projections"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    agent_version_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    source_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class EvolutionProposalRecord(AlgorithmBase):
+    __tablename__ = "evolution_proposals"
+    id: Mapped[str] = mapped_column(String(300), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    target_agent_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    proposal: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )

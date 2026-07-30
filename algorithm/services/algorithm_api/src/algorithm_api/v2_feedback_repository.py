@@ -32,12 +32,13 @@ class PlanningFeedbackRepository:
         for subject_id in sorted(set(feedback.subject_ids)):
             quality = insert(PlanningQualityRecord).values(
                 workspace_id=feedback.workspace_id,
+                scenario_id=feedback.scenario_id,
                 subject_id=subject_id,
                 **increments,
             )
             await self.session.execute(
                 quality.on_conflict_do_update(
-                    index_elements=["workspace_id", "subject_id"],
+                    index_elements=["workspace_id", "scenario_id", "subject_id"],
                     set_={
                         key: getattr(PlanningQualityRecord, key) + value
                         for key, value in increments.items()
@@ -50,12 +51,14 @@ class PlanningFeedbackRepository:
         *,
         workspace_id: str,
         subject_ids: list[str],
+        scenario_id: str = "global",
     ) -> dict[str, float]:
         if not subject_ids:
             return {}
         rows = await self.session.scalars(
             select(PlanningQualityRecord).where(
                 PlanningQualityRecord.workspace_id == workspace_id,
+                PlanningQualityRecord.scenario_id == scenario_id,
                 PlanningQualityRecord.subject_id.in_(subject_ids),
             )
         )

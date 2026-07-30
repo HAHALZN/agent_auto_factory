@@ -38,7 +38,7 @@ migration-check:
   stage: test
   image: ghcr.io/astral-sh/uv:python3.11-bookworm-slim
   services:
-    - name: postgres:16-bookworm
+    - name: pgvector/pgvector:pg16-bookworm
       alias: postgres
   variables:
     POSTGRES_DB: agent_factory

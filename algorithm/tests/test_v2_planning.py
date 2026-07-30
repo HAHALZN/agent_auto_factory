@@ -70,6 +70,23 @@ def _capability(
     )
 
 
+class _ScenarioAwareCatalog(CapabilityCatalogProjection):
+    def __init__(self, capabilities: list[CapabilitySpec]) -> None:
+        super().__init__(capabilities)
+        self.requested_scenario: str | None = None
+
+    async def quality_scores(
+        self,
+        *,
+        workspace_id: str,
+        subject_ids: list[str],
+        scenario_id: str = "global",
+    ) -> dict[str, float]:
+        del workspace_id, subject_ids
+        self.requested_scenario = scenario_id
+        return {}
+
+
 def test_goal_compiler_preserves_explicit_business_step_dependencies() -> None:
     context = RequirementContextRevision(
         session_id="session-1",
@@ -278,3 +295,80 @@ async def test_dynamic_agent_is_not_a_default_zero_progress_plan() -> None:
     assert not review.items
     assert review.pending_decision is not None
     assert review.pending_decision.fact_key == "output.fields"
+
+
+@pytest.mark.asyncio
+async def test_candidate_retrieval_passes_requirement_scenario_to_quality_lookup() -> None:
+    capability = _capability("paper.download", provides=["paper_file"])
+    context = RequirementContextRevision(
+        session_id="session-scenario",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "download paper"),
+            _fact("output.fields", ["paper_file"], "string_list"),
+            _fact("scenario.id", "literature-download"),
+        ],
+    )
+    catalog = _ScenarioAwareCatalog([capability])
+
+    await CandidateRetriever(catalog).retrieve(
+        goal=GoalCompiler().compile(context),
+        context=context,
+        workspace_id="workspace-1",
+        permissions=frozenset(),
+    )
+
+    assert catalog.requested_scenario == "literature-download"
+
+
+@pytest.mark.asyncio
+async def test_graph_planner_preserves_parallel_dependencies_with_an_explicit_join() -> None:
+    context = RequirementContextRevision(
+        session_id="session-parallel",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "collect risk quality report"),
+            _fact(
+                "goal.steps",
+                [
+                    {"id": "collect", "description": "collect"},
+                    {"id": "risk", "description": "risk", "depends_on": ["collect"]},
+                    {"id": "quality", "description": "quality", "depends_on": ["collect"]},
+                    {
+                        "id": "report",
+                        "description": "report",
+                        "depends_on": ["risk", "quality"],
+                    },
+                ],
+                "object",
+            ),
+            _fact("input.request", "case-1"),
+            _fact("output.fields", ["report"], "string_list"),
+        ],
+    )
+    draft = await GraphPlanner(
+        CapabilityCatalogProjection(
+            [
+                _capability("collect", requires=["request"], provides=["shared"]),
+                _capability("risk", requires=["shared"], provides=["risk_result"]),
+                _capability("quality", requires=["shared"], provides=["quality_result"]),
+                _capability(
+                    "report",
+                    requires=["risk_result", "quality_result"],
+                    provides=["report"],
+                ),
+            ]
+        )
+    ).plan(
+        session_id="session-parallel",
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    join = next(node for node in draft.graph.nodes if node.kind is WorkflowNodeKind.JOIN)
+    incoming = {edge.source for edge in draft.graph.edges if edge.target == join.id}
+    outgoing = {edge.target for edge in draft.graph.edges if edge.source == join.id}
+    assert incoming == {"step_2_quality", "step_3_risk"}
+    assert outgoing == {"step_4_report"}
+    assert not draft.validation_errors

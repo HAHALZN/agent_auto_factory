@@ -1,5 +1,8 @@
 """V2 algorithm authority: facts, catalog retrieval, risk and graph planning."""
 
+from algorithm_core.agent_design import AgentDesignOrchestrator
+from algorithm_core.asset_intelligence import AgentAssetIntelligence
+from algorithm_core.project_planning import ProjectSolutionOrchestrator
 from algorithm_core.v2_catalog import (
     CapabilityCatalogProjection,
     CapabilityCatalogSearch,
@@ -32,7 +35,9 @@ from algorithm_core.v2_planning import (
 from algorithm_core.v2_risk import RiskEvaluator
 
 __all__ = [
+    "AgentAssetIntelligence",
     "AgentCreationOrchestrator",
+    "AgentDesignOrchestrator",
     "BeamSearchPlanner",
     "CandidateRetriever",
     "CapabilityCatalogProjection",
@@ -49,6 +54,7 @@ __all__ = [
     "GraphPlanner",
     "IntentRouter",
     "LayeredIntentRouter",
+    "ProjectSolutionOrchestrator",
     "RequirementExtraction",
     "RequirementExtractor",
     "RequirementLedger",

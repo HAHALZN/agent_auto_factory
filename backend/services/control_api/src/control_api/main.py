@@ -5,28 +5,54 @@ import io
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    AcceptEvolutionProposalRequest,
+    AgentAssetIntelligenceReport,
+    AgentCompileJobView,
+    AgentDesignProposal,
+    AgentDraftRevision,
+    AgentDraftView,
     AgentSessionDecisionRequest,
     AgentSessionStreamRequest,
     AgentSessionTurnRequest,
     AgentSessionView,
+    AgentVersion,
+    AgentVersionDiff,
+    AgentView,
+    AnalyzeAgentAssetsRequest,
+    ApproveAgentDraftRevisionRequest,
     CapabilityCatalogView,
     CapabilityPackageLock,
     CapabilityPackageSpec,
+    CompileAgentDraftRequest,
+    CompileProjectSolutionRequest,
     ConfirmAgentSolutionRequest,
+    ConfirmProjectSolutionRequest,
+    CreateAgentDraftRequest,
+    CreateAgentEntrypointRunRequest,
+    CreateAgentRequest,
     CreateAgentSessionRequest,
+    CreateProjectSolutionRequest,
     CreateWorkflowReleaseRequest,
     CreateWorkflowRunRequest,
     CreateWorkflowSandboxRunRequest,
+    DiffAgentVersionsRequest,
     ExecuteWorkflowRunRequest,
     ExecuteWorkflowSandboxRequest,
     LocalTokenRequest,
     LocalTokenResponse,
+    MatchProjectSolutionsRequest,
+    PendingDecision,
     PlanningFeedback,
+    ProjectRelease,
+    ProjectSolutionCandidates,
+    ProjectSolutionRevision,
+    ProjectSolutionView,
     RegisterCapabilityPackageRequest,
     ResumeWorkflowRunRequest,
     Role,
@@ -37,6 +63,7 @@ from agent_contracts import (
     WorkflowRunEventsView,
     WorkflowRunView,
     WorkflowSandboxRunView,
+    content_sha256,
 )
 from agent_sdk.artifacts import ArtifactObjectStore
 from agent_sdk.auth import (
@@ -46,18 +73,28 @@ from agent_sdk.auth import (
     issue_service_token,
 )
 from agent_sdk.db.models import (
+    AgentCompileJobRecord,
+    AgentDraftRecord,
+    AgentDraftRevisionRecord,
+    AgentRecord,
+    AgentVersionRecord,
     Artifact,
     CapabilityPackageRecord,
     Membership,
+    ProjectReleaseRecord,
+    ProjectSolutionRecord,
+    ProjectSolutionRevisionRecord,
     User,
     WorkflowReleaseRecord,
 )
 from agent_sdk.idempotency import RedisIdempotencyMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select, text
 
+from control_api.agent_runtime import build_agent_execution_request
 from control_api.dependencies import authenticated_principal, database, redis, settings
+from control_api.project_compiler import build_project_release_package
 from control_api.release import build_workflow_release_package
 
 
@@ -84,6 +121,27 @@ app.add_middleware(
     },
 )
 artifact_store = ArtifactObjectStore(settings)
+AGENT_COMPILER_VERSION = "2.0.0"
+PROJECT_COMPILER_VERSION = "2.0.0"
+
+
+@app.middleware("http")
+async def agent_lifecycle_feature_gate(request: Request, call_next):  # type: ignore[no-untyped-def]
+    lifecycle_prefixes = (
+        "/api/v2/agents",
+        "/api/v2/agent-drafts",
+        "/api/v2/compile-jobs",
+        "/api/v2/agent-versions",
+        "/api/v2/projects/",
+        "/api/v2/project-solutions",
+        "/api/v2/project-releases",
+        "/api/v2/evolution-proposals",
+    )
+    if not settings.agent_lifecycle_enabled and request.url.path.startswith(
+        lifecycle_prefixes
+    ):
+        return JSONResponse(status_code=404, content={"detail": "Agent lifecycle is disabled"})
+    return await call_next(request)
 
 
 @app.get("/health")
@@ -224,6 +282,7 @@ async def _algorithm_request(
     method: str,
     path: str,
     payload: dict[str, object] | None = None,
+    business_task_id: str | None = None,
 ) -> dict[str, object]:
     return await _service_request(
         principal=principal,
@@ -231,6 +290,7 @@ async def _algorithm_request(
         method=method,
         path=path,
         payload=payload,
+        business_task_id=business_task_id,
     )
 
 
@@ -316,6 +376,695 @@ async def register_capability_package(
     return package
 
 
+@app.post("/api/v2/agents", response_model=AgentView, status_code=201)
+async def create_agent(
+    request: CreateAgentRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        existing = await session.scalar(
+            select(AgentRecord).where(
+                AgentRecord.workspace_id == principal.workspace_id,
+                AgentRecord.definition_id == request.definition.id,
+            )
+        )
+        if existing is not None:
+            raise HTTPException(status_code=409, detail="Agent definition id already exists")
+        record = AgentRecord(
+            workspace_id=principal.workspace_id,
+            definition_id=request.definition.id,
+            definition=request.definition.model_dump(mode="json"),
+            status="draft",
+            created_by=principal.user_id,
+        )
+        session.add(record)
+        await session.flush()
+        return _agent_view(record)
+
+
+@app.post("/api/v2/agents/{agent_id}/drafts", response_model=AgentDraftView, status_code=201)
+async def create_agent_draft(
+    agent_id: UUID,
+    request: CreateAgentDraftRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentDraftView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        agent = await session.scalar(
+            select(AgentRecord).where(
+                AgentRecord.id == agent_id,
+                AgentRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if agent is None:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        if request.proposal.agent.id != agent.definition_id:
+            raise HTTPException(status_code=409, detail="Proposal belongs to another Agent")
+        if request.proposal.workspace_id != str(principal.workspace_id):
+            raise HTTPException(status_code=403, detail="Proposal workspace scope mismatch")
+        draft = AgentDraftRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=agent.id,
+            status="AWAITING_APPROVAL",
+            current_revision=1,
+            created_by=principal.user_id,
+        )
+        session.add(draft)
+        await session.flush()
+        revision = AgentDraftRevisionRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=agent.id,
+            draft_id=draft.id,
+            revision=1,
+            content_hash=content_sha256(request.proposal),
+            proposal=request.proposal.model_dump(mode="json"),
+            status="awaiting_approval",
+        )
+        session.add(revision)
+        await session.flush()
+        return _agent_draft_view(draft, revision)
+
+
+@app.post(
+    "/api/v2/agent-drafts/{draft_id}/revisions/{revision}/approve",
+    response_model=AgentDraftView,
+)
+async def approve_agent_draft_revision(
+    draft_id: UUID,
+    revision: int,
+    request: ApproveAgentDraftRevisionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentDraftView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if request.revision != revision:
+        raise HTTPException(status_code=409, detail="stale revision number")
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        draft = await session.scalar(
+            select(AgentDraftRecord)
+            .where(
+                AgentDraftRecord.id == draft_id,
+                AgentDraftRecord.workspace_id == principal.workspace_id,
+            )
+            .with_for_update()
+        )
+        if draft is None:
+            raise HTTPException(status_code=404, detail="Agent draft not found")
+        record = await session.scalar(
+            select(AgentDraftRevisionRecord)
+            .where(
+                AgentDraftRevisionRecord.draft_id == draft_id,
+                AgentDraftRevisionRecord.revision == revision,
+            )
+            .with_for_update()
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="Agent draft revision not found")
+        if draft.current_revision != revision or record.content_hash != request.content_hash:
+            raise HTTPException(status_code=409, detail="stale revision or content hash")
+        if record.status not in {"awaiting_approval", "approved"}:
+            raise HTTPException(status_code=409, detail="Agent draft revision cannot be approved")
+        record.status = "approved"
+        record.approved_by = principal.user_id
+        record.approved_at = datetime.now(UTC)
+        draft.status = "APPROVED"
+        await session.flush()
+        return _agent_draft_view(draft, record)
+
+
+@app.post(
+    "/api/v2/agent-drafts/{draft_id}/compile",
+    response_model=AgentCompileJobView,
+    status_code=202,
+)
+async def compile_agent_draft(
+    draft_id: UUID,
+    request: CompileAgentDraftRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentCompileJobView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        draft = await session.scalar(
+            select(AgentDraftRecord)
+            .where(
+                AgentDraftRecord.id == draft_id,
+                AgentDraftRecord.workspace_id == principal.workspace_id,
+            )
+            .with_for_update()
+        )
+        if draft is None:
+            raise HTTPException(status_code=404, detail="Agent draft not found")
+        revision = await session.scalar(
+            select(AgentDraftRevisionRecord).where(
+                AgentDraftRevisionRecord.draft_id == draft_id,
+                AgentDraftRevisionRecord.revision == request.revision,
+            )
+        )
+        if revision is None:
+            raise HTTPException(status_code=404, detail="Agent draft revision not found")
+        if (
+            draft.current_revision != request.revision
+            or revision.content_hash != request.content_hash
+        ):
+            raise HTTPException(status_code=409, detail="stale revision or content hash")
+        if revision.status != "approved":
+            raise HTTPException(status_code=409, detail="Agent draft revision is not approved")
+        idempotency_key = f"{revision.id}:{revision.content_hash}:{AGENT_COMPILER_VERSION}"
+        existing = await session.scalar(
+            select(AgentCompileJobRecord).where(
+                AgentCompileJobRecord.idempotency_key == idempotency_key
+            )
+        )
+        if existing is not None:
+            if existing.requested_version != request.version:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Approved revision is already compiling as another version",
+                )
+            return _agent_compile_job_view(existing)
+        published = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.agent_id == draft.agent_id,
+                AgentVersionRecord.version == request.version,
+            )
+        )
+        if published is not None:
+            raise HTTPException(status_code=409, detail="Agent version is immutable and exists")
+        job = AgentCompileJobRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=draft.agent_id,
+            draft_id=draft.id,
+            revision_id=revision.id,
+            revision=revision.revision,
+            content_hash=revision.content_hash,
+            requested_version=request.version,
+            compiler_version=AGENT_COMPILER_VERSION,
+            idempotency_key=idempotency_key,
+            status="QUEUED",
+            requested_by=principal.user_id,
+        )
+        session.add(job)
+        draft.status = "COMPILING"
+        await session.flush()
+        return _agent_compile_job_view(job)
+
+
+@app.get("/api/v2/compile-jobs/{job_id}", response_model=AgentCompileJobView)
+async def get_agent_compile_job(
+    job_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentCompileJobView:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        job = await session.scalar(
+            select(AgentCompileJobRecord).where(
+                AgentCompileJobRecord.id == job_id,
+                AgentCompileJobRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if job is None:
+            raise HTTPException(status_code=404, detail="Agent compile job not found")
+        return _agent_compile_job_view(job)
+
+
+@app.get("/api/v2/agent-versions/{version_id}", response_model=AgentVersion)
+async def get_agent_version(
+    version_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentVersion:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        version = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Agent version not found")
+        return AgentVersion.model_validate(version.manifest)
+
+
+@app.get(
+    "/api/v2/agent-versions/{version_id}/assets",
+    response_model=AgentAssetIntelligenceReport,
+)
+async def get_agent_version_assets(
+    version_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentAssetIntelligenceReport:
+    version = await _load_agent_version(principal, version_id)
+    payload = await _algorithm_request(
+        principal=principal,
+        method="POST",
+        path="/internal/v2/agent-assets/analyze",
+        payload=AnalyzeAgentAssetsRequest(version=version).model_dump(mode="json"),
+        business_task_id="agent-assets",
+    )
+    return AgentAssetIntelligenceReport.model_validate(payload)
+
+
+@app.get(
+    "/api/v2/agent-versions/{version_id}/diff/{previous_version_id}",
+    response_model=AgentVersionDiff,
+)
+async def get_agent_version_diff(
+    version_id: UUID,
+    previous_version_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentVersionDiff:
+    current = await _load_agent_version(principal, version_id)
+    previous = await _load_agent_version(principal, previous_version_id)
+    payload = await _algorithm_request(
+        principal=principal,
+        method="POST",
+        path="/internal/v2/agent-assets/diff",
+        payload=DiffAgentVersionsRequest(
+            previous=previous,
+            current=current,
+        ).model_dump(mode="json"),
+        business_task_id="agent-assets",
+    )
+    return AgentVersionDiff.model_validate(payload)
+
+
+@app.post(
+    "/api/v2/evolution-proposals/{proposal_id}/accept",
+    response_model=AgentDraftView,
+    status_code=201,
+)
+async def accept_evolution_proposal(
+    proposal_id: str,
+    request: AcceptEvolutionProposalRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentDraftView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if request.proposal.id != proposal_id:
+        raise HTTPException(status_code=409, detail="stale EvolutionProposal id")
+    if request.proposal.review_status != "proposed":
+        raise HTTPException(status_code=409, detail="EvolutionProposal cannot be accepted")
+    try:
+        version_id = UUID(request.base_agent_version_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="base_agent_version_id must be a UUID") from exc
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        version = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+                AgentVersionRecord.status == "published",
+            )
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Base AgentVersion not found")
+        manifest = AgentVersion.model_validate(version.manifest)
+        if request.proposal.target_agent_id != manifest.agent_id:
+            raise HTTPException(status_code=409, detail="EvolutionProposal targets another Agent")
+        source_revision = await session.scalar(
+            select(AgentDraftRevisionRecord).where(
+                AgentDraftRevisionRecord.id == version.approved_revision_id,
+                AgentDraftRevisionRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if source_revision is None:
+            raise HTTPException(status_code=409, detail="Base Agent revision is unavailable")
+        source_proposal = AgentDesignProposal.model_validate(source_revision.proposal)
+        evolution_decision = PendingDecision(
+            id=f"accept:{request.proposal.id}",
+            fact_key="agent.evolution_change",
+            question=(
+                "请细化并确认演进建议："
+                + request.proposal.proposed_capability_or_change
+            ),
+            suggested_answers=[request.proposal.proposed_capability_or_change],
+            graph_impact=0.8,
+            uncertainty=0.5,
+            risk=0.5,
+            user_cost=0.3,
+        )
+        evolved_proposal = source_proposal.model_copy(
+            update={
+                "id": f"{source_proposal.id}:evolution:{uuid4()}",
+                "pending_decisions": [
+                    *source_proposal.pending_decisions,
+                    evolution_decision,
+                ],
+            }
+        )
+        draft = AgentDraftRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=version.agent_id,
+            status="DRAFT",
+            current_revision=1,
+            created_by=principal.user_id,
+        )
+        session.add(draft)
+        await session.flush()
+        revision = AgentDraftRevisionRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=version.agent_id,
+            draft_id=draft.id,
+            revision=1,
+            content_hash=content_sha256(evolved_proposal),
+            proposal=evolved_proposal.model_dump(mode="json"),
+            status="draft",
+        )
+        session.add(revision)
+        await session.flush()
+        return _agent_draft_view(draft, revision)
+
+
+@app.post(
+    "/api/v2/projects/{project_id}/solutions",
+    response_model=ProjectSolutionView,
+    status_code=201,
+)
+async def create_project_solution(
+    project_id: UUID,
+    request: CreateProjectSolutionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> ProjectSolutionView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        records = await session.scalars(
+            select(AgentVersionRecord)
+            .where(
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+                AgentVersionRecord.status == "published",
+            )
+            .order_by(AgentVersionRecord.created_at.desc())
+        )
+        candidate_versions = [AgentVersion.model_validate(record.manifest) for record in records]
+    payload = await _algorithm_request(
+        principal=principal,
+        method="POST",
+        path="/internal/v2/project-solution-proposals",
+        payload=MatchProjectSolutionsRequest(
+            proposal_id=str(uuid4()),
+            project_id=str(project_id),
+            requirements=request.requirements,
+            candidate_versions=candidate_versions,
+        ).model_dump(mode="json"),
+        business_task_id="project-solution",
+    )
+    candidates = ProjectSolutionCandidates.model_validate(payload)
+    if not candidates.proposals:
+        raise HTTPException(
+            status_code=422,
+            detail="No AgentVersion satisfies all project hard constraints",
+        )
+    proposal = candidates.proposals[0]
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        solution = ProjectSolutionRecord(
+            workspace_id=principal.workspace_id,
+            project_id=project_id,
+            status="AWAITING_CONFIRMATION",
+            current_revision=1,
+            created_by=principal.user_id,
+        )
+        session.add(solution)
+        await session.flush()
+        revision = ProjectSolutionRevisionRecord(
+            workspace_id=principal.workspace_id,
+            solution_id=solution.id,
+            revision=1,
+            content_hash=content_sha256(proposal),
+            proposal=proposal.model_dump(mode="json"),
+            status="awaiting_confirmation",
+        )
+        session.add(revision)
+        await session.flush()
+        return _project_solution_view(solution, revision)
+
+
+@app.post(
+    "/api/v2/project-solutions/{solution_id}/revisions/{revision}/confirm",
+    response_model=ProjectSolutionView,
+)
+async def confirm_project_solution(
+    solution_id: UUID,
+    revision: int,
+    request: ConfirmProjectSolutionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> ProjectSolutionView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if request.revision != revision:
+        raise HTTPException(status_code=409, detail="stale revision number")
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        solution = await session.scalar(
+            select(ProjectSolutionRecord)
+            .where(
+                ProjectSolutionRecord.id == solution_id,
+                ProjectSolutionRecord.workspace_id == principal.workspace_id,
+            )
+            .with_for_update()
+        )
+        if solution is None:
+            raise HTTPException(status_code=404, detail="Project solution not found")
+        record = await session.scalar(
+            select(ProjectSolutionRevisionRecord)
+            .where(
+                ProjectSolutionRevisionRecord.solution_id == solution_id,
+                ProjectSolutionRevisionRecord.revision == revision,
+            )
+            .with_for_update()
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="Project solution revision not found")
+        if solution.current_revision != revision or record.content_hash != request.content_hash:
+            raise HTTPException(status_code=409, detail="stale revision or content hash")
+        if record.status not in {"awaiting_confirmation", "confirmed"}:
+            raise HTTPException(status_code=409, detail="Project solution cannot be confirmed")
+        record.status = "confirmed"
+        record.confirmed_by = principal.user_id
+        record.confirmed_at = datetime.now(UTC)
+        solution.status = "CONFIRMED"
+        await session.flush()
+        return _project_solution_view(solution, record)
+
+
+@app.post(
+    "/api/v2/project-solutions/{solution_id}/compile",
+    response_model=ProjectRelease,
+    status_code=201,
+)
+async def compile_project_solution(
+    solution_id: UUID,
+    request: CompileProjectSolutionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> ProjectRelease:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if request.compiler_version != PROJECT_COMPILER_VERSION:
+        raise HTTPException(status_code=409, detail="Unsupported Project Compiler version")
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        solution = await session.scalar(
+            select(ProjectSolutionRecord).where(
+                ProjectSolutionRecord.id == solution_id,
+                ProjectSolutionRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if solution is None:
+            raise HTTPException(status_code=404, detail="Project solution not found")
+        revision = await session.scalar(
+            select(ProjectSolutionRevisionRecord).where(
+                ProjectSolutionRevisionRecord.solution_id == solution_id,
+                ProjectSolutionRevisionRecord.revision == request.revision,
+            )
+        )
+        if revision is None:
+            raise HTTPException(status_code=404, detail="Project solution revision not found")
+        if (
+            solution.current_revision != request.revision
+            or revision.content_hash != request.content_hash
+        ):
+            raise HTTPException(status_code=409, detail="stale revision or content hash")
+        if revision.status != "confirmed":
+            raise HTTPException(status_code=409, detail="Project solution is not confirmed")
+        existing = await session.scalar(
+            select(ProjectReleaseRecord).where(
+                ProjectReleaseRecord.solution_revision_id == revision.id
+            )
+        )
+        if existing is not None:
+            return _project_release(existing)
+        proposal = _project_solution_revision(revision)
+        try:
+            base_version_id = UUID(proposal.proposal.base_agent_version_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="Invalid base AgentVersion id") from exc
+        base_record = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == base_version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+                AgentVersionRecord.status == "published",
+            )
+        )
+        if base_record is None:
+            raise HTTPException(status_code=409, detail="Locked base AgentVersion is unavailable")
+        base = AgentVersion.model_validate(base_record.manifest)
+    try:
+        package = build_project_release_package(
+            base,
+            proposal,
+            compiler_version=request.compiler_version,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    artifact_id = uuid4()
+    object_key = (
+        f"project-releases/{principal.workspace_id}/{solution.project_id}/"
+        f"{package.package_sha256}/{artifact_id}.zip"
+    )
+    await asyncio.to_thread(
+        artifact_store.upload,
+        object_key,
+        io.BytesIO(package.content),
+        content_type="application/zip",
+    )
+    try:
+        async with database.session(workspace_id=principal.workspace_id) as session:
+            session.add(
+                Artifact(
+                    id=artifact_id,
+                    workspace_id=principal.workspace_id,
+                    object_key=object_key,
+                    filename=f"project-{solution.project_id}-{package.package_sha256[:12]}.zip",
+                    content_type="application/zip",
+                    size_bytes=len(package.content),
+                    sha256=package.package_sha256,
+                    sensitivity="internal",
+                    created_by=principal.user_id,
+                )
+            )
+            record = ProjectReleaseRecord(
+                workspace_id=principal.workspace_id,
+                project_id=solution.project_id,
+                solution_revision_id=revision.id,
+                base_agent_version_id=UUID(package.base_agent_version_id),
+                base_agent_version_hash=package.base_agent_version_hash,
+                project_diff=package.project_diff,
+                package_sha256=package.package_sha256,
+                object_key=object_key,
+                compiler_version=request.compiler_version,
+                status="released",
+                released_by=principal.user_id,
+            )
+            session.add(record)
+            stored_solution = await session.get(ProjectSolutionRecord, solution_id)
+            if stored_solution is not None:
+                stored_solution.status = "RELEASED"
+            await session.flush()
+            return _project_release(record)
+    except Exception:
+        await asyncio.to_thread(artifact_store.delete, object_key)
+        raise
+
+
+@app.get("/api/v2/project-releases/{release_id}", response_model=ProjectRelease)
+async def get_project_release(
+    release_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> ProjectRelease:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        record = await session.scalar(
+            select(ProjectReleaseRecord).where(
+                ProjectReleaseRecord.id == release_id,
+                ProjectReleaseRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="Project release not found")
+        return _project_release(record)
+
+
+@app.post(
+    "/api/v2/agent-versions/{version_id}/runs",
+    response_model=WorkflowRunView,
+    status_code=202,
+)
+async def run_agent_version_entrypoint(
+    version_id: UUID,
+    request: CreateAgentEntrypointRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    version = await _load_agent_version(principal, version_id)
+    execution = await _agent_execution_request(
+        principal=principal,
+        version=version,
+        source_release_id=version_id,
+        request=request,
+    )
+    response = await _service_request(
+        principal=principal,
+        service="runtime",
+        method="POST",
+        path=f"/internal/v2/workflow-releases/{version_id}/runs",
+        business_task_id="workflow-run",
+        payload=execution.model_dump(mode="json"),
+    )
+    return WorkflowRunView.model_validate(response)
+
+
+@app.post(
+    "/api/v2/project-releases/{release_id}/runs",
+    response_model=WorkflowRunView,
+    status_code=202,
+)
+async def run_project_release_entrypoint(
+    release_id: UUID,
+    request: CreateAgentEntrypointRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        release = await session.scalar(
+            select(ProjectReleaseRecord).where(
+                ProjectReleaseRecord.id == release_id,
+                ProjectReleaseRecord.workspace_id == principal.workspace_id,
+                ProjectReleaseRecord.status.in_({"released", "delivered"}),
+            )
+        )
+        if release is None:
+            raise HTTPException(status_code=404, detail="Project release not found")
+        base_record = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == release.base_agent_version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+                AgentVersionRecord.manifest_sha256 == release.base_agent_version_hash,
+                AgentVersionRecord.status == "published",
+            )
+        )
+        if base_record is None:
+            raise HTTPException(status_code=409, detail="Locked base AgentVersion is unavailable")
+        version = AgentVersion.model_validate(base_record.manifest)
+        effective_graphs = release.project_diff.get("effective_workflow_graphs")
+        if isinstance(effective_graphs, dict):
+            version = version.model_copy(
+                update={
+                    "workflow_graphs": [
+                        WorkflowGraph.model_validate(graph)
+                        for _, graph in sorted(effective_graphs.items())
+                    ]
+                }
+            )
+    execution = await _agent_execution_request(
+        principal=principal,
+        version=version,
+        source_release_id=release_id,
+        request=request,
+        source_package_sha256=release.package_sha256,
+        source_object_key=release.object_key,
+    )
+    response = await _service_request(
+        principal=principal,
+        service="runtime",
+        method="POST",
+        path=f"/internal/v2/workflow-releases/{release_id}/runs",
+        business_task_id="workflow-run",
+        payload=execution.model_dump(mode="json"),
+    )
+    return WorkflowRunView.model_validate(response)
+
+
 @app.post("/api/v2/agent-sessions", response_model=AgentSessionView, status_code=201)
 async def create_agent_session(
     request: CreateAgentSessionRequest,
@@ -371,6 +1120,183 @@ def _assistant_chunks(content: str, *, size: int = 24) -> list[str]:
     return [content[index : index + size] for index in range(0, len(content), size)]
 
 
+def _agent_view(record: AgentRecord) -> AgentView:
+    return AgentView(
+        id=str(record.id),
+        workspace_id=str(record.workspace_id),
+        definition=record.definition,
+        status=record.status,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+def _agent_draft_revision(record: AgentDraftRevisionRecord) -> AgentDraftRevision:
+    return AgentDraftRevision(
+        id=str(record.id),
+        agent_id=AgentDesignProposal.model_validate(record.proposal).agent.id,
+        draft_id=str(record.draft_id),
+        revision=record.revision,
+        proposal=AgentDesignProposal.model_validate(record.proposal),
+        content_hash=record.content_hash,
+        status=record.status,
+        approved_by=str(record.approved_by) if record.approved_by is not None else None,
+        approved_at=record.approved_at,
+        created_at=record.created_at,
+    )
+
+
+def _agent_draft_view(
+    draft: AgentDraftRecord,
+    revision: AgentDraftRevisionRecord,
+) -> AgentDraftView:
+    return AgentDraftView(
+        id=str(draft.id),
+        agent_id=str(draft.agent_id),
+        workspace_id=str(draft.workspace_id),
+        status=draft.status,
+        current_revision=draft.current_revision,
+        revision=_agent_draft_revision(revision),
+        created_at=draft.created_at,
+        updated_at=draft.updated_at,
+    )
+
+
+def _agent_compile_job_view(record: AgentCompileJobRecord) -> AgentCompileJobView:
+    return AgentCompileJobView(
+        id=str(record.id),
+        agent_id=str(record.agent_id),
+        draft_id=str(record.draft_id),
+        revision_id=str(record.revision_id),
+        revision=record.revision,
+        content_hash=record.content_hash,
+        requested_version=record.requested_version,
+        compiler_version=record.compiler_version,
+        status=record.status,
+        result_version_id=(
+            str(record.result_version_id) if record.result_version_id is not None else None
+        ),
+        error=record.error,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+async def _load_agent_version(principal: Principal, version_id: UUID) -> AgentVersion:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        version = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Agent version not found")
+        return AgentVersion.model_validate(version.manifest)
+
+
+async def _agent_execution_request(
+    *,
+    principal: Principal,
+    version: AgentVersion,
+    source_release_id: UUID,
+    request: CreateAgentEntrypointRunRequest,
+    source_package_sha256: str | None = None,
+    source_object_key: str | None = None,
+) -> ExecuteWorkflowRunRequest:
+    if version.compiler_version != AGENT_COMPILER_VERSION:
+        raise HTTPException(
+            status_code=409,
+            detail="AgentVersion compiler is incompatible with this runtime",
+        )
+    package_locks = {
+        (lock.subject_id, lock.version): lock
+        for lock in version.dependency_locks
+        if lock.kind == "package"
+    }
+    packages: list[CapabilityPackageSpec] = []
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        for (package_id, package_version), lock in sorted(package_locks.items()):
+            record = await session.scalar(
+                select(CapabilityPackageRecord).where(
+                    CapabilityPackageRecord.workspace_id == principal.workspace_id,
+                    CapabilityPackageRecord.package_id == package_id,
+                    CapabilityPackageRecord.version == package_version,
+                )
+            )
+            if record is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Locked Capability Package is unavailable: {package_id}",
+                )
+            package = CapabilityPackageSpec.model_validate(record.package)
+            if package.content_sha256 != lock.content_sha256:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Locked Capability Package hash changed: {package_id}",
+                )
+            packages.append(package)
+    try:
+        return build_agent_execution_request(
+            version,
+            source_release_id=str(source_release_id),
+            workspace_id=str(principal.workspace_id),
+            entrypoint_id=request.entrypoint_id,
+            input=request.input,
+            packages=packages,
+            actor_permissions=sorted(role.value for role in principal.roles),
+            source_package_sha256=source_package_sha256,
+            source_object_key=source_object_key,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _project_solution_revision(
+    record: ProjectSolutionRevisionRecord,
+) -> ProjectSolutionRevision:
+    return ProjectSolutionRevision(
+        id=str(record.id),
+        solution_id=str(record.solution_id),
+        revision=record.revision,
+        proposal=record.proposal,
+        content_hash=record.content_hash,
+        status=record.status,
+        confirmed_by=str(record.confirmed_by) if record.confirmed_by is not None else None,
+        confirmed_at=record.confirmed_at,
+    )
+
+
+def _project_solution_view(
+    solution: ProjectSolutionRecord,
+    revision: ProjectSolutionRevisionRecord,
+) -> ProjectSolutionView:
+    return ProjectSolutionView(
+        id=str(solution.id),
+        project_id=str(solution.project_id),
+        workspace_id=str(solution.workspace_id),
+        status=solution.status,
+        current_revision=solution.current_revision,
+        revision=_project_solution_revision(revision),
+    )
+
+
+def _project_release(record: ProjectReleaseRecord) -> ProjectRelease:
+    return ProjectRelease(
+        id=str(record.id),
+        project_id=str(record.project_id),
+        solution_revision_id=str(record.solution_revision_id),
+        base_agent_version_id=str(record.base_agent_version_id),
+        base_agent_version_hash=record.base_agent_version_hash,
+        project_diff=record.project_diff,
+        package_sha256=record.package_sha256,
+        object_key=record.object_key,
+        compiler_version=record.compiler_version,
+        status=record.status,
+        released_at=record.created_at,
+    )
+
+
 @app.post("/api/v2/agent-session-turn-streams")
 async def stream_agent_session_turn(
     request: AgentSessionStreamRequest,
@@ -384,6 +1310,7 @@ async def stream_agent_session_turn(
                 "session.status",
                 {"stage": "routing", "label": "正在识别当前请求"},
             )
+            payload: dict[str, object]
             if request.session_id is None:
                 await _sync_capability_catalog(principal)
                 path = "/internal/v2/agent-sessions"
@@ -830,21 +1757,81 @@ async def _record_run_feedback(
                 WorkflowReleaseRecord.workspace_id == principal.workspace_id,
             )
         )
-        if release is None:
-            return
-        subject_ids = sorted(
-            {
-                str(item["id"])
-                for item in release.capability_lock
-                if isinstance(item, dict) and item.get("id")
-            }
-        )
+        scenario_id = run.graph_id
+        candidate_subject_ids: list[str] = []
+        selected_subject_ids: list[str] = []
+        session_id = "published-run"
+        draft_id = run.graph_id
+        if release is not None:
+            selected_subject_ids = sorted(
+                {
+                    str(item["id"])
+                    for item in release.capability_lock
+                    if isinstance(item, dict) and item.get("id")
+                }
+            )
+            candidate_subject_ids = selected_subject_ids
+            session_id = release.session_id
+            draft_id = release.draft_id
+        else:
+            agent_record = await session.scalar(
+                select(AgentVersionRecord).where(
+                    AgentVersionRecord.id == UUID(run.release_id),
+                    AgentVersionRecord.workspace_id == principal.workspace_id,
+                )
+            )
+            project_release = None
+            if agent_record is None:
+                project_release = await session.scalar(
+                    select(ProjectReleaseRecord).where(
+                        ProjectReleaseRecord.id == UUID(run.release_id),
+                        ProjectReleaseRecord.workspace_id == principal.workspace_id,
+                    )
+                )
+                if project_release is not None:
+                    agent_record = await session.scalar(
+                        select(AgentVersionRecord).where(
+                            AgentVersionRecord.id
+                            == project_release.base_agent_version_id,
+                            AgentVersionRecord.workspace_id
+                            == principal.workspace_id,
+                        )
+                    )
+            if agent_record is None:
+                return
+            version = AgentVersion.model_validate(agent_record.manifest)
+            draft_id, scenario_id = _agent_graph_context(version, run.graph_id)
+            candidate_subject_ids = sorted(
+                lock.subject_id
+                for lock in version.dependency_locks
+                if lock.kind == "capability"
+            )
+            selected_subject_ids = candidate_subject_ids
+            session_id = version.approved_revision_id
+            if project_release is not None:
+                bindings = project_release.project_diff.get("capability_bindings")
+                if isinstance(bindings, list):
+                    candidate_subject_ids = sorted(
+                        str(item["capability_id"])
+                        for item in bindings
+                        if isinstance(item, dict) and item.get("capability_id")
+                    )
+                    selected_subject_ids = sorted(
+                        str(item["capability_id"])
+                        for item in bindings
+                        if isinstance(item, dict)
+                        and item.get("capability_id")
+                        and item.get("enabled") is True
+                    )
         feedback = PlanningFeedback(
             id=feedback_id,
             workspace_id=str(principal.workspace_id),
-            session_id=release.session_id,
-            draft_id=release.draft_id,
-            subject_ids=subject_ids,
+            session_id=session_id,
+            draft_id=draft_id,
+            scenario_id=scenario_id,
+            subject_ids=selected_subject_ids,
+            candidate_subject_ids=candidate_subject_ids,
+            selected_subject_ids=selected_subject_ids,
             outcome=outcome,
             latency_seconds=max(
                 0.0,
@@ -855,6 +1842,11 @@ async def _record_run_feedback(
                 "release_id": run.release_id,
                 "status": run.status.value,
             },
+            run_result={
+                "run_id": run.id,
+                "status": run.status.value,
+                "error": run.error,
+            },
         )
     await _algorithm_request(
         principal=principal,
@@ -862,6 +1854,26 @@ async def _record_run_feedback(
         path="/internal/v2/planning-feedback",
         payload=feedback.model_dump(mode="json"),
     )
+
+
+def _agent_graph_context(version: AgentVersion, graph_id: str) -> tuple[str, str]:
+    draft_id = next(
+        (
+            workflow_id
+            for workflow_id, bound_graph_id in version.workflow_bindings.items()
+            if bound_graph_id == graph_id
+        ),
+        graph_id,
+    )
+    scenario_id = next(
+        (
+            scenario.id
+            for scenario in version.scenarios
+            if draft_id in scenario.workflow_draft_ids
+        ),
+        graph_id,
+    )
+    return draft_id, scenario_id
 
 
 async def _load_release_execution(

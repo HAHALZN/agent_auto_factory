@@ -33,3 +33,8 @@ if ! psql --username "$POSTGRES_USER" --dbname postgres --tuples-only --no-align
   --command "SELECT 1 FROM pg_database WHERE datname = '${ALGORITHM_DATABASE}'" | grep -q 1; then
   createdb --username "$POSTGRES_USER" --owner algorithm_service "$ALGORITHM_DATABASE"
 fi
+
+# pgvector must be installed by the database bootstrap role before the
+# least-privileged algorithm migration user adds vector columns and indexes.
+psql --set=ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$ALGORITHM_DATABASE" \
+  --command "CREATE EXTENSION IF NOT EXISTS vector"
