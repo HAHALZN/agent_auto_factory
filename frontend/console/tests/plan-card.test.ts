@@ -12,6 +12,8 @@ const review: AgentPlanReviewV2 = {
   items: [{
     id: 'download', order: 1, title: '下载开放论文', description: '获取 PDF', status: 'ready',
     required_inputs: ['oa_candidate'], expected_outputs: ['artifact_ref'],
+    input_fields: [{ key: 'oa_candidate', label: '选定的开放全文', description: '准备下载的全文' }],
+    output_fields: [{ key: 'artifact_ref', label: '文件引用', description: '下载后的文件引用' }],
     selected_capability: { id: 'literature.oa-download', version: '1.0.0', display_name: '下载开放论文', reason: '目标匹配' },
     alternative_capabilities: [], depends_on: [], risk_level: 'low', blocking_reason: null,
   }],
@@ -33,5 +35,13 @@ describe('conversation plan card', () => {
     })
     await wrapper.get('[data-testid="confirm-plan"]').trigger('click')
     expect(wrapper.emitted('confirm')).toHaveLength(1)
+  })
+
+  it('shows localized input and output labels instead of technical keys', () => {
+    const wrapper = mount(PlanReviewCard, {
+      props: { review, status: 'READY', busy: false },
+    })
+    expect(wrapper.text()).toContain('输入：选定的开放全文 · 输出：文件引用')
+    expect(wrapper.text()).not.toContain('输入：oa_candidate')
   })
 })

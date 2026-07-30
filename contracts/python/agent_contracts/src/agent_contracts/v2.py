@@ -437,11 +437,25 @@ class RiskDecision(StrictModel):
     safe_alternative_ids: list[str] = Field(default_factory=list)
 
 
+class FieldDisplay(StrictModel):
+    key: str
+    label: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=1_000)
+
+
+class PendingDecisionOption(StrictModel):
+    value: object
+    label: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=1_000)
+    technical_value: str | None = Field(default=None, max_length=300)
+
+
 class PendingDecision(StrictModel):
     id: str
     fact_key: str
     question: str
     suggested_answers: list[object] = Field(default_factory=list, max_length=5)
+    suggested_options: list[PendingDecisionOption] = Field(default_factory=list, max_length=5)
     graph_impact: float = Field(ge=0, le=1)
     uncertainty: float = Field(ge=0, le=1)
     risk: float = Field(ge=0, le=1)
@@ -470,6 +484,8 @@ class AgentPlanItem(StrictModel):
     status: PlanItemStatus
     required_inputs: list[str] = Field(default_factory=list)
     expected_outputs: list[str] = Field(default_factory=list)
+    input_fields: list[FieldDisplay] = Field(default_factory=list)
+    output_fields: list[FieldDisplay] = Field(default_factory=list)
     selected_capability: PlanCapabilityRef | None = None
     alternative_capabilities: list[PlanCapabilityRef] = Field(default_factory=list)
     depends_on: list[str] = Field(default_factory=list)

@@ -47,10 +47,24 @@ export interface PendingDecisionV2 {
   fact_key: string
   question: string
   suggested_answers: unknown[]
+  suggested_options?: PendingDecisionOptionV2[]
   graph_impact: number
   uncertainty: number
   risk: number
   user_cost: number
+}
+
+export interface PendingDecisionOptionV2 {
+  value: unknown
+  label: string
+  description: string
+  technical_value: string | null
+}
+
+export interface FieldDisplayV2 {
+  key: string
+  label: string
+  description: string
 }
 
 export interface RiskDecisionV2 {
@@ -78,6 +92,8 @@ export interface AgentPlanItemV2 {
   status: 'ready' | 'needs_input' | 'blocked' | 'excluded'
   required_inputs: string[]
   expected_outputs: string[]
+  input_fields?: FieldDisplayV2[]
+  output_fields?: FieldDisplayV2[]
   selected_capability: PlanCapabilityRefV2 | null
   alternative_capabilities: PlanCapabilityRefV2[]
   depends_on: string[]

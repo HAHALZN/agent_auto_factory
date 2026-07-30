@@ -162,3 +162,16 @@ def test_internal_dynamic_control_is_not_published_as_an_atomic_capability() -> 
     identifiers = {manifest.id for manifest in builtin_definitions()}
 
     assert "control.dynamic-agent" not in identifiers
+
+
+def test_builtin_capability_schemas_publish_localized_field_metadata() -> None:
+    manifests = {manifest.id: manifest for manifest in builtin_definitions()}
+    evidence = manifests["literature.evidence-retrieve"]
+    fulltext = manifests["literature.fulltext-resolve"]
+
+    evidence_field = evidence.output_schema["properties"]["literature_evidence_context"]
+    internal_field = fulltext.output_schema["properties"]["artifact_payload"]
+    assert evidence_field["title"] == "论文证据上下文"
+    assert evidence_field["x-output-role"] == "deliverable"
+    assert internal_field["title"] == "内部文件内容"
+    assert internal_field["x-output-role"] == "intermediate"

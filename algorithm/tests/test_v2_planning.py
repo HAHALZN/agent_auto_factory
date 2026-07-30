@@ -161,9 +161,7 @@ async def test_retrieval_applies_budget_and_latency_as_hard_constraints() -> Non
         ],
     )
 
-    candidates = await CandidateRetriever(
-        CapabilityCatalogProjection([expensive, cheap])
-    ).retrieve(
+    candidates = await CandidateRetriever(CapabilityCatalogProjection([expensive, cheap])).retrieve(
         goal=GoalCompiler().compile(context),
         context=context,
         workspace_id="workspace-1",
@@ -246,6 +244,77 @@ async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_res
             context=context,
             permissions=frozenset(),
         )
+
+
+@pytest.mark.asyncio
+async def test_plan_preview_localizes_fields_and_excludes_internal_output_suggestions() -> None:
+    analysis = _capability(
+        "paper.analysis",
+        requires=["document_content"],
+        provides=["structured_paper_analysis"],
+    ).model_copy(
+        update={
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "document_content": {"title": "文档内容", "description": "论文正文"}
+                },
+                "required": ["document_content"],
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "structured_paper_analysis": {
+                        "title": "结构化论文分析报告",
+                        "description": "包含研究方法、主要结果和证据。",
+                        "x-output-role": "deliverable",
+                    }
+                },
+                "required": ["structured_paper_analysis"],
+            },
+        }
+    )
+    internal = _capability(
+        "paper.internal",
+        requires=["document_content"],
+        provides=["artifact_payload"],
+    ).model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "artifact_payload": {
+                        "title": "内部文件内容",
+                        "x-output-role": "intermediate",
+                    }
+                },
+                "required": ["artifact_payload"],
+            }
+        }
+    )
+    context = RequirementContextRevision(
+        session_id="session-localized-fields",
+        revision=1,
+        facts=[_fact("goal.business_outcome", "构建论文分析 Agent")],
+    )
+
+    review = await GraphPlanner(CapabilityCatalogProjection([analysis, internal])).preview(
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    assert review.pending_decision is not None
+    assert review.pending_decision.suggested_answers == [["structured_paper_analysis"]]
+    assert review.pending_decision.suggested_options[0].label == "结构化论文分析报告"
+    assert review.items[0].input_fields[0].label == "文档内容"
+    assert review.items[0].output_fields[0].label in {
+        "结构化论文分析报告",
+        "内部文件内容",
+    }
+    assert "缺少输入：文档内容" in {
+        item.blocking_reason for item in review.items if item.blocking_reason
+    }
 
 
 @pytest.mark.asyncio

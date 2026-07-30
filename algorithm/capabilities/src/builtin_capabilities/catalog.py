@@ -163,6 +163,83 @@ _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
 }
 
 
+# Field names remain stable English identifiers in Graph IR.  These annotations are
+# presentation metadata used by the planner and clients; they never participate in
+# data binding or runtime execution.
+_ZH_CN_FIELD_TEXT: dict[str, tuple[str, str, str]] = {
+    "artifact_payload": ("内部文件内容", "供后续文件处理节点读取的内部数据。", "intermediate"),
+    "artifact_ref": ("文件引用", "可安全访问且经过校验的文件引用。", "intermediate"),
+    "artifact_profile": ("文件检查结果", "文件类型、大小和内容特征检查结果。", "deliverable"),
+    "document_content": ("文档内容", "从文件中提取的正文、表格和元数据。", "deliverable"),
+    "message": ("用户消息", "用户输入的任务说明或对话内容。", "intermediate"),
+    "file_profile": ("文件信息", "上传文件的类型和基本特征。", "deliverable"),
+    "extracted_content": ("提取后的文档内容", "从上传文档中提取的可处理文本。", "deliverable"),
+    "literature_catalog": ("文献目录", "已接入平台并经过治理的文献记录集合。", "deliverable"),
+    "literature_query": ("文献检索条件", "检索关键词、筛选条件和排序要求。", "intermediate"),
+    "literature_selection": ("文献选择条件", "当前选择的文献或分页选择信息。", "intermediate"),
+    "literature_page": ("候选文献列表", "符合条件并经过排序的候选文献。", "deliverable"),
+    "literature_record": (
+        "文献元数据",
+        "论文标题、作者、期刊、DOI 和摘要等规范化信息。",
+        "deliverable",
+    ),
+    "literature_fulltext_source": (
+        "文献全文来源",
+        "全文地址、开放许可和来源信息。",
+        "intermediate",
+    ),
+    "literature_question": ("论文问题", "需要依据论文证据回答的问题。", "intermediate"),
+    "literature_evidence_context": (
+        "论文证据上下文",
+        "与问题相关且可追溯到原文的证据片段。",
+        "deliverable",
+    ),
+    "keyword_rows": ("检索关键词组合", "用户提供的一组文献检索关键词。", "intermediate"),
+    "pubmed_query_plans": (
+        "PubMed 检索计划",
+        "可独立执行和追踪的 PubMed 查询计划。",
+        "deliverable",
+    ),
+    "pubmed_query": ("PubMed 查询条件", "本次执行的 PubMed 检索式。", "intermediate"),
+    "pubmed_search": ("PubMed 检索记录", "检索条件、分页和执行信息。", "deliverable"),
+    "pubmed_pmids": ("PubMed 文献编号", "检索命中的 PMID 列表。", "deliverable"),
+    "pubmed_records": ("PubMed 文献元数据", "从 PubMed 获取并规范化的论文信息。", "deliverable"),
+    "oa_candidates": ("开放全文候选", "可能合法获取的开放访问全文来源。", "deliverable"),
+    "oa_candidate": ("选定的开放全文", "准备下载的开放访问全文来源。", "intermediate"),
+    "oa_download": ("论文下载结果", "开放访问论文的下载状态和文件信息。", "deliverable"),
+    "pdf_validation": ("PDF 校验结果", "论文 PDF 的完整性和可读性检查结果。", "deliverable"),
+    "prompt": ("生成要求", "用于约束内容生成的任务说明。", "intermediate"),
+    "schema": ("结果结构", "期望结果需要满足的数据结构。", "intermediate"),
+    "structured_output": ("结构化生成结果", "符合指定结构的生成内容。", "deliverable"),
+    "candidate": ("待校验结果", "需要执行质量检查的候选结果。", "intermediate"),
+    "assertions": ("业务校验规则", "结果必须满足的业务断言。", "intermediate"),
+    "evaluation": ("质量校验结果", "结构或业务规则的验证结论。", "deliverable"),
+    "paper_config": ("论文分析配置", "分析深度、语言和质量阈值等配置。", "intermediate"),
+    "paper_identity": ("论文身份信息", "论文标题、作者和来源等身份信息。", "deliverable"),
+    "raw_content_units": ("论文原始内容单元", "保留来源位置的规范化论文内容。", "intermediate"),
+    "paper_sections": ("论文章节", "识别出的论文结构和章节内容。", "deliverable"),
+    "paper_chunks": ("论文片段", "用于分析且保留原文位置的论文片段。", "intermediate"),
+    "chunk_understandings": ("论文片段理解结果", "片段中的概念、主张、方法和实体。", "deliverable"),
+    "section_analyses": ("论文章节分析", "各章节的目的、发现和局限性。", "deliverable"),
+    "chunk_relations": ("论文内容关系", "论文片段之间有证据支持的关系。", "deliverable"),
+    "extraction_units": ("论文证据提取项", "从论文片段整理出的类型化事实。", "deliverable"),
+    "evidence_links": ("证据链接", "提取项与原文片段之间的可追溯关联。", "deliverable"),
+    "knowledge_statements": ("论文知识陈述", "受证据约束并带复核标记的知识结论。", "deliverable"),
+    "lineage_dag": ("知识溯源图", "连接论文证据、提取项、知识和关系的溯源图。", "deliverable"),
+    "structured_paper_analysis": (
+        "结构化论文分析报告",
+        "包含研究方法、主要结果、证据和结论的分析报告。",
+        "deliverable",
+    ),
+    "paper_export": (
+        "论文分析交付文件",
+        "可下载的 JSON、JSONL 或 Markdown 分析文件。",
+        "deliverable",
+    ),
+    "result": ("最终结果", "流程最终对外交付的业务结果。", "deliverable"),
+}
+
+
 def builtin_definitions() -> list[BuiltinCapabilityDefinition]:
     manifests = [
         _manifest(
@@ -292,7 +369,7 @@ def _manifest(
         business_examples=business_examples or [],
         i18n=_localized_text(capability_id),
         input_schema=_state_schema(requires),
-        output_schema=_state_schema(provides),
+        output_schema=_state_schema(provides, output=True),
         config_schema=config_schema
         or {"type": "object", "properties": {}, "additionalProperties": False},
         customer_overridable_fields=customer_overridable_fields or [],
@@ -311,10 +388,24 @@ def _localized_text(capability_id: str) -> dict[str, CapabilityLocalizedText]:
     return {"zh-CN": localized} if localized is not None else {}
 
 
-def _state_schema(required: list[str]) -> dict[str, object]:
+def _state_schema(required: list[str], *, output: bool = False) -> dict[str, object]:
+    properties: dict[str, object] = {}
+    for name in required:
+        localized = _ZH_CN_FIELD_TEXT.get(name)
+        if localized is None:
+            properties[name] = {}
+            continue
+        label, description, output_role = localized
+        metadata: dict[str, object] = {
+            "title": label,
+            "description": description,
+        }
+        if output:
+            metadata["x-output-role"] = output_role
+        properties[name] = metadata
     return {
         "type": "object",
-        "properties": {name: {} for name in required},
+        "properties": properties,
         "required": required,
         "additionalProperties": True,
     }

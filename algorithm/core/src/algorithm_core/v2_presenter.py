@@ -15,6 +15,8 @@ from agent_contracts import (
 if TYPE_CHECKING:
     from algorithm_core.v2_planning import GoalDAG, RetrievedCandidate
 
+from algorithm_core.v2_field_display import field_displays
+
 
 class PlanPresenter:
     """Project validated planning data into a business-readable plan review."""
@@ -38,13 +40,16 @@ class PlanPresenter:
             capability = item.capability
             selected_for_graph = _candidate_key(item) in selected_keys
             missing = sorted(set(capability.requires) - available)
+            input_fields = field_displays(capability.input_schema, capability.requires)
+            output_fields = field_displays(capability.output_schema, capability.provides)
+            input_labels = {item.key: item.label for item in input_fields}
             if selected_for_graph:
                 status = PlanItemStatus.READY
                 blocking_reason = None
                 available.update(capability.provides)
             elif missing:
                 status = PlanItemStatus.NEEDS_INPUT
-                blocking_reason = f"缺少输入：{'、'.join(missing)}"
+                blocking_reason = f"缺少输入：{'、'.join(input_labels[key] for key in missing)}"
             else:
                 status = PlanItemStatus.BLOCKED
                 blocking_reason = "候选能力尚未进入可执行组合"
@@ -64,6 +69,8 @@ class PlanPresenter:
                     status=status,
                     required_inputs=list(capability.requires),
                     expected_outputs=list(capability.provides),
+                    input_fields=input_fields,
+                    output_fields=output_fields,
                     selected_capability=_capability_ref(item),
                     alternative_capabilities=alternatives,
                     depends_on=previous_ids[-1:] if selected_for_graph else [],

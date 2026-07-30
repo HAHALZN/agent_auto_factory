@@ -7,7 +7,9 @@ from dataclasses import dataclass, field
 from agent_contracts import (
     AgentPlanReview,
     CapabilitySpec,
+    FieldDisplay,
     PendingDecision,
+    PendingDecisionOption,
     RequirementBinding,
     RequirementContextRevision,
     RiskDecision,
@@ -27,6 +29,7 @@ from packaging.version import Version
 from workflow_core import GraphValidator
 
 from algorithm_core.v2_catalog import CapabilityCatalogSearch
+from algorithm_core.v2_field_display import field_display, output_role
 from algorithm_core.v2_presenter import PlanPresenter
 from algorithm_core.v2_risk import RiskEvaluator
 
@@ -911,17 +914,13 @@ def _planning_pending_decision(
     initial_fields: set[str],
 ) -> PendingDecision:
     if not candidates or not goal.required_outputs:
-        suggestions = [
-            [field]
-            for field in dict.fromkeys(
-                field for item in candidates[:8] for field in item.capability.provides
-            )
-        ][:5]
+        options = _output_decision_options(candidates)
         return PendingDecision(
             id="clarify-expected-output",
             fact_key="output.fields",
             question="这个 Agent 最终必须交付哪些业务结果？请选择建议结果或自行描述。",
-            suggested_answers=suggestions,
+            suggested_answers=[option.value for option in options],
+            suggested_options=options,
             graph_impact=0.95,
             uncertainty=0.9,
             risk=0.35,
@@ -934,16 +933,53 @@ def _planning_pending_decision(
         initial_fields=initial_fields,
     )
     field = missing[0] if missing else sorted(goal.required_outputs)[0]
+    display = _candidate_field_display(candidates, field)
     return PendingDecision(
         id=f"clarify-input-{_slug(field)}",
         fact_key=f"input.{field}",
-        question=f"为了让计划能够执行，请提供入口信息：{field}。",
+        question=f"为了让计划能够执行，请提供入口信息：{display.label}。",
         suggested_answers=[],
         graph_impact=0.95,
         uncertainty=0.85,
         risk=0.3,
         user_cost=0.3,
     )
+
+
+def _output_decision_options(
+    candidates: list[RetrievedCandidate],
+) -> list[PendingDecisionOption]:
+    options: list[PendingDecisionOption] = []
+    seen: set[str] = set()
+    for item in candidates[:8]:
+        for key in item.capability.provides:
+            if key in seen or output_role(item.capability.output_schema, key) == "intermediate":
+                continue
+            seen.add(key)
+            display = field_display(item.capability.output_schema, key)
+            options.append(
+                PendingDecisionOption(
+                    value=[key],
+                    label=display.label,
+                    description=display.description,
+                    technical_value=key,
+                )
+            )
+            if len(options) == 5:
+                return options
+    return options
+
+
+def _candidate_field_display(
+    candidates: list[RetrievedCandidate],
+    key: str,
+) -> FieldDisplay:
+    for item in candidates:
+        if key in item.capability.requires:
+            return field_display(item.capability.input_schema, key)
+        if key in item.capability.provides:
+            return field_display(item.capability.output_schema, key)
+    return field_display({}, key)
 
 
 def _missing_root_inputs(

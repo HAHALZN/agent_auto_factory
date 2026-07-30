@@ -7,6 +7,8 @@ from agent_contracts import (
     CapabilityPlanningSpec,
     CapabilityRiskProfile,
     CapabilitySpec,
+    PendingDecision,
+    PendingDecisionOption,
     RequirementContextRevision,
     RequirementFact,
     RequirementFactSource,
@@ -69,6 +71,30 @@ def test_requirement_fact_preserves_namespace_and_source() -> None:
     )
     context = RequirementContextRevision(session_id="session-1", revision=1, facts=[fact])
     assert context.active_facts()[fact.key] == fact
+
+
+def test_pending_decision_keeps_display_metadata_separate_from_submitted_value() -> None:
+    decision = PendingDecision(
+        id="clarify-output",
+        fact_key="output.fields",
+        question="请选择最终结果",
+        suggested_answers=[["structured_paper_analysis"]],
+        suggested_options=[
+            PendingDecisionOption(
+                value=["structured_paper_analysis"],
+                label="结构化论文分析报告",
+                description="包含研究方法、主要结果和证据。",
+                technical_value="structured_paper_analysis",
+            )
+        ],
+        graph_impact=1,
+        uncertainty=0.8,
+        risk=0.2,
+        user_cost=0.2,
+    )
+
+    assert decision.suggested_options[0].label == "结构化论文分析报告"
+    assert decision.suggested_options[0].value == ["structured_paper_analysis"]
 
 
 def test_workflow_graph_rejects_unknown_edge_target() -> None:
