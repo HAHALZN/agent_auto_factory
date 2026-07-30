@@ -16,10 +16,17 @@ const threadEl = ref<HTMLElement | null>(null)
 
 async function scrollBottom(): Promise<void> {
   await nextTick()
-  threadEl.value?.scrollTo({ top: threadEl.value.scrollHeight, behavior: 'smooth' })
+  // Streaming replies can update several times per second. An immediate scroll
+  // avoids queuing smooth-scroll animations and guarantees the latest content
+  // stays visible when a turn completes.
+  threadEl.value?.scrollTo({ top: threadEl.value.scrollHeight, behavior: 'auto' })
 }
 
-watch([() => session.value?.messages.length, streamingReply, streamingStage], () => void scrollBottom())
+watch(
+  [() => session.value?.messages.length, pendingUserMessage, streamingReply, streamingStage],
+  () => void scrollBottom(),
+  { flush: 'post' },
+)
 </script>
 
 <template>
