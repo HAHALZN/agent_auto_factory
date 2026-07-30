@@ -6,17 +6,16 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
   "agent-sdk",
+  "alembic>=1.14,<2",
   "algorithm-api",
   "algorithm-core",
   "algorithm-runtime-engine",
-  "algorithm-task-worker",
+  "workflow-core",
   "builtin-capabilities",
-  "capability-registry",
   "evaluation-engine",
   "model-gateway",
-  "builder-api",
+  "control-api",
   "runtime-api",
-  "task-api",
   "capability-worker",
 ]
 
@@ -43,6 +42,7 @@ members = [
   "algorithm/evaluation_engine",
   "algorithm/model_gateway",
   "algorithm/runtime_engine",
+  "algorithm/workflow_core",
   "algorithm/services/*",
   "algorithm/workers/*",
 ]
@@ -53,14 +53,12 @@ agent-sdk = { workspace = true }
 algorithm-api = { workspace = true }
 algorithm-core = { workspace = true }
 algorithm-runtime-engine = { workspace = true }
-algorithm-task-worker = { workspace = true }
+workflow-core = { workspace = true }
 builtin-capabilities = { workspace = true }
-capability-registry = { workspace = true }
 evaluation-engine = { workspace = true }
 model-gateway = { workspace = true }
-builder-api = { workspace = true }
+control-api = { workspace = true }
 runtime-api = { workspace = true }
-task-api = { workspace = true }
 capability-worker = { workspace = true }
 
 [tool.pytest.ini_options]
@@ -79,14 +77,12 @@ pythonpath = [
   "algorithm/evaluation_engine/src",
   "algorithm/model_gateway/src",
   "algorithm/runtime_engine/src",
+  "algorithm/workflow_core/src",
   "algorithm/services/algorithm_api/src",
-  "algorithm/workers/task_worker/src",
   "backend/packages/agent_sdk/src",
-  "backend/packages/capability_registry/src",
-  "backend/services/builder_api/src",
+  "backend/services/control_api/src",
   "backend/services/runtime_api/src",
   "backend/services/capability_worker/src",
-  "backend/services/task_api/src",
 ]
 markers = [
   "integration: requires infrastructure services",
@@ -104,6 +100,7 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "backend/packages/agent_sdk/src/agent_sdk/db/models.py" = ["RUF012"]
+"backend/packages/agent_sdk/src/agent_sdk/db/legacy_models.py" = ["RUF012"]
 "backend/migrations/versions/*.py" = ["RUF012"]
 "algorithm/migrations/versions/*.py" = ["RUF012"]
 
@@ -117,13 +114,11 @@ packages = [
   "algorithm_api",
   "algorithm_core",
   "algorithm_runtime_engine",
-  "algorithm_task_worker",
+  "workflow_core",
   "builtin_capabilities",
-  "capability_registry",
   "evaluation_engine",
   "model_gateway",
-  "builder_api",
+  "control_api",
   "runtime_api",
   "capability_worker",
-  "task_api",
 ]

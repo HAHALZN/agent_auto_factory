@@ -5,17 +5,9 @@ export default defineConfig({
   plugins: [vue()],
   server: {
     proxy: {
-      '/builder': {
-        target: process.env.BUILDER_PROXY_TARGET ?? 'http://builder-api:8000',
-        rewrite: (path) => path.replace(/^\/builder/, ''),
-      },
-      '/runtime': {
-        target: process.env.RUNTIME_PROXY_TARGET ?? 'http://runtime-api:8000',
-        rewrite: (path) => path.replace(/^\/runtime/, ''),
-      },
-      '/tasks': {
-        target: process.env.TASK_PROXY_TARGET ?? 'http://task-api:8000',
-        rewrite: (path) => path.replace(/^\/tasks/, ''),
+      '/control': {
+        target: process.env.CONTROL_PROXY_TARGET ?? 'http://control-api:8000',
+        rewrite: (path) => path.replace(/^\/control/, ''),
       },
     },
   },

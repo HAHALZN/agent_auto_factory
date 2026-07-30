@@ -4,15 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import (
-    DateTime,
-    ForeignKey,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-    func,
-)
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -22,28 +14,17 @@ class AlgorithmBase(DeclarativeBase):
     pass
 
 
-class AlgorithmTask(AlgorithmBase):
-    __tablename__ = "algorithm_tasks"
+class AgentSessionRecord(AlgorithmBase):
+    __tablename__ = "agent_sessions"
+    __table_args__ = (UniqueConstraint("workspace_id", "owner_subject", "client_session_id"),)
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    business_task_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    request_id: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
-    task_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    artifacts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
-    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
-    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    wait_reason: Mapped[str | None] = mapped_column(String(100))
-    checkpoint: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
-    trace_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    owner_subject: Mapped[str] = mapped_column(String(500), nullable=False, index=True)
+    client_session_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    phase: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    current_requirement_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    event_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -53,40 +34,30 @@ class AlgorithmTask(AlgorithmBase):
     )
 
 
-class AlgorithmTaskAttempt(AlgorithmBase):
-    __tablename__ = "algorithm_task_attempts"
-    __table_args__ = (UniqueConstraint("task_id", "attempt_no"),)
+class RequirementContextRecord(AlgorithmBase):
+    __tablename__ = "requirement_context_revisions"
+    __table_args__ = (UniqueConstraint("session_id", "revision"),)
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
-    task_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("algorithm_tasks.id"), nullable=False, index=True
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("agent_sessions.id"), nullable=False, index=True
     )
-    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False)
-    worker_id: Mapped[str] = mapped_column(String(200), nullable=False)
-    status: Mapped[str] = mapped_column(String(30), nullable=False)
-    lease_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    metrics: Mapped[dict[str, float]] = mapped_column(JSONB, nullable=False, default=dict)
-    log_ref: Mapped[str | None] = mapped_column(String(1000))
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
-class AlgorithmTaskStep(AlgorithmBase):
-    __tablename__ = "algorithm_task_steps"
-    __table_args__ = (UniqueConstraint("task_id", "node_id"),)
+class WorkflowDraftRecord(AlgorithmBase):
+    __tablename__ = "workflow_drafts"
+    __table_args__ = (UniqueConstraint("draft_id"),)
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
-    task_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("algorithm_tasks.id"), nullable=False, index=True
+    draft_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("agent_sessions.id"), nullable=False, index=True
     )
-    node_id: Mapped[str] = mapped_column(String(200), nullable=False)
-    capability_id: Mapped[str] = mapped_column(String(200), nullable=False)
-    capability_version: Mapped[str] = mapped_column(String(50), nullable=False)
-    status: Mapped[str] = mapped_column(String(30), nullable=False)
-    input: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    output: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    graph_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    draft: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -95,45 +66,68 @@ class AlgorithmTaskStep(AlgorithmBase):
     )
 
 
-class AlgorithmTaskEvent(AlgorithmBase):
-    __tablename__ = "algorithm_task_events"
-    __table_args__ = (UniqueConstraint("task_id", "seq"),)
+class AgentSessionEventRecord(AlgorithmBase):
+    __tablename__ = "agent_session_events"
+    __table_args__ = (UniqueConstraint("session_id", "seq"),)
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
-    task_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("algorithm_tasks.id"), nullable=False, index=True
-    )
-    schema_version: Mapped[str] = mapped_column(
-        String(50), nullable=False, default="algorithm-task.event.v1"
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("agent_sessions.id"), nullable=False, index=True
     )
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
-    request_id: Mapped[str] = mapped_column(String(100), nullable=False)
-    trace_id: Mapped[str] = mapped_column(String(100), nullable=False)
     event_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    status: Mapped[str] = mapped_column(String(30), nullable=False)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
 
-class AlgorithmOutbox(AlgorithmBase):
-    __tablename__ = "algorithm_outbox"
+class CapabilityProjectionRecord(AlgorithmBase):
+    __tablename__ = "capability_catalog_projection"
+    __table_args__ = (
+        UniqueConstraint("scope_key", "artifact_kind", "capability_id", "version"),
+    )
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
-    task_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("algorithm_tasks.id"), nullable=False, index=True
-    )
-    event_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    next_attempt_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_error: Mapped[str | None] = mapped_column(Text)
+    scope_key: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    capability_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    version: Mapped[str] = mapped_column(String(50), nullable=False)
+    artifact_kind: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    spec: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    search_document: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PlanningFeedbackRecord(AlgorithmBase):
+    __tablename__ = "planning_feedback"
+    id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    draft_id: Mapped[str] = mapped_column(String(300), nullable=False, index=True)
+    outcome: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    feedback: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class PlanningQualityRecord(AlgorithmBase):
+    __tablename__ = "planning_quality"
+    __table_args__ = (UniqueConstraint("workspace_id", "subject_id"),)
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    subject_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    accepted_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rejected_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    success_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failure_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    human_intervention_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_cost: Mapped[float] = mapped_column(nullable=False, default=0.0)
+    total_latency_seconds: Mapped[float] = mapped_column(nullable=False, default=0.0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )

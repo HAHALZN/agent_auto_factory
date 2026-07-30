@@ -11,7 +11,7 @@ export const useSessionStore = defineStore('session', () => {
   const authenticated = ref(false)
 
   async function login(nextSubject = subject.value): Promise<void> {
-    await post('/runtime/api/v1/auth/local-token', {
+    await post('/control/api/v2/auth/local-token', {
       subject: nextSubject,
       workspace_id: workspaceId.value,
     })
@@ -20,7 +20,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   async function logout(): Promise<void> {
-    await post('/runtime/api/v1/auth/logout')
+    await post('/control/api/v2/auth/logout')
     authenticated.value = false
   }
 

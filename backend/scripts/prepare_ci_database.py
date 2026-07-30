@@ -21,14 +21,13 @@ async def prepare() -> None:
     if connection is None:
         raise RuntimeError("PostgreSQL did not become ready")
     try:
-        roles = {
-            "builder_service": os.environ["BUILDER_DB_PASSWORD"],
+        login_roles = {
+            "control_service": os.environ["CONTROL_DB_PASSWORD"],
             "runtime_service": os.environ["RUNTIME_DB_PASSWORD"],
             "worker_service": os.environ["WORKER_DB_PASSWORD"],
-            "task_service": os.environ["TASK_DB_PASSWORD"],
             "algorithm_service": os.environ["ALGORITHM_DB_PASSWORD"],
         }
-        for role, password in roles.items():
+        for role, password in login_roles.items():
             exists = await connection.fetchval(
                 "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)",
                 role,
@@ -37,6 +36,13 @@ async def prepare() -> None:
                 continue
             quoted_password = await connection.fetchval("SELECT quote_literal($1)", password)
             await connection.execute(f"CREATE ROLE {role} LOGIN PASSWORD {quoted_password}")
+        for role in ("builder_service", "task_service"):
+            exists = await connection.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)",
+                role,
+            )
+            if not exists:
+                await connection.execute(f"CREATE ROLE {role} NOLOGIN")
         algorithm_database = os.environ.get(
             "ALGORITHM_DB",
             "agent_factory_algorithm",

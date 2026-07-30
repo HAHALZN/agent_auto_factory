@@ -1,16 +1,16 @@
 [project]
 name = "capability-worker"
 version = "0.1.0"
-description = "Private capability execution service"
+description = "V2 Capability Package runtime for function, HTTP, MCP and container members"
 requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
   "agent-sdk",
   "builtin-capabilities",
-  "capability-registry",
   "model-gateway",
-  "asyncpg>=0.29,<1",
   "fastapi>=0.115,<1",
+  "httpx>=0.28,<1",
+  "jsonschema>=4.23,<5",
   "uvicorn[standard]>=0.34,<1",
 ]
 
@@ -25,5 +25,4 @@ packages = ["src/capability_worker"]
 agent-contracts = { workspace = true }
 agent-sdk = { workspace = true }
 builtin-capabilities = { workspace = true }
-capability-registry = { workspace = true }
 model-gateway = { workspace = true }

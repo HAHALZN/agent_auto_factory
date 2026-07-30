@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 from agent_contracts import (
-    CapabilityKind,
-    CapabilityLocalizedText,
-    CapabilityManifest,
-    CapabilityStatus,
-    DynamicAgentConfig,
     PaperAnalysisConfig,
-    ResourceSlotSpec,
     content_sha256,
 )
-from agent_contracts.capabilities import CapabilityExecutionProfile
+
+from builtin_capabilities.authoring import (
+    BuiltinCapabilityDefinition,
+    CapabilityExecutionProfile,
+    CapabilityKind,
+    CapabilityLocalizedText,
+    CapabilityStatus,
+    DynamicAgentConfig,
+    ResourceSlotSpec,
+)
 
 _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
     "artifact.bind": CapabilityLocalizedText(
@@ -166,7 +169,7 @@ _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
 }
 
 
-def builtin_manifests() -> list[CapabilityManifest]:
+def builtin_definitions() -> list[BuiltinCapabilityDefinition]:
     manifests = [
         _manifest(
             "artifact.bind",
@@ -297,8 +300,8 @@ def _manifest(
     customer_overridable_fields: list[str] | None = None,
     resource_slots: list[ResourceSlotSpec] | None = None,
     execution_profile: CapabilityExecutionProfile | None = None,
-) -> CapabilityManifest:
-    return CapabilityManifest(
+) -> BuiltinCapabilityDefinition:
+    return BuiltinCapabilityDefinition(
         id=capability_id,
         version=version,
         owner="platform",
@@ -338,7 +341,7 @@ def _state_schema(required: list[str]) -> dict[str, object]:
     }
 
 
-def _literature_acquisition_manifests() -> list[CapabilityManifest]:
+def _literature_acquisition_manifests() -> list[BuiltinCapabilityDefinition]:
     external = CapabilityExecutionProfile(
         p50_seconds=2,
         p95_seconds=30,
@@ -430,7 +433,7 @@ def _literature_acquisition_manifests() -> list[CapabilityManifest]:
     ]
 
 
-def _paper_manifests() -> list[CapabilityManifest]:
+def _paper_manifests() -> list[BuiltinCapabilityDefinition]:
     config_schema = PaperAnalysisConfig.model_json_schema()
     background = CapabilityExecutionProfile(
         p50_seconds=3,
@@ -615,7 +618,7 @@ def _paper_manifests() -> list[CapabilityManifest]:
             background,
         ),
     ]
-    manifests: list[CapabilityManifest] = []
+    manifests: list[BuiltinCapabilityDefinition] = []
     for (
         capability_id,
         kind,

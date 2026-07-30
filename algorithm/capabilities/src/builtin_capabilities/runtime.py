@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 from typing import Any, Protocol
 from uuid import uuid4
 
-from agent_contracts import AlgorithmArtifactRef
 from agent_contracts.base import JsonObject
+from agent_contracts.common import AlgorithmArtifactRef
 
 
 class WorkspaceArtifactStore(Protocol):

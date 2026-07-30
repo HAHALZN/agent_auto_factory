@@ -53,6 +53,8 @@ class ServiceTokenClaims(StrictModel):
     request_id: str
     business_task_id: str
     workspace_id: str
+    actor_subject: str | None = None
+    permissions: list[str] = Field(default_factory=list)
 
 
 class Principal(StrictModel):
@@ -239,6 +241,8 @@ def issue_service_token(
     business_task_id: str,
     workspace_id: str,
     settings: Settings,
+    actor_subject: str | None = None,
+    permissions: list[str] | None = None,
 ) -> str:
     now = datetime.now(UTC)
     private_key = settings.service_jwt_private_key.get_secret_value().strip()
@@ -257,6 +261,10 @@ def issue_service_token(
         "business_task_id": business_task_id,
         "workspace_id": workspace_id,
     }
+    if actor_subject is not None:
+        payload["actor_subject"] = actor_subject
+    if permissions:
+        payload["permissions"] = permissions
     return jwt.encode(payload, key, algorithm=algorithm)
 
 

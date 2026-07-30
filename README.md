@@ -1,60 +1,54 @@
-# Agent Auto Factory
+# Agent Auto Factory V2
 
-Agent Auto Factory is a manifest-driven platform for turning structured business
-requirements into reviewed, evaluated, immutable agent solutions. The built-in
-layer focuses on reusable file, document, structured-generation, evaluation,
-and orchestration capabilities; domain workflows are installed separately.
-The algorithm plane also includes a traceable paper-analysis
-sandbox and customer customization engine with versioned resources,
-deterministic fallbacks, evidence links, lineage, and workspace-scoped artifacts.
-
-The source-of-truth chain is:
+Agent Auto Factory turns an incomplete business goal into an immutable,
+executable Workflow Graph. V2 deliberately uses a thin frontend and a thin
+control plane; requirement reasoning and topology decisions belong to the
+Algorithm Orchestrator.
 
 ```text
-RequirementVersion
-  -> Build
-  -> ManifestRevision
-  -> EvaluationReport
-  -> Review
-  -> PublishedSolution + SolutionLock
-  -> RuntimeGraph
+Vue Console
+  -> Control API (auth, tenant, packages, artifacts, release/run trigger)
+  -> Algorithm Orchestrator (ledger, clarification, retrieval, risk, planning)
+  -> Workflow Graph Draft
+  -> Runtime (validation, LangGraph compilation, durable run, pause/resume)
+  -> Capability Runtime (function, HTTP, MCP or container package)
 ```
 
-Natural-language edits and DAG edits both create validated manifest patches.
-Only an explicitly applied revision can be evaluated, approved, published, and
-compiled into LangGraph.
+The active source-of-truth chain is:
 
-New planning, revision, evaluation, and runtime work is represented by a
-BusinessTask. The business control plane reliably submits it to an isolated
-Algorithm API, which schedules horizontally scalable workers through its own
-Redis Streams queue. Prefect and the legacy runtime runner remain available only
-as feature-flagged migration facades while in-flight legacy work drains.
+```text
+RequirementContextRevision
+  -> AgentSolution
+  -> WorkflowDraft (workflow.graph.v2)
+  -> Sandbox result
+  -> immutable WorkflowRelease + CapabilityPackage lock
+  -> durable WorkflowRun + events/checkpoint
+```
+
+The model may extract facts and explain a result. It cannot invent capability
+IDs, graph nodes, graph edges, permissions, or safety decisions. The sole graph
+authority is `GoalCompiler -> CandidateRetriever -> BeamSearchPlanner ->
+GraphValidator` in the Algorithm Orchestrator.
+
+`GoalCompiler` accepts either an ordered business-step list or an explicit
+dependency DAG. Search applies workspace/package/permission/data-policy filters
+and cumulative budget/latency limits before deterministic ranking. Production
+outcomes can adjust only the quality feature, never the safety filters.
 
 ## Repository layout
 
 ```text
-frontend/console/         Vue 3 console and browser-facing tests
-backend/services/         Builder, Runtime, and Business Task control-plane APIs
-backend/packages/         Platform SDK and capability registry
-algorithm/capabilities/   Reviewed capability manifests and executors
-algorithm/solutions/      Versioned prompts, knowledge, and solution resources
-algorithm/services/       Internal Algorithm API
-algorithm/workers/        Redis Streams algorithm workers
-algorithm/*               Planning, runtime, model, and evaluation packages
-contracts/                Python contracts, JSON Schemas, and OpenAPI documents
-infra/                    Compose and database bootstrap assets
-backend/migrations/       Alembic migrations
-*/tests/                  Responsibility-owned unit and integration tests
-docs/                     Architecture decisions and operational documentation
+frontend/console/                 thin Vue projection and confirmation UI
+backend/services/control_api/     authentication, tenant data and triggers
+algorithm/services/algorithm_api/ requirement dialogue and planning API
+algorithm/core/                   ledger, retrieval, risk and GraphPlanner
+algorithm/workflow_core/          runtime-neutral Graph IR validation/compiler
+backend/services/runtime_api/     durable workflow execution and pause/resume
+backend/services/capability_worker/ version-locked Capability Package runtime
+contracts/                        V2 schemas and active OpenAPI documents
 ```
 
-## Prerequisites
-
-- Docker Engine with Docker Compose
-- Optional local development: Python 3.11 and `uv`
-- Optional frontend development: Node.js 22+ and npm 11+
-
-## Start the development stack
+## Start locally
 
 ```bash
 cp .env.example .env
@@ -62,46 +56,29 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Expected endpoints after startup:
+Endpoints:
 
 ```text
-Builder API       http://127.0.0.1:18101/health
+Control API       http://127.0.0.1:18106/health
 Runtime API       http://127.0.0.1:18002/health
-Capability Worker http://127.0.0.1:18003/internal/health
-Business Task API http://127.0.0.1:18005/health
-MinIO Console      http://127.0.0.1:19001
-Web Console        http://127.0.0.1:17700
+Capability Runtime http://127.0.0.1:18003/internal/health
+Web Console       http://127.0.0.1:17700
+MinIO Console     http://127.0.0.1:19001
 ```
 
-The default stack does not start Prefect. Legacy Prefect orchestration remains
-feature-flagged in code but is not a prerequisite for design, customization, or
-paper sandbox execution.
-
-## Development commands
+## Verify
 
 ```bash
 uv sync --all-packages --all-extras
-uv run pytest
 uv run ruff check .
 uv run mypy
+uv run pytest
+uv run python -m backend.scripts.export_contracts --check
 
 cd frontend/console
-npm ci
-npm run typecheck
-npm run test
+npm test -- --run
 npm run build
 ```
 
-The reference behavior baseline is the read-only PamiAgent tree at commit
-`b765f9d9d425f7c0528d5e57b3a254bc378a1371`. This project never imports that
-package at runtime.
-
-Operational recovery, security boundaries, and repeatable acceptance evidence
-are documented in [control/execution plane separation](docs/control-execution-plane.md),
-[operations](docs/operations.md),
-[security model](docs/security-model.md), and
-[v1 acceptance evidence](docs/acceptance-evidence.md). Paper workflow inputs and
-customer customization gates are documented in
-[paper analysis sandbox](docs/paper-analysis-sandbox.md). The governed
-library-to-paper boundary is documented in
-[literature acquisition](docs/literature-acquisition.md).
+See [V2 architecture](docs/v2-architecture.md) and
+[operations](docs/operations.md).

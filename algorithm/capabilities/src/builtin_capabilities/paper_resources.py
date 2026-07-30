@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from agent_contracts import content_sha256
 from agent_contracts.base import JsonObject
-from agent_contracts.solutions import VersionedResourceRef
+from agent_contracts.common import VersionedResourceRef
 
 
 @dataclass(frozen=True)

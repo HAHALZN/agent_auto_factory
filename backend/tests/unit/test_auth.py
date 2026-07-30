@@ -1,16 +1,12 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from time import monotonic
-from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import jwt
 import pytest
-import runtime_api.main as runtime_main
 from agent_sdk.auth import (
     _OIDC_CACHE,
     AuthenticationError,
@@ -111,57 +107,3 @@ async def test_oidc_token_uses_discovery_and_jwks() -> None:
         ),
     )
     assert claims.sub == "oidc-user"
-
-
-@pytest.mark.asyncio
-async def test_oidc_login_persists_one_time_state_and_uses_pkce_s256(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class StateRedis:
-        def __init__(self) -> None:
-            self.values: dict[str, str] = {}
-
-        async def set(
-            self,
-            key: str,
-            value: str,
-            *,
-            ex: int,
-            nx: bool,
-        ) -> bool:
-            assert ex == 600
-            assert nx is True
-            self.values[key] = value
-            return True
-
-    async def metadata(_: Settings) -> dict[str, str]:
-        return {"authorization_endpoint": "https://identity.example.test/authorize"}
-
-    state_redis = StateRedis()
-    monkeypatch.setattr(
-        runtime_main,
-        "settings",
-        settings(
-            auth_mode="oidc",
-            oidc_issuer_url="https://identity.example.test",
-            oidc_client_id="agent-console",
-        ),
-    )
-    monkeypatch.setattr(runtime_main, "redis", state_redis)
-    monkeypatch.setattr(runtime_main, "oidc_metadata", metadata)
-
-    response = await runtime_main.oidc_login(uuid4())
-    location = response.headers["location"]
-    query = parse_qs(urlparse(location).query)
-    state = query["state"][0]
-    state_data = json.loads(state_redis.values[f"agent-factory:oidc-state:{state}"])
-    expected_challenge = (
-        base64.urlsafe_b64encode(hashlib.sha256(state_data["verifier"].encode()).digest())
-        .rstrip(b"=")
-        .decode()
-    )
-
-    assert query["response_type"] == ["code"]
-    assert query["code_challenge_method"] == ["S256"]
-    assert query["code_challenge"] == [expected_challenge]
-    assert query["nonce"] == [state_data["nonce"]]

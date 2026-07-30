@@ -5,6 +5,6 @@ and the business runtime cannot drift. Existing Runtime API imports remain
 stable for callers and tests.
 """
 
-from algorithm_runtime_engine import RuntimeGraphCompiler, evaluate_condition
+from algorithm_runtime_engine import LangGraphWorkflowCompiler
 
-__all__ = ["RuntimeGraphCompiler", "evaluate_condition"]
+__all__ = ["LangGraphWorkflowCompiler"]

@@ -1,16 +1,11 @@
 [project]
 name = "algorithm-core"
 version = "0.1.0"
-description = "Pure algorithm task handlers"
+description = "V2 requirement, retrieval, risk and graph planning algorithms"
 requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
-  "algorithm-runtime-engine",
-  "builtin-capabilities",
-  "evaluation-engine",
-  "jsonpatch>=1.33,<2",
-  "langgraph>=1,<2",
-  "model-gateway",
+  "workflow-core",
   "packaging>=24,<26",
 ]
 
@@ -23,7 +18,4 @@ packages = ["src/algorithm_core"]
 
 [tool.uv.sources]
 agent-contracts = { workspace = true }
-algorithm-runtime-engine = { workspace = true }
-builtin-capabilities = { workspace = true }
-evaluation-engine = { workspace = true }
-model-gateway = { workspace = true }
+workflow-core = { workspace = true }

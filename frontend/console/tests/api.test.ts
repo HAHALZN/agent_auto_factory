@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { consumeSseFrames, newIdempotencyKey } from '../src/api'
+import { api, ApiError, newIdempotencyKey, postEventStream } from '../src/api'
 
 describe('newIdempotencyKey', () => {
   afterEach(() => {
@@ -27,21 +27,51 @@ describe('newIdempotencyKey', () => {
   })
 })
 
-describe('consumeSseFrames', () => {
-  it('keeps incomplete frames and parses completed generic stream events', () => {
-    const events: Array<{ event_id: string; event_type: string }> = []
-    const first = consumeSseFrames(
-      'event: conversation.event\ndata: {"schema_version":"conversation-stream.event.v1",',
-      (event) => events.push(event),
+describe('api', () => {
+  it('uses cookie credentials and exposes server errors', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: 'denied' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      }),
     )
-    const remainder = consumeSseFrames(
-      `${first}"event_id":"evt-1","seq":1,"event_type":"assistant.delta","occurred_at":"2026-01-01T00:00:00Z","correlation_id":null,"display":{"title":"助手","summary":null,"status":null,"node_id":null,"capability_id":null},"payload":{"delta":"你好"}}\n\n`,
-      (event) => events.push(event),
-    )
+    vi.stubGlobal('fetch', fetchMock)
 
-    expect(remainder).toBe('')
-    expect(events.map(({ event_id, event_type }) => ({ event_id, event_type }))).toEqual([
-      { event_id: 'evt-1', event_type: 'assistant.delta' },
+    await expect(api('/control/api/v2/agent-sessions/session-1')).rejects.toEqual(
+      new ApiError(403, 'denied'),
+    )
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/control/api/v2/agent-sessions/session-1',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+  })
+
+  it('parses named SSE events split across network chunks', async () => {
+    const encoder = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('event: session.status\ndata: {"stage":"planning",'))
+        controller.enqueue(encoder.encode('"label":"正在规划"}\n\nevent: assistant.delta\n'))
+        controller.enqueue(encoder.encode('data: {"message_id":"a1","delta":"方案"}\n\n'))
+        controller.close()
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 200 })))
+    const events: Array<{ event: string; data: unknown }> = []
+
+    await postEventStream('/control/api/v2/agent-session-turn-streams', { message: '创建流程' }, (event) => {
+      events.push(event)
+    })
+
+    expect(events).toEqual([
+      {
+        event: 'session.status',
+        data: { stage: 'planning', label: '正在规划' },
+      },
+      {
+        event: 'assistant.delta',
+        data: { message_id: 'a1', delta: '方案' },
+      },
     ])
   })
 })

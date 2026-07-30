@@ -1,49 +1,228 @@
 {
   "components": {
     "schemas": {
-      "ArtifactRef": {
+      "CapabilityPackageSpec": {
         "additionalProperties": false,
         "properties": {
-          "artifact_id": {
-            "minLength": 1,
-            "title": "Artifact Id",
+          "artifact_ref": {
+            "title": "Artifact Ref",
             "type": "string"
           },
-          "content_type": {
-            "default": "application/octet-stream",
-            "title": "Content Type",
-            "type": "string"
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilitySpec"
+            },
+            "title": "Capabilities",
+            "type": "array"
           },
-          "filename": {
-            "minLength": 1,
-            "title": "Filename",
-            "type": "string"
-          },
-          "sensitivity": {
-            "$ref": "#/components/schemas/DataSensitivity",
-            "default": "internal"
-          },
-          "sha256": {
+          "content_sha256": {
             "pattern": "^[0-9a-f]{64}$",
-            "title": "Sha256",
+            "title": "Content Sha256",
             "type": "string"
           },
-          "size_bytes": {
-            "minimum": 0.0,
-            "title": "Size Bytes",
-            "type": "integer"
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "runtime_kind": {
+            "enum": [
+              "function",
+              "http",
+              "mcp",
+              "container"
+            ],
+            "title": "Runtime Kind",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillSpec"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CapabilityPackageStatus",
+            "default": "draft"
+          },
+          "version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Version",
+            "type": "string"
+          },
+          "workflow_templates": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowTemplateSpec"
+            },
+            "title": "Workflow Templates",
+            "type": "array"
           }
         },
         "required": [
-          "artifact_id",
-          "filename",
-          "sha256",
-          "size_bytes"
+          "id",
+          "version",
+          "runtime_kind",
+          "artifact_ref",
+          "content_sha256"
         ],
-        "title": "ArtifactRef",
+        "title": "CapabilityPackageSpec",
         "type": "object"
       },
-      "CapabilityRef": {
+      "CapabilityPackageStatus": {
+        "enum": [
+          "draft",
+          "verified",
+          "stable",
+          "deprecated",
+          "retired"
+        ],
+        "title": "CapabilityPackageStatus",
+        "type": "string"
+      },
+      "CapabilityPlanningSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "business_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Business Roles",
+            "type": "array"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "incompatible_capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Incompatible Capabilities",
+            "type": "array"
+          },
+          "intents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Intents",
+            "type": "array"
+          },
+          "preferred_predecessors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferred Predecessors",
+            "type": "array"
+          },
+          "recommended_successors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recommended Successors",
+            "type": "array"
+          },
+          "requirement_contract": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementFieldSpec"
+            },
+            "title": "Requirement Contract",
+            "type": "array"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "title": "CapabilityPlanningSpec",
+        "type": "object"
+      },
+      "CapabilityRiskProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_required": {
+            "default": false,
+            "title": "Approval Required",
+            "type": "boolean"
+          },
+          "data_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Data Classes",
+            "type": "array"
+          },
+          "estimated_cost": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Estimated Cost",
+            "type": "number"
+          },
+          "estimated_latency_seconds": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Estimated Latency Seconds",
+            "type": "number"
+          },
+          "external_transfer": {
+            "default": false,
+            "title": "External Transfer",
+            "type": "boolean"
+          },
+          "failure_impact": {
+            "default": "low",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Failure Impact",
+            "type": "string"
+          },
+          "reliability": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Reliability",
+            "type": "number"
+          },
+          "required_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Permissions",
+            "type": "array"
+          },
+          "side_effect": {
+            "enum": [
+              "none",
+              "read",
+              "external_read",
+              "notify",
+              "write",
+              "destructive"
+            ],
+            "title": "Side Effect",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side_effect"
+        ],
+        "title": "CapabilityRiskProfile",
+        "type": "object"
+      },
+      "CapabilitySpec": {
         "additionalProperties": false,
         "properties": {
           "content_sha256": {
@@ -58,55 +237,189 @@
             ],
             "title": "Content Sha256"
           },
+          "display": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Display",
+            "type": "object"
+          },
           "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
             "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "kind": {
+            "const": "atomic",
+            "default": "atomic",
+            "title": "Kind",
+            "type": "string"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "package_id": {
+            "title": "Package Id",
+            "type": "string"
+          },
+          "planning": {
+            "$ref": "#/components/schemas/CapabilityPlanningSpec"
+          },
+          "provides": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Provides",
+            "type": "array"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/CapabilityRiskProfile"
+          },
+          "runtime_compatibility": {
+            "default": ">=2.0.0,<3.0.0",
+            "title": "Runtime Compatibility",
+            "type": "string"
+          },
+          "runtime_entrypoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Entrypoint"
+          },
+          "status": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "verified",
+              "stable",
+              "deprecated",
+              "retired"
+            ],
+            "title": "Status",
             "type": "string"
           },
           "version": {
             "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
             "title": "Version",
             "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "version"
-        ],
-        "title": "CapabilityRef",
-        "type": "object"
-      },
-      "CapabilityResult": {
-        "additionalProperties": false,
-        "properties": {
-          "artifacts": {
-            "items": {
-              "$ref": "#/components/schemas/ArtifactRef"
-            },
-            "title": "Artifacts",
-            "type": "array"
           },
-          "compensation_required": {
-            "default": false,
-            "title": "Compensation Required",
-            "type": "boolean"
-          },
-          "error": {
+          "workspace_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ErrorDetail"
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
-          },
-          "events": {
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "input_schema",
+          "output_schema",
+          "planning",
+          "risk",
+          "package_id"
+        ],
+        "title": "CapabilitySpec",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/ValidationError"
             },
-            "title": "Events",
+            "title": "Detail",
             "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InvokePackagedCapabilityRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "capability_ref": {
+            "$ref": "#/components/schemas/WorkflowNodeRef"
+          },
+          "input": {
+            "additionalProperties": true,
+            "title": "Input",
+            "type": "object"
+          },
+          "invocation_id": {
+            "title": "Invocation Id",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "package": {
+            "$ref": "#/components/schemas/CapabilityPackageSpec"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sandbox": {
+            "default": false,
+            "title": "Sandbox",
+            "type": "boolean"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "run_id",
+          "node_id",
+          "invocation_id",
+          "package",
+          "capability_ref"
+        ],
+        "title": "InvokePackagedCapabilityRequest",
+        "type": "object"
+      },
+      "PackagedCapabilityResult": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
           },
           "invocation_id": {
             "title": "Invocation Id",
@@ -124,212 +437,134 @@
             "title": "Output",
             "type": "object"
           },
-          "retryable": {
-            "default": false,
-            "title": "Retryable",
-            "type": "boolean"
-          },
-          "schema_version": {
-            "default": "capability.result.v1",
-            "title": "Schema Version",
-            "type": "string"
-          },
           "status": {
-            "$ref": "#/components/schemas/InvocationStatus"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warnings",
-            "type": "array"
+            "enum": [
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
           }
         },
         "required": [
           "invocation_id",
           "status"
         ],
-        "title": "CapabilityResult",
+        "title": "PackagedCapabilityResult",
         "type": "object"
       },
-      "DataSensitivity": {
-        "enum": [
-          "public",
-          "internal",
-          "confidential",
-          "restricted"
-        ],
-        "title": "DataSensitivity",
-        "type": "string"
-      },
-      "ErrorDetail": {
+      "RequirementBinding": {
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "title": "Code",
+          "default": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "fact_key": {
+            "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$",
+            "title": "Fact Key",
             "type": "string"
           },
-          "message": {
-            "title": "Message",
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fact_key"
+        ],
+        "title": "RequirementBinding",
+        "type": "object"
+      },
+      "RequirementFieldSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "key": {
+            "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$",
+            "title": "Key",
             "type": "string"
           },
-          "params": {
-            "additionalProperties": true,
-            "title": "Params",
-            "type": "object"
+          "prompt": {
+            "default": "",
+            "title": "Prompt",
+            "type": "string"
           },
-          "type": {
-            "title": "Type",
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "required_when": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required When"
+          },
+          "value_type": {
+            "title": "Value Type",
             "type": "string"
           }
         },
         "required": [
-          "type",
-          "code",
-          "message"
+          "key",
+          "value_type"
         ],
-        "title": "ErrorDetail",
+        "title": "RequirementFieldSpec",
         "type": "object"
       },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
-          }
-        },
-        "title": "HTTPValidationError",
-        "type": "object"
-      },
-      "InvocationEnvelope": {
+      "SkillSpec": {
         "additionalProperties": false,
         "properties": {
-          "artifact_refs": {
-            "items": {
-              "$ref": "#/components/schemas/ArtifactRef"
+          "content_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "display": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
             },
-            "title": "Artifact Refs",
-            "type": "array"
-          },
-          "capability": {
-            "$ref": "#/components/schemas/CapabilityRef"
-          },
-          "deadline": {
-            "format": "date-time",
-            "title": "Deadline",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "input": {
-            "additionalProperties": true,
-            "title": "Input",
+            "title": "Display",
             "type": "object"
           },
-          "invocation_id": {
-            "title": "Invocation Id",
+          "execution_mode": {
+            "enum": [
+              "fixed_graph",
+              "constrained_agent"
+            ],
+            "title": "Execution Mode",
             "type": "string"
           },
-          "permissions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Permissions",
-            "type": "array"
-          },
-          "run_id": {
-            "title": "Run Id",
-            "type": "string"
-          },
-          "schema_version": {
-            "default": "invocation.envelope.v1",
-            "title": "Schema Version",
-            "type": "string"
-          },
-          "secret_refs": {
-            "items": {
-              "$ref": "#/components/schemas/SecretRef"
-            },
-            "title": "Secret Refs",
-            "type": "array"
-          },
-          "solution_id": {
-            "title": "Solution Id",
-            "type": "string"
-          },
-          "solution_lock_sha256": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Solution Lock Sha256",
-            "type": "string"
-          },
-          "solution_version": {
-            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
-            "title": "Solution Version",
-            "type": "string"
-          },
-          "step_id": {
-            "title": "Step Id",
-            "type": "string"
-          },
-          "trace_id": {
-            "title": "Trace Id",
-            "type": "string"
-          },
-          "workspace_id": {
-            "title": "Workspace Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "workspace_id",
-          "run_id",
-          "step_id",
-          "invocation_id",
-          "solution_id",
-          "solution_version",
-          "solution_lock_sha256",
-          "capability",
-          "input",
-          "deadline",
-          "idempotency_key",
-          "trace_id"
-        ],
-        "title": "InvocationEnvelope",
-        "type": "object"
-      },
-      "InvocationStatus": {
-        "enum": [
-          "QUEUED",
-          "RUNNING",
-          "SUCCEEDED",
-          "FAILED",
-          "TIMED_OUT",
-          "CANCELLED"
-        ],
-        "title": "InvocationStatus",
-        "type": "string"
-      },
-      "SecretRef": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "provider": {
-            "minLength": 1,
-            "title": "Provider",
-            "type": "string"
-          },
-          "version": {
+          "graph_ref": {
             "anyOf": [
               {
                 "type": "string"
@@ -338,14 +573,93 @@
                 "type": "null"
               }
             ],
-            "title": "Version"
+            "title": "Graph Ref"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "optional_capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Optional Capabilities",
+            "type": "array"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "package_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package Id"
+          },
+          "planning": {
+            "$ref": "#/components/schemas/CapabilityPlanningSpec"
+          },
+          "required_capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Capabilities",
+            "type": "array"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/CapabilityRiskProfile"
+          },
+          "runtime_entrypoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Entrypoint"
+          },
+          "status": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "verified",
+              "stable",
+              "deprecated",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
-          "provider",
-          "name"
+          "id",
+          "version",
+          "input_schema",
+          "output_schema",
+          "planning",
+          "risk",
+          "execution_mode"
         ],
-        "title": "SecretRef",
+        "title": "SkillSpec",
         "type": "object"
       },
       "ValidationError": {
@@ -387,12 +701,381 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WorkflowControl": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "default": false,
+            "title": "Default",
+            "type": "boolean"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expression"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "type": {
+            "enum": [
+              "success",
+              "condition",
+              "failure",
+              "timeout",
+              "fallback",
+              "human_decision"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "WorkflowControl",
+        "type": "object"
+      },
+      "WorkflowDataMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "source_path": {
+            "pattern": "^\\$\\.(?:[A-Za-z0-9_-]+\\.?)+$",
+            "title": "Source Path",
+            "type": "string"
+          },
+          "target_path": {
+            "pattern": "^\\$\\.(?:[A-Za-z0-9_-]+\\.?)+$",
+            "title": "Target Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_path",
+          "target_path"
+        ],
+        "title": "WorkflowDataMapping",
+        "type": "object"
+      },
+      "WorkflowEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/WorkflowControl"
+          },
+          "data_mapping": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowDataMapping"
+            },
+            "title": "Data Mapping",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target"
+        ],
+        "title": "WorkflowEdge",
+        "type": "object"
+      },
+      "WorkflowEntrypoint": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "start_node": {
+            "title": "Start Node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "start_node"
+        ],
+        "title": "WorkflowEntrypoint",
+        "type": "object"
+      },
+      "WorkflowGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEdge"
+            },
+            "maxItems": 300,
+            "title": "Edges",
+            "type": "array"
+          },
+          "entrypoints": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEntrypoint"
+            },
+            "minItems": 1,
+            "title": "Entrypoints",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowNode"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "revision": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schema_version": {
+            "const": "workflow.graph.v2",
+            "default": "workflow.graph.v2",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "entrypoints",
+          "nodes"
+        ],
+        "title": "WorkflowGraph",
+        "type": "object"
+      },
+      "WorkflowNode": {
+        "additionalProperties": false,
+        "properties": {
+          "bindings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RequirementBinding"
+            },
+            "title": "Bindings",
+            "type": "object"
+          },
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkflowNodeKind"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowNodeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "WorkflowNode",
+        "type": "object"
+      },
+      "WorkflowNodeKind": {
+        "enum": [
+          "start",
+          "end",
+          "capability",
+          "skill",
+          "subgraph",
+          "router",
+          "join",
+          "validator",
+          "human_task",
+          "adapter"
+        ],
+        "title": "WorkflowNodeKind",
+        "type": "string"
+      },
+      "WorkflowNodeRef": {
+        "additionalProperties": false,
+        "properties": {
+          "content_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "WorkflowNodeRef",
+        "type": "object"
+      },
+      "WorkflowTemplateSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "goal_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Goal Patterns",
+            "type": "array"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/WorkflowGraph"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "recommended_skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recommended Skills",
+            "type": "array"
+          },
+          "reliability": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Reliability",
+            "type": "number"
+          },
+          "status": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "verified",
+              "stable",
+              "deprecated",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "graph"
+        ],
+        "title": "WorkflowTemplateSpec",
+        "type": "object"
       }
     }
   },
   "info": {
-    "title": "Agent Auto Factory Capability Worker",
-    "version": "1.0.0"
+    "title": "Agent Auto Factory Capability Runtime",
+    "version": "2.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -440,9 +1123,9 @@
         "summary": "Ready"
       }
     },
-    "/internal/v1/invocations": {
+    "/internal/v2/package-invocations": {
       "post": {
-        "operationId": "submit_invocation_internal_v1_invocations_post",
+        "operationId": "invoke_packaged_capability_internal_v2_package_invocations_post",
         "parameters": [
           {
             "in": "header",
@@ -465,73 +1148,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InvocationEnvelope"
+                "$ref": "#/components/schemas/InvokePackagedCapabilityRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CapabilityResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Submit Invocation"
-      }
-    },
-    "/internal/v1/invocations/{invocation_id}": {
-      "get": {
-        "operationId": "get_invocation_internal_v1_invocations__invocation_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "invocation_id",
-            "required": true,
-            "schema": {
-              "title": "Invocation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CapabilityResult"
+                  "$ref": "#/components/schemas/PackagedCapabilityResult"
                 }
               }
             },
@@ -548,62 +1176,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Invocation"
-      }
-    },
-    "/internal/v1/invocations/{invocation_id}/cancel": {
-      "post": {
-        "operationId": "cancel_invocation_internal_v1_invocations__invocation_id__cancel_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "invocation_id",
-            "required": true,
-            "schema": {
-              "title": "Invocation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CapabilityResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel Invocation"
+        "summary": "Invoke Packaged Capability"
       }
     }
   }

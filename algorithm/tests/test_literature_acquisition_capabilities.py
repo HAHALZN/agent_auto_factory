@@ -3,7 +3,7 @@ from __future__ import annotations
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from builtin_capabilities.catalog import builtin_manifests
+from builtin_capabilities.catalog import builtin_definitions
 from builtin_capabilities.literature_acquisition import (
     literature_catalog_merge,
     literature_keyword_plan_build,
@@ -146,7 +146,7 @@ async def test_oa_resolution_only_returns_unpaywall_pdf_candidates() -> None:
 
 
 def test_pubmed_acquisition_capabilities_are_published() -> None:
-    identifiers = {manifest.id for manifest in builtin_manifests()}
+    identifiers = {manifest.id for manifest in builtin_definitions()}
     assert {
         "literature.keyword-plan-build",
         "literature.pubmed-search",

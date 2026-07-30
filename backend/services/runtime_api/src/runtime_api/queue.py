@@ -1,91 +1,102 @@
 from __future__ import annotations
 
 import asyncio
-import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
-from typing import Any, Protocol
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from redis.asyncio import Redis
-from redis.exceptions import RedisError
+from agent_sdk.db.models import WorkflowRunQueueRecord
+from agent_sdk.db.session import Database
+from sqlalchemy import delete, or_, select
 
-RUN_QUEUE_STREAM = "agent-factory:runtime:runs"
-RUN_EVENT_CHANNEL_PREFIX = "agent-factory:runtime:events"
-LOGGER = logging.getLogger(__name__)
-
-
-class RunQueue(Protocol):
-    async def enqueue(self, *, workspace_id: UUID, run_id: UUID) -> None: ...
-
-    async def enqueue_cancel(self, *, workspace_id: UUID, run_id: UUID) -> None: ...
+RunHandler = Callable[[UUID, UUID], Awaitable[None]]
 
 
-class RedisRunQueue:
-    def __init__(self, redis: Redis) -> None:
-        self.redis = redis
+class DurableWorkflowQueue:
+    """PostgreSQL-backed lease queue for V2 workflow runs.
 
-    async def enqueue(self, *, workspace_id: UUID, run_id: UUID) -> None:
-        try:
-            await self.redis.xadd(
-                RUN_QUEUE_STREAM,
-                {"workspace_id": str(workspace_id), "run_id": str(run_id)},
-            )
-        except RedisError:
-            LOGGER.warning("run %s was persisted but Redis enqueue is unavailable", run_id)
+    The queue table contains no business payload and is visible only to the runtime
+    service. Actual run state is always read through a workspace-scoped transaction.
+    """
 
-    async def enqueue_cancel(self, *, workspace_id: UUID, run_id: UUID) -> None:
-        try:
-            await self.redis.xadd(
-                RUN_QUEUE_STREAM,
-                {
-                    "workspace_id": str(workspace_id),
-                    "run_id": str(run_id),
-                    "action": "cancel",
-                },
-            )
-        except RedisError:
-            LOGGER.warning("run %s cancellation was persisted without Redis wake-up", run_id)
+    def __init__(
+        self,
+        database: Database,
+        *,
+        worker_id: str,
+        lease_seconds: int = 120,
+        poll_seconds: float = 0.5,
+    ) -> None:
+        self.database = database
+        self.worker_id = worker_id
+        self.lease_seconds = lease_seconds
+        self.poll_seconds = poll_seconds
 
-
-class EventSubscription:
-    def __init__(self, pubsub: Any | None) -> None:
-        self.pubsub = pubsub
-
-    async def wait(self, *, timeout_seconds: float = 1.0) -> None:
-        if self.pubsub is None:
-            await asyncio.sleep(timeout_seconds)
-            return
-        try:
-            await self.pubsub.get_message(
-                ignore_subscribe_messages=True,
-                timeout=timeout_seconds,
-            )
-        except RedisError:
-            await asyncio.sleep(timeout_seconds)
-
-
-class EventNotifier:
-    def __init__(self, redis: Redis) -> None:
-        self.redis = redis
-
-    async def notify(self, run_id: UUID, seq: int) -> None:
-        try:
-            await self.redis.publish(f"{RUN_EVENT_CHANNEL_PREFIX}:{run_id}", str(seq))
-        except RedisError:
-            LOGGER.warning("run %s event %s persisted without Redis notification", run_id, seq)
-
-    @asynccontextmanager
-    async def subscription(self, run_id: UUID) -> AsyncIterator[EventSubscription]:
-        pubsub = self.redis.pubsub()
-        subscribed = False
-        try:
+    async def run(self, stop: asyncio.Event, handler: RunHandler) -> None:
+        while not stop.is_set():
+            job = await self.claim()
+            if job is None:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=self.poll_seconds)
+                except TimeoutError:
+                    pass
+                continue
             try:
-                await pubsub.subscribe(f"{RUN_EVENT_CHANNEL_PREFIX}:{run_id}")
-                subscribed = True
-            except RedisError:
-                LOGGER.warning("run %s SSE is polling while Redis is unavailable", run_id)
-            yield EventSubscription(pubsub if subscribed else None)
-        finally:
-            with suppress(RedisError):
-                await pubsub.aclose()  # type: ignore[no-untyped-call]
+                await handler(job.run_id, job.workspace_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                await self.release(job.id, attempts=job.attempts)
+            else:
+                await self.complete(job.id)
+
+    async def claim(self) -> WorkflowRunQueueRecord | None:
+        now = datetime.now(UTC)
+        async with self.database.session() as session:
+            statement = (
+                select(WorkflowRunQueueRecord)
+                .where(
+                    WorkflowRunQueueRecord.available_at <= now,
+                    or_(
+                        WorkflowRunQueueRecord.lease_expires_at.is_(None),
+                        WorkflowRunQueueRecord.lease_expires_at <= now,
+                    ),
+                )
+                .order_by(
+                    WorkflowRunQueueRecord.available_at,
+                    WorkflowRunQueueRecord.created_at,
+                )
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            )
+            job = await session.scalar(statement)
+            if job is None:
+                return None
+            job.attempts += 1
+            job.claimed_by = self.worker_id
+            job.lease_expires_at = now + timedelta(seconds=self.lease_seconds)
+            await session.flush()
+            return job
+
+    async def complete(self, queue_id: UUID) -> None:
+        async with self.database.session() as session:
+            await session.execute(
+                delete(WorkflowRunQueueRecord).where(
+                    WorkflowRunQueueRecord.id == queue_id,
+                    WorkflowRunQueueRecord.claimed_by == self.worker_id,
+                )
+            )
+
+    async def release(self, queue_id: UUID, *, attempts: int) -> None:
+        delay = min(2 ** max(attempts - 1, 0), 30)
+        async with self.database.session() as session:
+            job = await session.scalar(
+                select(WorkflowRunQueueRecord)
+                .where(WorkflowRunQueueRecord.id == queue_id)
+                .with_for_update()
+            )
+            if job is None or job.claimed_by != self.worker_id:
+                return
+            job.claimed_by = None
+            job.lease_expires_at = None
+            job.available_at = datetime.now(UTC) + timedelta(seconds=delay)

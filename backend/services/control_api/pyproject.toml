@@ -1,0 +1,28 @@
+[project]
+name = "control-api"
+version = "0.1.0"
+description = "Thin control plane for Agent creation, sandbox and release"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "agent-contracts",
+  "agent-sdk",
+  "workflow-core",
+  "asyncpg>=0.29,<1",
+  "fastapi>=0.115,<1",
+  "httpx>=0.28,<1",
+  "redis>=5,<6",
+  "sqlalchemy[asyncio]>=2.0,<3",
+  "uvicorn[standard]>=0.34,<1",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/control_api"]
+
+[tool.uv.sources]
+agent-contracts = { workspace = true }
+agent-sdk = { workspace = true }
+workflow-core = { workspace = true }

@@ -1,5 +1,3 @@
-import type { ConversationStreamEvent } from './types'
-
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -57,15 +55,20 @@ export function post<T>(path: string, body?: unknown, headers?: HeadersInit): Pr
   })
 }
 
-export async function postEventStream(
+export interface ServerSentEvent<T = unknown> {
+  event: string
+  data: T
+}
+
+export async function postEventStream<T>(
   path: string,
   body: unknown,
-  onEvent: (event: ConversationStreamEvent) => void,
+  onEvent: (event: ServerSentEvent<T>) => void | Promise<void>,
   signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
     body: JSON.stringify(body),
     credentials: 'include',
     signal,
@@ -74,61 +77,32 @@ export async function postEventStream(
     const payload = (await response.json().catch(() => ({}))) as { detail?: string }
     throw new ApiError(response.status, payload.detail ?? `请求失败 (${response.status})`)
   }
-  if (!response.body) throw new Error('浏览器不支持流式响应')
+  if (!response.body) throw new Error('当前浏览器不支持流式响应')
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
-  try {
-    while (true) {
-      const chunk = await reader.read()
-      if (chunk.done) break
-      buffer += decoder.decode(chunk.value, { stream: true })
-      buffer = consumeSseFrames(buffer, onEvent)
-    }
-    consumeSseFrames(buffer + decoder.decode(), onEvent)
-  } finally {
-    reader.releaseLock()
+  while (true) {
+    const { value, done } = await reader.read()
+    buffer += decoder.decode(value, { stream: !done })
+    const frames = buffer.split(/\r?\n\r?\n/)
+    buffer = frames.pop() ?? ''
+    for (const frame of frames) await dispatchSseFrame(frame, onEvent)
+    if (done) break
   }
+  if (buffer.trim()) await dispatchSseFrame(buffer, onEvent)
 }
 
-export function subscribeEventStream(
-  path: string,
-  onEvent: (event: ConversationStreamEvent) => void,
-): () => void {
-  const source = new EventSource(path, { withCredentials: true })
-  source.addEventListener('conversation.event', (message) => {
-    if (!(message instanceof MessageEvent)) return
-    const event = parseStreamEvent(message.data)
-    if (event) onEvent(event)
-  })
-  return () => source.close()
-}
-
-export function consumeSseFrames(
-  input: string,
-  onEvent: (event: ConversationStreamEvent) => void,
-): string {
-  const frames = input.split(/\r?\n\r?\n/)
-  const remainder = frames.pop() ?? ''
-  for (const frame of frames) {
-    const data = frame
-      .split(/\r?\n/)
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trimStart())
-      .join('\n')
-    const event = parseStreamEvent(data)
-    if (event) onEvent(event)
+async function dispatchSseFrame<T>(
+  frame: string,
+  onEvent: (event: ServerSentEvent<T>) => void | Promise<void>,
+): Promise<void> {
+  let event = 'message'
+  const data: string[] = []
+  for (const line of frame.split(/\r?\n/)) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
   }
-  return remainder
-}
-
-function parseStreamEvent(value: unknown): ConversationStreamEvent | null {
-  if (typeof value !== 'string' || !value) return null
-  try {
-    const parsed = JSON.parse(value) as ConversationStreamEvent
-    return parsed.schema_version === 'conversation-stream.event.v1' ? parsed : null
-  } catch {
-    return null
-  }
+  if (!data.length) return
+  await onEvent({ event, data: JSON.parse(data.join('\n')) as T })
 }

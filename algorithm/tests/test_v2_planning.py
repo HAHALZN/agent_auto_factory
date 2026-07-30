@@ -1,0 +1,258 @@
+from __future__ import annotations
+
+import pytest
+from agent_contracts import (
+    CapabilityPlanningSpec,
+    CapabilityRiskProfile,
+    CapabilitySpec,
+    RequirementContextRevision,
+    RequirementFact,
+    RequirementFactSource,
+    RequirementFactStatus,
+    WorkflowNodeKind,
+)
+from algorithm_core.v2_catalog import CapabilityCatalogProjection
+from algorithm_core.v2_planning import CandidateRetriever, GoalCompiler, GraphPlanner
+
+
+def _fact(key: str, value: object, value_type: str = "string") -> RequirementFact:
+    return RequirementFact.model_validate(
+        {
+            "id": f"fact:{key}",
+            "key": key,
+            "namespace": key.split(".", 1)[0],
+            "value": value,
+            "value_type": value_type,
+            "status": RequirementFactStatus.CONFIRMED,
+            "source": RequirementFactSource(type="user", message_id="message-1"),
+            "revision": 1,
+        }
+    )
+
+
+def _capability(
+    capability_id: str,
+    *,
+    requires: list[str] | None = None,
+    provides: list[str] | None = None,
+    approval_required: bool = False,
+    estimated_cost: float = 0,
+    estimated_latency_seconds: float = 0,
+) -> CapabilitySpec:
+    required = requires or []
+    output = provides or []
+    return CapabilitySpec(
+        id=capability_id,
+        version="1.0.0",
+        status="stable",
+        input_schema={
+            "type": "object",
+            "properties": {name: {} for name in required},
+            "required": required,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {name: {} for name in output},
+            "required": output,
+        },
+        requires=required,
+        provides=output,
+        planning=CapabilityPlanningSpec(intents=[capability_id]),
+        risk=CapabilityRiskProfile(
+            side_effect="write" if approval_required else "read",
+            approval_required=approval_required,
+            reliability=0.95,
+            estimated_cost=estimated_cost,
+            estimated_latency_seconds=estimated_latency_seconds,
+        ),
+        package_id="test.package",
+        runtime_entrypoint=capability_id,
+    )
+
+
+def test_goal_compiler_preserves_explicit_business_step_dependencies() -> None:
+    context = RequirementContextRevision(
+        session_id="session-1",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "生成可追溯报告"),
+            _fact("goal.steps", ["检索资料", "核对证据", "生成报告"], "string_list"),
+            _fact("output.fields", ["report"], "string_list"),
+        ],
+    )
+
+    goal = GoalCompiler().compile(context)
+
+    assert [node.description for node in goal.nodes] == ["检索资料", "核对证据", "生成报告"]
+    assert goal.nodes[1].depends_on == ("goal_1",)
+    assert goal.nodes[-1].required_outputs == frozenset({"report"})
+
+
+def test_goal_compiler_supports_explicit_parallel_dependencies() -> None:
+    context = RequirementContextRevision(
+        session_id="session-1",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "综合评估"),
+            _fact(
+                "goal.steps",
+                [
+                    {"id": "collect", "description": "收集数据"},
+                    {"id": "risk", "description": "风险分析", "depends_on": ["collect"]},
+                    {"id": "quality", "description": "质量核对", "depends_on": ["collect"]},
+                    {
+                        "id": "report",
+                        "description": "生成报告",
+                        "depends_on": ["risk", "quality"],
+                    },
+                ],
+                "object",
+            ),
+            _fact("output.fields", ["report"], "string_list"),
+        ],
+    )
+
+    goal = GoalCompiler().compile(context)
+
+    assert goal.nodes[1].depends_on == ("collect",)
+    assert goal.nodes[2].depends_on == ("collect",)
+    assert goal.nodes[3].depends_on == ("risk", "quality")
+
+
+@pytest.mark.asyncio
+async def test_retrieval_applies_budget_and_latency_as_hard_constraints() -> None:
+    cheap = _capability(
+        "report.cheap",
+        provides=["report"],
+        estimated_cost=1,
+        estimated_latency_seconds=5,
+    )
+    expensive = _capability(
+        "report.expensive",
+        provides=["report"],
+        estimated_cost=20,
+        estimated_latency_seconds=120,
+    )
+    context = RequirementContextRevision(
+        session_id="session-1",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "generate report"),
+            _fact("output.fields", ["report"], "string_list"),
+            _fact("budget.max_cost", 5, "number"),
+            _fact("runtime.max_latency_seconds", 30, "duration"),
+        ],
+    )
+
+    candidates = await CandidateRetriever(
+        CapabilityCatalogProjection([expensive, cheap])
+    ).retrieve(
+        goal=GoalCompiler().compile(context),
+        context=context,
+        workspace_id="workspace-1",
+        permissions=frozenset(),
+    )
+
+    assert [item.capability.id for item in candidates] == [cheap.id]
+
+
+@pytest.mark.asyncio
+async def test_beam_search_respects_field_dependencies_and_inserts_runtime_approval() -> None:
+    fetch = _capability("source.fetch", provides=["document"])
+    publish = _capability(
+        "report.publish",
+        requires=["document"],
+        provides=["report"],
+        approval_required=True,
+    )
+    context = RequirementContextRevision(
+        session_id="session-1",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "fetch source and publish report"),
+            _fact("output.fields", ["report"], "string_list"),
+            _fact("authorization.approval_report_publish", True, "boolean"),
+        ],
+    )
+    draft = await GraphPlanner(CapabilityCatalogProjection([publish, fetch])).plan(
+        session_id="session-1",
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    assert [node.kind for node in draft.graph.nodes] == [
+        WorkflowNodeKind.START,
+        WorkflowNodeKind.CAPABILITY,
+        WorkflowNodeKind.HUMAN_TASK,
+        WorkflowNodeKind.CAPABILITY,
+        WorkflowNodeKind.END,
+    ]
+    assert draft.graph.nodes[1].ref is not None
+    assert draft.graph.nodes[1].ref.id == fetch.id
+    assert draft.graph.nodes[3].ref is not None
+    assert draft.graph.nodes[3].ref.id == publish.id
+    assert not draft.validation_errors
+
+
+@pytest.mark.asyncio
+async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_resolved() -> None:
+    publish = _capability(
+        "report.publish",
+        requires=["document"],
+        provides=["report"],
+    )
+    context = RequirementContextRevision(
+        session_id="session-preview",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "生成报告"),
+            _fact("output.fields", ["report"], "string_list"),
+        ],
+    )
+    planner = GraphPlanner(CapabilityCatalogProjection([publish]))
+
+    review = await planner.preview(
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    assert not review.confirmable
+    assert review.pending_decision is not None
+    assert review.pending_decision.fact_key == "input.document"
+    assert review.items[0].status.value == "needs_input"
+    with pytest.raises(ValueError, match="no eligible capability composition"):
+        await planner.plan(
+            session_id="session-preview",
+            workspace_id="workspace-1",
+            context=context,
+            permissions=frozenset(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_feedback_quality_changes_deterministic_candidate_ranking() -> None:
+    first = _capability("report.first", provides=["report"])
+    second = _capability("report.second", provides=["report"])
+    context = RequirementContextRevision(
+        session_id="session-1",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "generate report"),
+            _fact("output.fields", ["report"], "string_list"),
+        ],
+    )
+    catalog = CapabilityCatalogProjection(
+        [first, second],
+        quality={first.id: 0.1, second.id: 0.95},
+    )
+
+    candidates = await CandidateRetriever(catalog).retrieve(
+        goal=GoalCompiler().compile(context),
+        context=context,
+        workspace_id="workspace-1",
+        permissions=frozenset(),
+    )
+
+    assert [item.capability.id for item in candidates[:2]] == [second.id, first.id]

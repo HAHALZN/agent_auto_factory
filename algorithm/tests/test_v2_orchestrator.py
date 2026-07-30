@@ -1,0 +1,374 @@
+import pytest
+from agent_contracts import (
+    AgentSessionDecisionRequest,
+    AgentSessionPhase,
+    CapabilityPlanningSpec,
+    CapabilityRiskProfile,
+    CapabilitySpec,
+    RequirementContextRevision,
+    RequirementFact,
+    RequirementFactSource,
+    RequirementFactStatus,
+    SkillSpec,
+    WorkflowEdge,
+    WorkflowEntrypoint,
+    WorkflowGraph,
+    WorkflowNode,
+    WorkflowNodeKind,
+    WorkflowNodeRef,
+    WorkflowTemplateSpec,
+)
+from algorithm_core.v2_catalog import CapabilityCatalogProjection
+from algorithm_core.v2_ledger import RequirementLedger
+from algorithm_core.v2_orchestrator import AgentCreationOrchestrator
+from algorithm_core.v2_planning import GraphPlanner
+from algorithm_core.v2_risk import RiskEvaluator
+
+
+def capability(*, approval: bool = False) -> CapabilitySpec:
+    return CapabilitySpec(
+        id="document.analyze",
+        version="1.0.0",
+        status="stable",
+        input_schema={"type": "object", "properties": {}},
+        output_schema={
+            "type": "object",
+            "properties": {"result": {}},
+            "required": ["result"],
+        },
+        provides=["result"],
+        planning=CapabilityPlanningSpec(
+            intents=["分析文档并生成结果"],
+            stage="analysis",
+        ),
+        risk=CapabilityRiskProfile(
+            side_effect="write" if approval else "read",
+            approval_required=approval,
+            reliability=0.95,
+        ),
+        package_id="builtin.document.analyze",
+    )
+
+
+@pytest.mark.asyncio
+async def test_v2_orchestrator_creates_solution_then_draft() -> None:
+    planner = GraphPlanner(CapabilityCatalogProjection([capability()]))
+    orchestrator = AgentCreationOrchestrator(planner)
+
+    session = await orchestrator.create(
+        session_id="session-1",
+        workspace_id="workspace-1",
+        message="分析文档并生成结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+
+    assert session.phase is AgentSessionPhase.SOLUTION_REVIEW
+    assert session.solution is not None
+    assert session.solution.plan_review is not None
+    assert session.solution.plan_review.confirmable
+    assert session.solution.plan_review.items[0].title == "document.analyze"
+    confirmed = await orchestrator.confirm_solution(
+        session,
+        solution_id=session.solution.id,
+        requirement_revision=session.requirement_context.revision,
+        permissions=frozenset(),
+    )
+    assert confirmed.phase is AgentSessionPhase.TESTING
+    assert confirmed.draft is not None
+    assert [node.id for node in confirmed.draft.graph.nodes] == [
+        "start",
+        "step_1_document-analyze",
+        "end",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_deterministic_extractor_removes_conversational_goal_wrappers() -> None:
+    orchestrator = AgentCreationOrchestrator(GraphPlanner(CapabilityCatalogProjection([])))
+
+    session = await orchestrator.create(
+        session_id="session-normalized-goal",
+        workspace_id="workspace-1",
+        message="我只想实现论文的下载功能",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+
+    assert session.solution is not None
+    assert session.solution.goal == "论文下载"
+
+
+@pytest.mark.asyncio
+async def test_candidate_risk_is_confirmed_only_after_the_capability_enters_the_draft() -> None:
+    planner = GraphPlanner(CapabilityCatalogProjection([capability(approval=True)]))
+    orchestrator = AgentCreationOrchestrator(planner)
+
+    session = await orchestrator.create(
+        session_id="session-risk-gate",
+        workspace_id="workspace-1",
+        message="分析文档并写入结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+
+    assert session.phase is AgentSessionPhase.SOLUTION_REVIEW
+    assert session.pending_decision is None
+    assert session.solution is not None
+
+    building = await orchestrator.confirm_solution(
+        session,
+        solution_id=session.solution.id,
+        requirement_revision=session.requirement_context.revision,
+        permissions=frozenset(),
+    )
+
+    assert building.phase is AgentSessionPhase.BUILDING
+    assert building.pending_decision is not None
+    assert building.pending_decision.fact_key == "authorization.approval_document_analyze"
+
+    testing = await orchestrator.decide(
+        building,
+        AgentSessionDecisionRequest(
+            decision_id=building.pending_decision.id,
+            fact_key=building.pending_decision.fact_key,
+            value=True,
+            value_type="boolean",
+        ),
+        message_id="message-2",
+        permissions=frozenset(),
+    )
+
+    assert testing.phase is AgentSessionPhase.TESTING
+    assert testing.pending_decision is None
+    assert testing.solution is not None
+    assert testing.solution.status == "CONFIRMED"
+    assert testing.draft is not None
+
+
+@pytest.mark.asyncio
+async def test_released_session_cannot_be_mutated_by_a_new_turn() -> None:
+    orchestrator = AgentCreationOrchestrator(
+        GraphPlanner(CapabilityCatalogProjection([capability()]))
+    )
+    session = await orchestrator.create(
+        session_id="session-immutable",
+        workspace_id="workspace-1",
+        message="分析文档并生成结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+    released = session.model_copy(update={"phase": AgentSessionPhase.RELEASED})
+
+    with pytest.raises(ValueError, match="not allowed in phase RELEASED"):
+        await orchestrator.turn(
+            released,
+            message="覆盖之前的流程",
+            message_id="message-2",
+            permissions=frozenset(),
+        )
+
+
+def test_v2_risk_requires_confirmation_for_write_capability() -> None:
+    context = RequirementContextRevision(
+        session_id="session-1",
+        revision=1,
+        facts=[
+            RequirementFact(
+                id="goal-1",
+                key="goal.business_outcome",
+                namespace="goal",
+                value="写入分析结果",
+                value_type="string",
+                status=RequirementFactStatus.CONFIRMED,
+                source=RequirementFactSource(type="user", message_id="message-1"),
+                revision=1,
+            )
+        ],
+    )
+
+    decision = RiskEvaluator().evaluate(
+        capability(approval=True),
+        context=context,
+        permissions=frozenset(),
+    )
+
+    assert decision.decision == "requires_confirmation"
+    assert decision.level in {"high", "critical"}
+
+    approved_context = context.model_copy(
+        update={
+            "revision": 2,
+            "facts": [
+                *context.facts,
+                RequirementFact(
+                    id="approval-1",
+                    key="authorization.approval_document_analyze",
+                    namespace="authorization",
+                    value=True,
+                    value_type="boolean",
+                    status=RequirementFactStatus.CONFIRMED,
+                    source=RequirementFactSource(type="user", message_id="message-2"),
+                    revision=2,
+                ),
+            ],
+        }
+    )
+    approved = RiskEvaluator().evaluate(
+        capability(approval=True),
+        context=approved_context,
+        permissions=frozenset(),
+    )
+    assert approved.decision == "allowed"
+
+
+def test_proposed_fact_does_not_supersede_confirmed_user_fact() -> None:
+    context = RequirementContextRevision(
+        session_id="session-1",
+        revision=1,
+        facts=[
+            RequirementFact(
+                id="confirmed-output",
+                key="output.format",
+                namespace="output",
+                value="markdown",
+                value_type="enum",
+                status=RequirementFactStatus.CONFIRMED,
+                source=RequirementFactSource(type="user", message_id="message-1"),
+                revision=1,
+            )
+        ],
+    )
+    proposed = RequirementFact(
+        id="proposed-output",
+        key="output.format",
+        namespace="output",
+        value="pdf",
+        value_type="enum",
+        status=RequirementFactStatus.PROPOSED,
+        source=RequirementFactSource(type="model"),
+        revision=2,
+    )
+
+    updated = RequirementLedger().merge(context, [proposed])
+
+    assert updated.active_facts()["output.format"].value == "markdown"
+    assert updated.facts[-1].status is RequirementFactStatus.PROPOSED
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_rejects_unknown_decision() -> None:
+    planner = GraphPlanner(CapabilityCatalogProjection([]))
+    orchestrator = AgentCreationOrchestrator(planner)
+    session = await orchestrator.create(
+        session_id="session-2",
+        workspace_id="workspace-1",
+        message="创建一个 Agent",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+
+    with pytest.raises(ValueError, match="missing or stale"):
+        await orchestrator.decide(
+            session,
+            AgentSessionDecisionRequest(
+                decision_id="invented",
+                fact_key="output.fields",
+                value=["result"],
+                value_type="string_list",
+            ),
+            message_id="message-2",
+            permissions=frozenset(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_v2_planner_can_select_a_skill() -> None:
+    skill = SkillSpec(
+        id="document.review-skill",
+        version="1.0.0",
+        status="stable",
+        input_schema={"type": "object", "properties": {}},
+        output_schema={
+            "type": "object",
+            "properties": {"result": {}},
+            "required": ["result"],
+        },
+        planning=CapabilityPlanningSpec(
+            intents=["审查文档并生成结果"],
+            stage="review",
+        ),
+        risk=CapabilityRiskProfile(side_effect="read", reliability=0.9),
+        execution_mode="fixed_graph",
+    )
+    planner = GraphPlanner(CapabilityCatalogProjection([], skills=[skill]))
+    orchestrator = AgentCreationOrchestrator(planner)
+    session = await orchestrator.create(
+        session_id="session-skill",
+        workspace_id="workspace-1",
+        message="审查文档并生成结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+    assert session.solution is not None
+
+    confirmed = await orchestrator.confirm_solution(
+        session,
+        solution_id=session.solution.id,
+        requirement_revision=session.requirement_context.revision,
+        permissions=frozenset(),
+    )
+
+    assert confirmed.draft is not None
+    assert confirmed.draft.graph.nodes[1].kind is WorkflowNodeKind.SKILL
+
+
+@pytest.mark.asyncio
+async def test_v2_planner_reuses_a_verified_workflow_template() -> None:
+    atomic = capability()
+    template = WorkflowTemplateSpec(
+        id="document-analysis-template",
+        version="1.0.0",
+        status="stable",
+        goal_patterns=["分析文档并生成结果"],
+        graph=WorkflowGraph(
+            id="document-analysis-template-graph",
+            name="分析文档并生成结果",
+            entrypoints=[WorkflowEntrypoint(id="main", start_node="start")],
+            nodes=[
+                WorkflowNode(id="start", kind=WorkflowNodeKind.START),
+                WorkflowNode(
+                    id="analyze",
+                    kind=WorkflowNodeKind.CAPABILITY,
+                    ref=WorkflowNodeRef(id=atomic.id, version=atomic.version),
+                    output_schema=atomic.output_schema,
+                ),
+                WorkflowNode(id="end", kind=WorkflowNodeKind.END),
+            ],
+            edges=[
+                WorkflowEdge(id="start_analyze", source="start", target="analyze"),
+                WorkflowEdge(id="analyze_end", source="analyze", target="end"),
+            ],
+        ),
+        reliability=0.99,
+    )
+    planner = GraphPlanner(CapabilityCatalogProjection([atomic], templates=[template]))
+    orchestrator = AgentCreationOrchestrator(planner)
+    session = await orchestrator.create(
+        session_id="session-template",
+        workspace_id="workspace-1",
+        message="分析文档并生成结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+    assert session.solution is not None
+
+    confirmed = await orchestrator.confirm_solution(
+        session,
+        solution_id=session.solution.id,
+        requirement_revision=session.requirement_context.revision,
+        permissions=frozenset(),
+    )
+
+    assert confirmed.draft is not None
+    assert confirmed.draft.graph.metadata["source_template"] == ("document-analysis-template@1.0.0")

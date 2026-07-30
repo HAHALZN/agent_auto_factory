@@ -1,21 +1,25 @@
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Literal
 
 from pydantic import Field
 
-from agent_contracts.base import JsonObject, Sha256, StrictModel
-from agent_contracts.enums import DataSensitivity
+from agent_contracts.base import Sha256, StrictModel
 
 
-class ArtifactRef(StrictModel):
-    artifact_id: str = Field(min_length=1)
-    filename: str = Field(min_length=1)
-    content_type: str = "application/octet-stream"
-    sha256: Sha256
+class AlgorithmArtifactRef(StrictModel):
+    artifact_id: str
+    filename: str
+    content_type: str
     size_bytes: int = Field(ge=0)
-    sensitivity: DataSensitivity = DataSensitivity.INTERNAL
+    sha256: Sha256
+    internal_object_key: str
+
+
+class VersionedResourceRef(StrictModel):
+    id: str
+    version: str
+    content_sha256: Sha256
 
 
 class SecretRef(StrictModel):
@@ -29,30 +33,3 @@ class RetryPolicy(StrictModel):
     initial_backoff_seconds: float = Field(default=1.0, ge=0, le=300)
     max_backoff_seconds: float = Field(default=30.0, ge=0, le=600)
     strategy: Literal["fixed", "exponential"] = "exponential"
-
-
-class ApprovalPolicy(StrictModel):
-    required: bool = False
-    role: str = "Reviewer"
-    expires_after_seconds: int | None = Field(default=None, ge=60)
-
-
-class ErrorDetail(StrictModel):
-    type: str
-    code: str
-    message: str
-    params: JsonObject = Field(default_factory=dict)
-
-
-class Provenance(StrictModel):
-    created_at: datetime
-    created_by: str
-    source_revision: str | None = None
-    content_sha256: Sha256
-    metadata: JsonObject = Field(default_factory=dict)
-
-
-JsonPatchOperation = Annotated[
-    dict[str, Any],
-    Field(description="RFC 6902 operation validated again by the edit service"),
-]

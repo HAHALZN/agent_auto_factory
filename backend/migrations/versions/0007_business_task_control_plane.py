@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from agent_sdk.db.base import Base
-from agent_sdk.db.models import (
+from agent_sdk.db.legacy_models import (
     AlgorithmCallbackInbox,
     BusinessOutbox,
     BusinessTask,

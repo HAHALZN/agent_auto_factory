@@ -1,0 +1,1055 @@
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from itertools import pairwise
+
+from agent_contracts import (
+    AgentPlanReview,
+    CapabilitySpec,
+    PendingDecision,
+    RequirementBinding,
+    RequirementContextRevision,
+    RiskDecision,
+    SkillSpec,
+    WorkflowControl,
+    WorkflowDraft,
+    WorkflowEdge,
+    WorkflowEntrypoint,
+    WorkflowGraph,
+    WorkflowNode,
+    WorkflowNodeKind,
+    WorkflowNodeRef,
+    WorkflowTemplateSpec,
+)
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+from workflow_core import GraphValidator
+
+from algorithm_core.v2_catalog import CapabilityCatalogSearch
+from algorithm_core.v2_presenter import PlanPresenter
+from algorithm_core.v2_risk import RiskEvaluator
+
+
+@dataclass(frozen=True)
+class GoalNode:
+    id: str
+    description: str
+    depends_on: tuple[str, ...] = ()
+    required_outputs: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class GoalDAG:
+    description: str
+    required_outputs: frozenset[str]
+    nodes: tuple[GoalNode, ...]
+
+
+class GoalCompiler:
+    """Compile reusable requirement facts into a runtime-independent goal DAG."""
+
+    def compile(self, context: RequirementContextRevision) -> GoalDAG:
+        active = context.active_facts()
+        goal_fact = active.get("goal.business_outcome")
+        description = str(goal_fact.value) if goal_fact is not None else ""
+        outputs: set[str] = set()
+        fields_fact = active.get("output.fields")
+        if fields_fact is not None and isinstance(fields_fact.value, list):
+            outputs.update(str(item) for item in fields_fact.value if str(item))
+        outputs.update(
+            key.split(".", 1)[1]
+            for key in active
+            if key.startswith("output.") and key != "output.fields"
+        )
+        raw_steps = active.get("goal.steps")
+        nodes = self._compile_steps(
+            raw_steps.value if raw_steps is not None else None,
+            description=description,
+            final_outputs=frozenset(outputs),
+        )
+        self._validate_dependencies(nodes)
+        return GoalDAG(
+            description=description,
+            required_outputs=frozenset(outputs),
+            nodes=nodes,
+        )
+
+    @staticmethod
+    def _compile_steps(
+        value: object,
+        *,
+        description: str,
+        final_outputs: frozenset[str],
+    ) -> tuple[GoalNode, ...]:
+        if not isinstance(value, list) or not value:
+            return (
+                (
+                    GoalNode(
+                        id="goal_1",
+                        description=description,
+                        required_outputs=final_outputs,
+                    ),
+                )
+                if description
+                else ()
+            )
+        if all(not isinstance(item, dict) for item in value):
+            descriptions = [str(item).strip() for item in value if str(item).strip()]
+            return tuple(
+                GoalNode(
+                    id=f"goal_{index}",
+                    description=step,
+                    depends_on=(f"goal_{index - 1}",) if index > 1 else (),
+                    required_outputs=(final_outputs if index == len(descriptions) else frozenset()),
+                )
+                for index, step in enumerate(descriptions, start=1)
+            )
+
+        raw_ids: list[str] = []
+        normalized_ids: dict[str, str] = {}
+        for index, item in enumerate(value, start=1):
+            raw_id = (
+                str(item.get("id") or f"goal_{index}")
+                if isinstance(item, dict)
+                else f"goal_{index}"
+            )
+            node_id = _unique_goal_id(
+                _slug(raw_id) or f"goal_{index}",
+                set(normalized_ids.values()),
+            )
+            raw_ids.append(raw_id)
+            normalized_ids[raw_id] = node_id
+        nodes: list[GoalNode] = []
+        for index, item in enumerate(value, start=1):
+            if not isinstance(item, dict):
+                item = {"description": str(item)}
+            node_id = normalized_ids[raw_ids[index - 1]]
+            raw_dependencies = item.get("depends_on") or []
+            if not isinstance(raw_dependencies, list):
+                raise ValueError(f"goal step {raw_ids[index - 1]} depends_on must be a list")
+            dependencies = tuple(
+                normalized_ids.get(str(dependency), str(dependency))
+                for dependency in raw_dependencies
+            )
+            raw_outputs = item.get("required_outputs") or []
+            if not isinstance(raw_outputs, list):
+                raise ValueError(f"goal step {raw_ids[index - 1]} required_outputs must be a list")
+            required_outputs = frozenset(str(field) for field in raw_outputs if str(field))
+            if not required_outputs and index == len(value):
+                required_outputs = final_outputs
+            nodes.append(
+                GoalNode(
+                    id=node_id,
+                    description=str(item.get("description") or raw_ids[index - 1]).strip(),
+                    depends_on=dependencies,
+                    required_outputs=required_outputs,
+                )
+            )
+        return tuple(nodes)
+
+    @staticmethod
+    def _validate_dependencies(nodes: tuple[GoalNode, ...]) -> None:
+        node_ids = {node.id for node in nodes}
+        unknown = sorted(
+            dependency
+            for node in nodes
+            for dependency in node.depends_on
+            if dependency not in node_ids
+        )
+        if unknown:
+            raise ValueError(f"goal DAG contains unknown dependencies: {', '.join(unknown)}")
+        remaining = {node.id: set(node.depends_on) for node in nodes}
+        while remaining:
+            ready = {node_id for node_id, dependencies in remaining.items() if not dependencies}
+            if not ready:
+                raise ValueError("goal DAG contains a cycle")
+            remaining = {
+                node_id: dependencies - ready
+                for node_id, dependencies in remaining.items()
+                if node_id not in ready
+            }
+
+
+@dataclass(frozen=True)
+class RetrievedCandidate:
+    capability: CapabilitySpec
+    score: float
+    risk: RiskDecision
+    reasons: tuple[str, ...]
+    node_kind: WorkflowNodeKind = WorkflowNodeKind.CAPABILITY
+
+
+class CandidateRetriever:
+    def __init__(
+        self,
+        catalog: CapabilityCatalogSearch,
+        risk_evaluator: RiskEvaluator | None = None,
+        *,
+        runtime_version: str = "2.0.0",
+    ) -> None:
+        self.catalog = catalog
+        self.risk_evaluator = risk_evaluator or RiskEvaluator()
+        self.runtime_version = runtime_version
+
+    async def retrieve(
+        self,
+        *,
+        goal: GoalDAG,
+        context: RequirementContextRevision,
+        workspace_id: str,
+        permissions: frozenset[str],
+        limit: int = 30,
+    ) -> list[RetrievedCandidate]:
+        query_terms = _terms(_context_document(context)) | {
+            term for node in goal.nodes for term in _terms(node.description)
+        }
+        results: list[RetrievedCandidate] = []
+        active = context.active_facts()
+        source_candidates = [
+            *(
+                (item, _infer_node_kind(item))
+                for item in await self.catalog.search(
+                    workspace_id=workspace_id,
+                    query=_context_document(context),
+                    limit=max(limit * 10, 100),
+                )
+            ),
+            *(
+                (_skill_as_capability(item), WorkflowNodeKind.SKILL)
+                for item in await self.catalog.search_skills(
+                    workspace_id=workspace_id,
+                    query=_context_document(context),
+                    limit=max(limit * 5, 50),
+                )
+            ),
+        ]
+        quality_scores = await self.catalog.quality_scores(
+            workspace_id=workspace_id,
+            subject_ids=[item.id for item, _ in source_candidates],
+        )
+        for capability, node_kind in source_candidates:
+            if capability.status not in {"verified", "stable"}:
+                continue
+            if capability.workspace_id and capability.workspace_id != workspace_id:
+                continue
+            if Version(self.runtime_version) not in SpecifierSet(capability.runtime_compatibility):
+                continue
+            if _violates_hard_constraints(capability, active):
+                continue
+            risk = self.risk_evaluator.evaluate(
+                capability,
+                context=context,
+                permissions=permissions,
+            )
+            if risk.decision == "forbidden":
+                continue
+            document = " ".join(
+                [
+                    capability.id,
+                    *capability.planning.domains,
+                    *capability.planning.intents,
+                    *capability.provides,
+                ]
+            )
+            lexical = max(
+                (
+                    _semantic_overlap(_terms(node.description), _terms(document))
+                    for node in goal.nodes
+                ),
+                default=_jaccard(query_terms, _terms(document)),
+            )
+            coverage = _coverage(goal.required_outputs, set(capability.provides))
+            requirement_coverage = 1 - (
+                len(risk.required_fact_keys) / max(len(capability.planning.requirement_contract), 1)
+            )
+            latency_penalty = min(capability.risk.estimated_latency_seconds / 300, 1)
+            cost_penalty = min(capability.risk.estimated_cost / 10, 1)
+            score = (
+                0.40 * lexical
+                + 0.30 * coverage
+                + 0.15 * requirement_coverage
+                + 0.10
+                * quality_scores.get(
+                    capability.id,
+                    capability.risk.reliability,
+                )
+                - 0.15 * risk.score
+                - 0.05 * latency_penalty
+                - 0.05 * cost_penalty
+            )
+            reasons: list[str] = []
+            if lexical:
+                reasons.append("能力业务语义与当前目标匹配")
+            if coverage:
+                reasons.append("能力可以产生目标输出")
+            if not risk.required_fact_keys:
+                reasons.append("能力所需需求事实已经具备")
+            if score > 0 or not query_terms:
+                results.append(
+                    RetrievedCandidate(
+                        capability,
+                        score,
+                        risk,
+                        tuple(reasons),
+                        node_kind=node_kind,
+                    )
+                )
+        deduplicated: dict[tuple[WorkflowNodeKind, str, str], RetrievedCandidate] = {}
+        for item in results:
+            key = (item.node_kind, item.capability.id, item.capability.version)
+            existing = deduplicated.get(key)
+            if existing is None or item.score > existing.score:
+                deduplicated[key] = item
+        ordered = sorted(
+            deduplicated.values(),
+            key=lambda item: (-item.score, item.capability.id, item.capability.version),
+        )
+        return ordered[:limit]
+
+
+@dataclass
+class _BeamState:
+    selected: list[RetrievedCandidate] = field(default_factory=list)
+    available: set[str] = field(default_factory=set)
+    score: float = 0.0
+    cost: float = 0.0
+    latency_seconds: float = 0.0
+
+    @property
+    def key(self) -> tuple[tuple[str, str, str], ...]:
+        return tuple(
+            sorted(
+                (
+                    item.node_kind.value,
+                    item.capability.id,
+                    item.capability.version,
+                )
+                for item in self.selected
+            )
+        )
+
+    def contains(self, candidate: RetrievedCandidate) -> bool:
+        identity = (
+            candidate.node_kind.value,
+            candidate.capability.id,
+            candidate.capability.version,
+        )
+        return identity in self.key
+
+
+class BeamSearchPlanner:
+    def __init__(self, *, beam_width: int = 20, max_nodes: int = 12) -> None:
+        self.beam_width = beam_width
+        self.max_nodes = max_nodes
+
+    def search(
+        self,
+        *,
+        goal: GoalDAG,
+        candidates: list[RetrievedCandidate],
+        initial_fields: set[str],
+        max_cost: float | None = None,
+        max_latency_seconds: float | None = None,
+    ) -> list[RetrievedCandidate]:
+        beam = [_BeamState(available=set(initial_fields))]
+        completed: list[_BeamState] = []
+        target = set(goal.required_outputs)
+        for _ in range(self.max_nodes):
+            next_states: list[_BeamState] = []
+            for state in beam:
+                if target and target.issubset(state.available):
+                    completed.append(state)
+                    continue
+                for candidate in candidates:
+                    capability = candidate.capability
+                    if state.contains(candidate):
+                        continue
+                    if not set(capability.requires).issubset(state.available):
+                        continue
+                    next_cost = state.cost + capability.risk.estimated_cost
+                    next_latency = state.latency_seconds + capability.risk.estimated_latency_seconds
+                    if max_cost is not None and next_cost > max_cost:
+                        continue
+                    if max_latency_seconds is not None and next_latency > max_latency_seconds:
+                        continue
+                    new_fields = set(capability.provides) - state.available
+                    if not new_fields and state.selected:
+                        continue
+                    coverage_gain = len(new_fields & target) / max(len(target), 1)
+                    next_states.append(
+                        _BeamState(
+                            selected=[*state.selected, candidate],
+                            available=state.available | set(capability.provides),
+                            score=state.score + candidate.score + coverage_gain,
+                            cost=next_cost,
+                            latency_seconds=next_latency,
+                        )
+                    )
+            if not next_states:
+                break
+            deduplicated: dict[tuple[tuple[str, str, str], ...], _BeamState] = {}
+            for state in next_states:
+                current = deduplicated.get(state.key)
+                if current is None or state.score > current.score:
+                    deduplicated[state.key] = state
+            beam = sorted(
+                deduplicated.values(),
+                key=lambda state: (-state.score, state.key),
+            )[: self.beam_width]
+            if not target and beam and len(beam[0].selected) >= min(4, len(candidates)):
+                completed.extend(beam)
+                break
+        pool = completed or beam
+        if not pool:
+            return []
+        best = max(
+            pool,
+            key=lambda state: (
+                target.issubset(state.available),
+                state.score,
+                tuple(reversed(state.key)),
+            ),
+        )
+        if target and not target.issubset(best.available):
+            return []
+        return best.selected
+
+
+class GraphPlanner:
+    """The sole V2 topology authority."""
+
+    def __init__(
+        self,
+        catalog: CapabilityCatalogSearch,
+        *,
+        beam_width: int = 20,
+    ) -> None:
+        self.goal_compiler = GoalCompiler()
+        self.retriever = CandidateRetriever(catalog)
+        self.search = BeamSearchPlanner(beam_width=beam_width)
+        self.validator = GraphValidator()
+        self.presenter = PlanPresenter()
+
+    async def preview(
+        self,
+        *,
+        workspace_id: str,
+        context: RequirementContextRevision,
+        permissions: frozenset[str],
+    ) -> AgentPlanReview:
+        goal = self.goal_compiler.compile(context)
+        active = context.active_facts()
+        candidates = await self.retriever.retrieve(
+            goal=goal,
+            context=context,
+            workspace_id=workspace_id,
+            permissions=permissions,
+            limit=30,
+        )
+        initial_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
+        selected = self.search.search(
+            goal=goal,
+            candidates=candidates,
+            initial_fields=initial_fields,
+            max_cost=_numeric_fact(active, "budget.max_cost"),
+            max_latency_seconds=_numeric_fact(active, "runtime.max_latency_seconds"),
+        )
+        # Candidate-specific approvals are requested only after the user confirms
+        # the plan and the capability has entered the actual Draft.
+        pending = (
+            None
+            if selected
+            else _planning_pending_decision(
+                goal=goal,
+                candidates=candidates,
+                initial_fields=initial_fields,
+            )
+        )
+        return self.presenter.present(
+            goal=goal,
+            revision=context.revision,
+            candidates=candidates,
+            selected=selected,
+            active=active,
+            pending_decision=pending,
+        )
+
+    async def plan(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        context: RequirementContextRevision,
+        permissions: frozenset[str],
+    ) -> WorkflowDraft:
+        goal = self.goal_compiler.compile(context)
+        if not goal.description:
+            raise ValueError("goal.business_outcome is required before graph planning")
+        active = context.active_facts()
+        template_draft = await self._plan_template(
+            session_id=session_id,
+            workspace_id=workspace_id,
+            context=context,
+            goal=goal,
+            permissions=permissions,
+        )
+        initial_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
+        candidates = await self.retriever.retrieve(
+            goal=goal,
+            context=context,
+            workspace_id=workspace_id,
+            permissions=permissions,
+        )
+        selected = self.search.search(
+            goal=goal,
+            candidates=candidates,
+            initial_fields=initial_fields,
+            max_cost=_numeric_fact(active, "budget.max_cost"),
+            max_latency_seconds=_numeric_fact(active, "runtime.max_latency_seconds"),
+        )
+        if not selected:
+            if template_draft is not None:
+                return template_draft
+            raise ValueError("no eligible capability composition covers the current goal")
+        pending = _pending_decision(selected, active_fact_keys=frozenset(active))
+        graph = _build_graph(goal, context, selected)
+        active_keys = frozenset(active)
+        report = self.validator.validate(graph, available_fact_keys=active_keys)
+        composed_draft = WorkflowDraft(
+            id=f"draft-{session_id}-{context.revision}",
+            session_id=session_id,
+            graph=graph,
+            capability_refs=[
+                WorkflowNodeRef(
+                    id=item.capability.id,
+                    version=item.capability.version,
+                    content_sha256=item.capability.content_sha256,
+                )
+                for item in selected
+            ],
+            requirement_bindings={
+                f"{_node_id(index, item.capability.id)}.{field}": f"input.{field}"
+                for index, item in enumerate(selected, start=1)
+                for field in item.capability.requires
+                if f"input.{field}" in active
+            },
+            explanations=[reason for item in selected for reason in item.reasons],
+            risk_decisions=[item.risk for item in selected],
+            pending_decision=pending,
+            validation_errors=report.errors,
+        )
+        if template_draft is None:
+            return composed_draft
+        valid = [draft for draft in (template_draft, composed_draft) if not draft.validation_errors]
+        pool = valid or [template_draft, composed_draft]
+        return max(
+            pool,
+            key=lambda draft: (
+                float(draft.graph.metadata.get("planning_score") or 0),
+                "source_template" in draft.graph.metadata,
+                draft.graph.id,
+            ),
+        )
+
+    async def _plan_template(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        context: RequirementContextRevision,
+        goal: GoalDAG,
+        permissions: frozenset[str],
+    ) -> WorkflowDraft | None:
+        templates = await self.retriever.catalog.search_templates(
+            workspace_id=workspace_id,
+            query=_context_document(context),
+            limit=20,
+        )
+        eligible = [
+            item
+            for item in templates
+            if item.status in {"verified", "stable"} and _template_score(item, goal) >= 0.15
+        ]
+        if not eligible:
+            return None
+        capabilities = await self.retriever.catalog.search(
+            workspace_id=workspace_id,
+            query="",
+            limit=2_000,
+        )
+        skills = await self.retriever.catalog.search_skills(
+            workspace_id=workspace_id,
+            query="",
+            limit=1_000,
+        )
+        artifact_by_ref = {
+            (item.id, item.version): (item, WorkflowNodeKind.CAPABILITY) for item in capabilities
+        }
+        artifact_by_ref.update(
+            {
+                (item.id, item.version): (_skill_as_capability(item), WorkflowNodeKind.SKILL)
+                for item in skills
+            }
+        )
+        for template in sorted(
+            eligible,
+            key=lambda item: (-_template_score(item, goal), -item.reliability, item.id),
+        ):
+            selected: list[RetrievedCandidate] = []
+            unresolved = False
+            for node in template.graph.nodes:
+                if node.ref is None:
+                    continue
+                artifact = artifact_by_ref.get((node.ref.id, node.ref.version))
+                if artifact is None:
+                    unresolved = True
+                    break
+                capability, node_kind = artifact
+                risk = self.retriever.risk_evaluator.evaluate(
+                    capability,
+                    context=context,
+                    permissions=permissions,
+                )
+                if risk.decision == "forbidden":
+                    unresolved = True
+                    break
+                if _violates_hard_constraints(capability, context.active_facts()):
+                    unresolved = True
+                    break
+                selected.append(
+                    RetrievedCandidate(
+                        capability=capability,
+                        score=template.reliability,
+                        risk=risk,
+                        reasons=(f"复用 WorkflowTemplate {template.id}@{template.version}",),
+                        node_kind=node_kind,
+                    )
+                )
+            if unresolved:
+                continue
+            if _selection_exceeds_limits(selected, context.active_facts()):
+                continue
+            graph = template.graph.model_copy(
+                update={
+                    "revision": context.revision,
+                    "metadata": {
+                        **template.graph.metadata,
+                        "source_template": f"{template.id}@{template.version}",
+                        "requirement_revision": context.revision,
+                        "planning_score": _template_plan_score(template, goal, selected),
+                    },
+                }
+            )
+            report = self.validator.validate(
+                graph,
+                available_fact_keys=frozenset(context.active_facts()),
+            )
+            if report.errors:
+                continue
+            pending = _pending_decision(
+                selected,
+                active_fact_keys=frozenset(context.active_facts()),
+            )
+            return WorkflowDraft(
+                id=f"draft-{session_id}-{context.revision}",
+                session_id=session_id,
+                graph=graph,
+                capability_refs=[node.ref for node in graph.nodes if node.ref is not None],
+                explanations=[f"复用高质量 WorkflowTemplate {template.id}@{template.version}"],
+                risk_decisions=[item.risk for item in selected],
+                pending_decision=pending,
+                validation_errors=report.errors,
+            )
+        return None
+
+
+def _build_graph(
+    goal: GoalDAG,
+    context: RequirementContextRevision,
+    selected: list[RetrievedCandidate],
+) -> WorkflowGraph:
+    active = context.active_facts()
+    initial_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
+    nodes = [
+        WorkflowNode(
+            id="start",
+            kind=WorkflowNodeKind.START,
+            output_schema=_object_schema(initial_fields, initial_fields),
+        )
+    ]
+    for index, item in enumerate(selected, start=1):
+        capability = item.capability
+        if capability.risk.approval_required:
+            nodes.append(
+                WorkflowNode(
+                    id=f"approval_{index}_{_slug(capability.id)}",
+                    kind=WorkflowNodeKind.HUMAN_TASK,
+                    config={
+                        "subject_id": capability.id,
+                        "reason": "运行前需要人工确认该能力的副作用",
+                    },
+                    metadata={"stage": "approval", "generated_by": "risk_evaluator"},
+                )
+            )
+        nodes.append(
+            WorkflowNode(
+                id=_node_id(index, capability.id),
+                kind=item.node_kind,
+                ref=WorkflowNodeRef(
+                    id=capability.id,
+                    version=capability.version,
+                    content_sha256=capability.content_sha256,
+                ),
+                bindings={
+                    field: RequirementBinding(fact_key=f"input.{field}")
+                    for field in capability.requires
+                    if f"input.{field}" in active
+                },
+                input_schema=capability.input_schema,
+                output_schema=capability.output_schema,
+                metadata={
+                    "stage": capability.planning.stage or "general",
+                    "planning_artifact": item.node_kind.value,
+                },
+            )
+        )
+    nodes.append(WorkflowNode(id="end", kind=WorkflowNodeKind.END))
+    node_ids = [node.id for node in nodes]
+    edges = [
+        WorkflowEdge(
+            id=f"edge_{index}",
+            source=source,
+            target=target,
+            control=WorkflowControl(type="success"),
+        )
+        for index, (source, target) in enumerate(pairwise(node_ids), start=1)
+    ]
+    graph_id = _slug(goal.description) or "agent-workflow"
+    return WorkflowGraph(
+        id=graph_id,
+        revision=context.revision,
+        name=goal.description[:300],
+        entrypoints=[
+            WorkflowEntrypoint(
+                id="default",
+                start_node="start",
+                input_schema=_object_schema(initial_fields, initial_fields),
+                output_schema=_object_schema(
+                    set(goal.required_outputs),
+                    set(goal.required_outputs),
+                ),
+            )
+        ],
+        nodes=nodes,
+        edges=edges,
+        metadata={
+            "requirement_revision": context.revision,
+            "planning_score": _composition_plan_score(goal, selected),
+            "goal_dag": [
+                {
+                    "id": node.id,
+                    "description": node.description,
+                    "depends_on": list(node.depends_on),
+                    "required_outputs": sorted(node.required_outputs),
+                }
+                for node in goal.nodes
+            ],
+        },
+    )
+
+
+def _pending_decision(
+    selected: list[RetrievedCandidate],
+    *,
+    active_fact_keys: frozenset[str],
+) -> PendingDecision | None:
+    candidates: list[PendingDecision] = []
+    for item in selected:
+        for fact_key in item.risk.required_fact_keys:
+            if fact_key in active_fact_keys:
+                continue
+            candidates.append(
+                PendingDecision(
+                    id=f"confirm-{_slug(item.capability.id)}-{_slug(fact_key)}",
+                    fact_key=fact_key,
+                    question=next(
+                        (
+                            field.prompt
+                            for field in item.capability.planning.requirement_contract
+                            if field.key == fact_key and field.prompt
+                        ),
+                        f"请确认 {fact_key}。",
+                    ),
+                    suggested_answers=[True, False]
+                    if fact_key.startswith("authorization.")
+                    else [],
+                    graph_impact=0.9,
+                    uncertainty=0.8,
+                    risk=item.risk.score,
+                    user_cost=0.25,
+                )
+            )
+    if not candidates:
+        return None
+    return max(
+        candidates,
+        key=lambda item: (
+            item.graph_impact * item.uncertainty * item.risk / item.user_cost,
+            item.id,
+        ),
+    )
+
+
+def _planning_pending_decision(
+    *,
+    goal: GoalDAG,
+    candidates: list[RetrievedCandidate],
+    initial_fields: set[str],
+) -> PendingDecision:
+    if not candidates or not goal.required_outputs:
+        suggestions = [
+            [field]
+            for field in dict.fromkeys(
+                field for item in candidates[:8] for field in item.capability.provides
+            )
+        ][:5]
+        return PendingDecision(
+            id="clarify-expected-output",
+            fact_key="output.fields",
+            question="这个 Agent 最终必须交付哪些业务结果？请选择建议结果或自行描述。",
+            suggested_answers=suggestions,
+            graph_impact=0.95,
+            uncertainty=0.9,
+            risk=0.35,
+            user_cost=0.25,
+        )
+
+    missing = _missing_root_inputs(
+        goal=goal,
+        candidates=candidates,
+        initial_fields=initial_fields,
+    )
+    field = missing[0] if missing else sorted(goal.required_outputs)[0]
+    return PendingDecision(
+        id=f"clarify-input-{_slug(field)}",
+        fact_key=f"input.{field}",
+        question=f"为了让计划能够执行，请提供入口信息：{field}。",
+        suggested_answers=[],
+        graph_impact=0.95,
+        uncertainty=0.85,
+        risk=0.3,
+        user_cost=0.3,
+    )
+
+
+def _missing_root_inputs(
+    *,
+    goal: GoalDAG,
+    candidates: list[RetrievedCandidate],
+    initial_fields: set[str],
+) -> list[str]:
+    unresolved = list(sorted(goal.required_outputs))
+    missing: list[str] = []
+    visited_fields: set[str] = set()
+    while unresolved:
+        field = unresolved.pop(0)
+        if field in initial_fields or field in visited_fields:
+            continue
+        visited_fields.add(field)
+        providers = [item for item in candidates if field in set(item.capability.provides)]
+        if not providers:
+            missing.append(field)
+            continue
+        provider = max(
+            providers,
+            key=lambda item: (item.score, item.capability.id, item.capability.version),
+        )
+        unresolved.extend(provider.capability.requires)
+    return sorted(set(missing))
+
+
+def _context_document(context: RequirementContextRevision) -> str:
+    return " ".join(str(fact.value) for fact in context.active_facts().values())
+
+
+def _terms(value: str) -> set[str]:
+    lowered = value.lower()
+    latin = set(re.findall(r"[a-z0-9_.-]{2,}", lowered))
+    chinese_runs = re.findall(r"[\u4e00-\u9fff]+", lowered)
+    chinese = {
+        run[index : index + 2] for run in chinese_runs for index in range(max(len(run) - 1, 1))
+    }
+    return latin | chinese
+
+
+def _jaccard(left: set[str], right: set[str]) -> float:
+    return len(left & right) / max(len(left | right), 1)
+
+
+def _semantic_overlap(query: set[str], document: set[str]) -> float:
+    intersection = len(query & document)
+    query_coverage = intersection / max(len(query), 1)
+    return 0.75 * query_coverage + 0.25 * _jaccard(query, document)
+
+
+def _coverage(targets: frozenset[str], provided: set[str]) -> float:
+    return len(set(targets) & provided) / max(len(targets), 1)
+
+
+def _node_id(index: int, capability_id: str) -> str:
+    return f"step_{index}_{_slug(capability_id)}"
+
+
+def _slug(value: str) -> str:
+    normalized = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    return normalized[:80]
+
+
+def _unique_goal_id(candidate: str, used: set[str]) -> str:
+    base = candidate.replace("-", "_")
+    node_id = base
+    suffix = 2
+    while node_id in used:
+        node_id = f"{base}_{suffix}"
+        suffix += 1
+    return node_id
+
+
+def _numeric_fact(active: Mapping[str, object], key: str) -> float | None:
+    fact = active.get(key)
+    value = getattr(fact, "value", None)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return max(float(value), 0.0)
+
+
+def _string_set_fact(active: Mapping[str, object], key: str) -> set[str] | None:
+    fact = active.get(key)
+    value = getattr(fact, "value", None)
+    if not isinstance(value, list):
+        return None
+    return {str(item) for item in value}
+
+
+def _violates_hard_constraints(
+    capability: CapabilitySpec,
+    active: Mapping[str, object],
+) -> bool:
+    max_cost = _numeric_fact(active, "budget.max_cost")
+    if max_cost is not None and capability.risk.estimated_cost > max_cost:
+        return True
+    max_latency = _numeric_fact(active, "runtime.max_latency_seconds")
+    if max_latency is not None and capability.risk.estimated_latency_seconds > max_latency:
+        return True
+    allowed_side_effects = _string_set_fact(active, "policy.allowed_side_effects")
+    if allowed_side_effects is not None and capability.risk.side_effect not in allowed_side_effects:
+        return True
+    forbidden_side_effects = _string_set_fact(active, "policy.forbidden_side_effects") or set()
+    if capability.risk.side_effect in forbidden_side_effects:
+        return True
+    allowed_data_classes = _string_set_fact(active, "policy.allowed_data_classes")
+    capability_data = set(capability.risk.data_classes)
+    if allowed_data_classes is not None and not capability_data.issubset(allowed_data_classes):
+        return True
+    forbidden_data_classes = _string_set_fact(active, "policy.forbidden_data_classes") or set()
+    return bool(capability_data & forbidden_data_classes)
+
+
+def _selection_exceeds_limits(
+    selected: list[RetrievedCandidate],
+    active: Mapping[str, object],
+) -> bool:
+    max_cost = _numeric_fact(active, "budget.max_cost")
+    total_cost = sum(item.capability.risk.estimated_cost for item in selected)
+    if max_cost is not None and total_cost > max_cost:
+        return True
+    max_latency = _numeric_fact(active, "runtime.max_latency_seconds")
+    total_latency = sum(item.capability.risk.estimated_latency_seconds for item in selected)
+    return max_latency is not None and total_latency > max_latency
+
+
+def _object_schema(properties: set[str], required: set[str]) -> dict[str, object]:
+    return {
+        "type": "object",
+        "properties": {name: {} for name in sorted(properties)},
+        "required": sorted(required),
+        "additionalProperties": True,
+    }
+
+
+def _skill_as_capability(skill: SkillSpec) -> CapabilitySpec:
+    return CapabilitySpec(
+        id=skill.id,
+        version=skill.version,
+        status=skill.status,
+        input_schema=skill.input_schema,
+        output_schema=skill.output_schema,
+        requires=[str(item) for item in skill.input_schema.get("required") or []],
+        provides=[str(item) for item in (skill.output_schema.get("properties") or {}).keys()],
+        planning=skill.planning,
+        risk=skill.risk,
+        package_id=skill.package_id or f"skill:{skill.id}",
+        runtime_entrypoint=skill.runtime_entrypoint,
+        display=skill.display,
+    )
+
+
+def _template_score(template: WorkflowTemplateSpec, goal: GoalDAG) -> float:
+    semantic = _jaccard(
+        _terms(goal.description),
+        _terms(" ".join([*template.goal_patterns, template.graph.name])),
+    )
+    outputs = {
+        str(item)
+        for entrypoint in template.graph.entrypoints
+        for item in entrypoint.output_schema.get("required") or []
+    }
+    return 0.7 * semantic + 0.3 * _coverage(goal.required_outputs, outputs)
+
+
+def _template_plan_score(
+    template: WorkflowTemplateSpec,
+    goal: GoalDAG,
+    selected: list[RetrievedCandidate],
+) -> float:
+    risk = sum(item.risk.score for item in selected) / max(len(selected), 1)
+    pending = sum(item.risk.decision != "allowed" for item in selected)
+    return (
+        0.55 * _template_score(template, goal)
+        + 0.25 * template.reliability
+        + 0.15
+        - 0.20 * risk
+        - 0.10 * pending
+    )
+
+
+def _composition_plan_score(
+    goal: GoalDAG,
+    selected: list[RetrievedCandidate],
+) -> float:
+    provided = {field for item in selected for field in item.capability.provides}
+    coverage = _coverage(goal.required_outputs, provided)
+    relevance = sum(item.score for item in selected) / max(len(selected), 1)
+    reliability = sum(item.capability.risk.reliability for item in selected) / max(len(selected), 1)
+    risk = sum(item.risk.score for item in selected) / max(len(selected), 1)
+    reuse = sum(item.node_kind is WorkflowNodeKind.SKILL for item in selected) / max(
+        len(selected), 1
+    )
+    return (
+        0.35 * coverage
+        + 0.25 * relevance
+        + 0.15 * reliability
+        + 0.10 * reuse
+        - 0.10 * risk
+        - 0.02 * len(selected)
+    )
+
+
+def _infer_node_kind(capability: CapabilitySpec) -> WorkflowNodeKind:
+    if capability.id.startswith("adapter.") or capability.planning.stage == "adapter":
+        return WorkflowNodeKind.ADAPTER
+    if capability.id.startswith("evaluation.") or capability.planning.stage == "validation":
+        return WorkflowNodeKind.VALIDATOR
+    return WorkflowNodeKind.CAPABILITY

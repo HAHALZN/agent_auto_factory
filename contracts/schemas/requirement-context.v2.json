@@ -1,0 +1,275 @@
+{
+  "$defs": {
+    "RequirementDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "alternative_values": {
+          "items": {},
+          "title": "Alternative Values",
+          "type": "array"
+        },
+        "decision_key": {
+          "title": "Decision Key",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "selected_value": {
+          "title": "Selected Value"
+        },
+        "source_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Message Id"
+        }
+      },
+      "required": [
+        "id",
+        "decision_key",
+        "selected_value",
+        "revision"
+      ],
+      "title": "RequirementDecision",
+      "type": "object"
+    },
+    "RequirementEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "excerpt": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "fact_id": {
+          "title": "Fact Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "message",
+            "policy",
+            "capability",
+            "template",
+            "system_default"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact_id",
+        "source_type",
+        "source_id"
+      ],
+      "title": "RequirementEvidence",
+      "type": "object"
+    },
+    "RequirementFact": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$",
+          "title": "Key",
+          "type": "string"
+        },
+        "namespace": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "scope": {
+          "default": "global",
+          "pattern": "^(global|run|stage:[^:]+|node:[^:]+)$",
+          "title": "Scope",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/RequirementFactSource"
+        },
+        "status": {
+          "$ref": "#/$defs/RequirementFactStatus"
+        },
+        "value": {
+          "title": "Value"
+        },
+        "value_type": {
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "enum",
+            "string_list",
+            "object",
+            "schema",
+            "cron",
+            "duration",
+            "money"
+          ],
+          "title": "Value Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "namespace",
+        "value",
+        "value_type",
+        "status",
+        "source",
+        "revision"
+      ],
+      "title": "RequirementFact",
+      "type": "object"
+    },
+    "RequirementFactSource": {
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message Id"
+        },
+        "reference_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Id"
+        },
+        "type": {
+          "enum": [
+            "user",
+            "default",
+            "policy",
+            "capability",
+            "model"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "RequirementFactSource",
+      "type": "object"
+    },
+    "RequirementFactStatus": {
+      "enum": [
+        "proposed",
+        "assumed",
+        "confirmed",
+        "rejected",
+        "superseded"
+      ],
+      "title": "RequirementFactStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    },
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/RequirementDecision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/RequirementEvidence"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "facts": {
+      "items": {
+        "$ref": "#/$defs/RequirementFact"
+      },
+      "title": "Facts",
+      "type": "array"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "revision"
+  ],
+  "title": "RequirementContextRevision",
+  "type": "object"
+}

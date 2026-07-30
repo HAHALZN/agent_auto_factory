@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+import agent_contracts
+import pytest
+from agent_contracts import (
+    AgentSessionStreamRequest,
+    CapabilityPlanningSpec,
+    CapabilityRiskProfile,
+    CapabilitySpec,
+    RequirementContextRevision,
+    RequirementFact,
+    RequirementFactSource,
+    RequirementFactStatus,
+    WorkflowControl,
+    WorkflowEdge,
+    WorkflowEntrypoint,
+    WorkflowGraph,
+    WorkflowNode,
+    WorkflowNodeKind,
+    WorkflowNodeRef,
+)
+from pydantic import ValidationError
+
+
+def test_public_contract_surface_does_not_expose_legacy_builder_models() -> None:
+    for name in (
+        "Blueprint",
+        "BlockSubgraphDraft",
+        "ConstructionState",
+        "EditProposalView",
+        "SolutionManifest",
+        "CapabilityManifest",
+    ):
+        assert not hasattr(agent_contracts, name)
+
+
+def test_stream_turn_requires_stable_retry_identifiers() -> None:
+    request = AgentSessionStreamRequest(
+        message="Build a research monitor",
+        message_id="message-1",
+        client_session_id="browser-session-1",
+    )
+    assert request.session_id is None
+    assert request.message_id == "message-1"
+
+
+def test_requirement_fact_preserves_namespace_and_source() -> None:
+    fact = RequirementFact(
+        id="fact:goal",
+        key="goal.description",
+        namespace="goal",
+        value="Summarize papers",
+        value_type="string",
+        status=RequirementFactStatus.CONFIRMED,
+        source=RequirementFactSource(type="user", message_id="message-1"),
+        revision=1,
+    )
+    context = RequirementContextRevision(session_id="session-1", revision=1, facts=[fact])
+    assert context.active_facts()[fact.key] == fact
+
+
+def test_workflow_graph_rejects_unknown_edge_target() -> None:
+    with pytest.raises(ValidationError, match="unknown node"):
+        WorkflowGraph(
+            id="invalid.graph",
+            name="Invalid graph",
+            entrypoints=[WorkflowEntrypoint(id="main", start_node="start")],
+            nodes=[
+                WorkflowNode(id="start", kind=WorkflowNodeKind.START),
+                WorkflowNode(id="end", kind=WorkflowNodeKind.END),
+            ],
+            edges=[WorkflowEdge(id="to_missing", source="start", target="missing")],
+        )
+
+
+def test_executable_node_requires_versioned_reference() -> None:
+    with pytest.raises(ValidationError, match="versioned ref"):
+        WorkflowNode(id="execute", kind=WorkflowNodeKind.CAPABILITY)
+
+
+def test_capability_contract_and_graph_are_runtime_neutral() -> None:
+    capability = CapabilitySpec(
+        id="document.extract",
+        version="2.0.0",
+        status="stable",
+        input_schema={"type": "object"},
+        output_schema={"type": "object"},
+        planning=CapabilityPlanningSpec(intents=["extract document"]),
+        risk=CapabilityRiskProfile(side_effect="read"),
+        package_id="document.package",
+        runtime_entrypoint="document.extract",
+    )
+    graph = WorkflowGraph(
+        id="document.workflow",
+        name="Document workflow",
+        entrypoints=[WorkflowEntrypoint(id="main", start_node="start")],
+        nodes=[
+            WorkflowNode(id="start", kind=WorkflowNodeKind.START),
+            WorkflowNode(
+                id="extract",
+                kind=WorkflowNodeKind.CAPABILITY,
+                ref=WorkflowNodeRef(id=capability.id, version=capability.version),
+            ),
+            WorkflowNode(id="end", kind=WorkflowNodeKind.END),
+        ],
+        edges=[
+            WorkflowEdge(id="start_extract", source="start", target="extract"),
+            WorkflowEdge(
+                id="extract_end",
+                source="extract",
+                target="end",
+                control=WorkflowControl(type="success"),
+            ),
+        ],
+    )
+    assert graph.nodes[1].ref is not None
+    assert graph.nodes[1].ref.id == capability.id

@@ -887,25 +887,31 @@ async def paper_section_synthesize(
         "generator": generator.model_dump(mode="json"),
         "warnings": warnings,
     }
-    analysis = StructuredPaperAnalysis(
+    structured_analysis = StructuredPaperAnalysis(
         **provisional,
         deterministic_digest="0" * 64,
     )
-    analysis = analysis.model_copy(
+    structured_analysis = structured_analysis.model_copy(
         update={
             "deterministic_digest": content_sha256(
-                analysis.model_dump(mode="json", exclude={"deterministic_digest"})
+                structured_analysis.model_dump(
+                    mode="json",
+                    exclude={"deterministic_digest"},
+                )
             )
         }
     )
     artifact = await context.artifact_workspace.write_json(
         "05-section-analysis.json",
-        analysis.model_dump(mode="json"),
+        structured_analysis.model_dump(mode="json"),
     )
     return CapabilityExecutionResult(
-        output={**state, "structured_paper_analysis": analysis.model_dump(mode="json")},
+        output={
+            **state,
+            "structured_paper_analysis": structured_analysis.model_dump(mode="json"),
+        },
         artifacts=[artifact],
-        warnings=analysis.warnings,
+        warnings=structured_analysis.warnings,
     )
 
 

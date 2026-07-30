@@ -1,4 +1,6 @@
-FROM python:3.11-slim-bookworm AS dependencies
+ARG PYTHON_BASE_IMAGE=python:3.11-slim-bookworm
+
+FROM ${PYTHON_BASE_IMAGE} AS dependencies
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -14,7 +16,7 @@ COPY backend ./backend
 COPY algorithm ./algorithm
 RUN uv sync --all-packages --no-dev
 
-FROM python:3.11-slim-bookworm AS runtime
+FROM ${PYTHON_BASE_IMAGE} AS runtime
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -26,4 +28,4 @@ COPY --chown=app:app backend ./backend
 COPY --chown=app:app algorithm ./algorithm
 COPY --chown=app:app alembic.ini ./alembic.ini
 USER app
-CMD ["uvicorn", "builder_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "control_api.main:app", "--host", "0.0.0.0", "--port", "8000"]

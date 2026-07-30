@@ -3,7 +3,7 @@
 from alembic import op
 
 from agent_sdk.db.base import Base
-from agent_sdk.db import models  # noqa: F401
+from agent_sdk.db import legacy_models, models  # noqa: F401
 
 revision = "0001_initial_platform"
 down_revision = None
@@ -30,15 +30,21 @@ RLS_TABLES = (
     ("runtime", "invocations"),
     ("audit", "audit_logs"),
 )
+INITIAL_TABLE_KEYS = (
+    "platform.organizations",
+    "platform.workspaces",
+    "platform.users",
+    "platform.memberships",
+    "registry.capabilities",
+    *(f"{schema}.{table}" for schema, table in RLS_TABLES),
+)
 
 
 def upgrade() -> None:
     bind = op.get_bind()
     for schema in SCHEMAS:
         op.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
-    legacy_tables = [
-        table for table in Base.metadata.sorted_tables if table.schema != "tasks"
-    ]
+    legacy_tables = [Base.metadata.tables[key] for key in INITIAL_TABLE_KEYS]
     Base.metadata.create_all(bind=bind, tables=legacy_tables)
     for schema, table in RLS_TABLES:
         qualified = f'"{schema}"."{table}"'
@@ -77,9 +83,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
-    legacy_tables = [
-        table for table in Base.metadata.sorted_tables if table.schema != "tasks"
-    ]
+    legacy_tables = [Base.metadata.tables[key] for key in INITIAL_TABLE_KEYS]
     Base.metadata.drop_all(bind=bind, tables=legacy_tables)
     for schema in reversed(SCHEMAS):
         op.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

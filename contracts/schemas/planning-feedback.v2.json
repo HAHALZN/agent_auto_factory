@@ -1,0 +1,80 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "cost": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Cost",
+      "type": "number"
+    },
+    "detail": {
+      "additionalProperties": true,
+      "title": "Detail",
+      "type": "object"
+    },
+    "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "latency_seconds": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Latency Seconds",
+      "type": "number"
+    },
+    "occurred_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Occurred At"
+    },
+    "outcome": {
+      "enum": [
+        "plan_accepted",
+        "plan_rejected",
+        "sandbox_succeeded",
+        "sandbox_failed",
+        "run_succeeded",
+        "run_failed",
+        "human_intervention"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "subject_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Subject Ids",
+      "type": "array"
+    },
+    "workspace_id": {
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "workspace_id",
+    "session_id",
+    "draft_id",
+    "outcome"
+  ],
+  "title": "PlanningFeedback",
+  "type": "object"
+}
