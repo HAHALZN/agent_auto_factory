@@ -302,3 +302,74 @@ class AgentCompileJobView(StrictModel):
     error: JsonObject | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class CapabilityMaturityAssessment(StrictModel):
+    capability_id: str
+    status: Literal[
+        "proposed",
+        "designed",
+        "implemented",
+        "verified",
+        "delivered",
+        "deprecated",
+    ]
+    evidence_ids: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class ScenarioCoverageAssessment(StrictModel):
+    scenario_id: str
+    status: Literal["planned", "supported", "verified", "delivered"]
+    evidence_ids: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class AgentVersionDiff(StrictModel):
+    previous_version_id: str
+    current_version_id: str
+    added_capabilities: list[str] = Field(default_factory=list)
+    removed_capabilities: list[str] = Field(default_factory=list)
+    changed_workflows: list[str] = Field(default_factory=list)
+    changed_schemas: list[str] = Field(default_factory=list)
+    added_entrypoints: list[str] = Field(default_factory=list)
+    removed_entrypoints: list[str] = Field(default_factory=list)
+    permission_risk_changes: list[str] = Field(default_factory=list)
+    scenario_changes: list[str] = Field(default_factory=list)
+    dependency_lock_changes: list[str] = Field(default_factory=list)
+    breaking_changes: list[str] = Field(default_factory=list)
+
+
+class AgentAssetIntelligenceReport(StrictModel):
+    agent_version_id: str
+    capabilities: list[CapabilityMaturityAssessment] = Field(default_factory=list)
+    scenarios: list[ScenarioCoverageAssessment] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class EvolutionProposal(StrictModel):
+    id: str
+    target_agent_id: str
+    source_project_solution_versions: list[str] = Field(min_length=2)
+    proposed_capability_or_change: str
+    reuse_evidence: list[str] = Field(min_length=1)
+    estimated_impact: str
+    review_status: Literal["proposed", "under_review", "accepted", "rejected"] = "proposed"
+
+
+class AnalyzeAgentAssetsRequest(StrictModel):
+    version: AgentVersion
+    delivery_evidence: dict[str, list[str]] = Field(default_factory=dict)
+    deprecated_capabilities: list[str] = Field(default_factory=list)
+
+
+class DiffAgentVersionsRequest(StrictModel):
+    previous: AgentVersion
+    current: AgentVersion
+
+
+class ProposeEvolutionRequest(StrictModel):
+    version: AgentVersion
+    customization_id: str
+    source_project_solution_versions: list[str]
+    reuse_evidence: list[str]

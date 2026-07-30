@@ -7,14 +7,20 @@ from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    AgentAssetIntelligenceReport,
     AgentDesignProposal,
     AgentSessionDecisionRequest,
     AgentSessionTurnRequest,
     AgentSessionView,
+    AgentVersionDiff,
+    AnalyzeAgentAssetsRequest,
     ConfirmAgentSolutionRequest,
     CreateAgentDesignProposalRequest,
     CreateAgentSessionRequest,
+    DiffAgentVersionsRequest,
+    EvolutionProposal,
     PlanningFeedback,
+    ProposeEvolutionRequest,
     RecordWorkflowReleaseResultRequest,
     RecordWorkflowSandboxResultRequest,
     ReplanAgentDesignProposalRequest,
@@ -22,6 +28,7 @@ from agent_contracts import (
     WorkflowDraft,
 )
 from algorithm_core.agent_design import AgentDesignOrchestrator
+from algorithm_core.asset_intelligence import AgentAssetIntelligence
 from algorithm_core.v2_orchestrator import AgentCreationOrchestrator
 from algorithm_core.v2_planning import GraphPlanner
 from fastapi import FastAPI, Header, HTTPException, Request, status
@@ -49,6 +56,7 @@ database = AlgorithmDatabase(settings.algorithm_database_url)
 catalog = PostgresCapabilityCatalogProjection(database)
 fallback_orchestrator = AgentCreationOrchestrator(GraphPlanner(catalog))
 fallback_agent_design_orchestrator = AgentDesignOrchestrator(GraphPlanner(catalog))
+asset_intelligence = AgentAssetIntelligence()
 
 
 class _SettingsSecretResolver:
@@ -254,6 +262,72 @@ async def replan_agent_design_proposal(
         workspace_id=workspace_id,
         context=request.context,
         permissions=permissions,
+    )
+
+
+@app.post(
+    "/internal/v2/agent-assets/analyze",
+    response_model=AgentAssetIntelligenceReport,
+)
+async def analyze_agent_assets(
+    request: AnalyzeAgentAssetsRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentAssetIntelligenceReport:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-assets",
+    )
+    return asset_intelligence.analyze(
+        request.version,
+        delivery_evidence=request.delivery_evidence,
+        deprecated_capabilities=frozenset(request.deprecated_capabilities),
+    )
+
+
+@app.post(
+    "/internal/v2/agent-assets/diff",
+    response_model=AgentVersionDiff,
+)
+async def diff_agent_versions(
+    request: DiffAgentVersionsRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentVersionDiff:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-assets",
+    )
+    return asset_intelligence.diff(request.previous, request.current)
+
+
+@app.post(
+    "/internal/v2/evolution-proposals",
+    response_model=EvolutionProposal | None,
+)
+async def propose_agent_evolution(
+    request: ProposeEvolutionRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> EvolutionProposal | None:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-assets",
+    )
+    return asset_intelligence.propose_evolution(
+        request.version,
+        customization_id=request.customization_id,
+        source_project_solution_versions=request.source_project_solution_versions,
+        reuse_evidence=request.reuse_evidence,
     )
 
 

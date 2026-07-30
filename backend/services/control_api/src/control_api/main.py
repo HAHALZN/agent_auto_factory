@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    AgentAssetIntelligenceReport,
     AgentCompileJobView,
     AgentDesignProposal,
     AgentDraftRevision,
@@ -20,7 +21,9 @@ from agent_contracts import (
     AgentSessionTurnRequest,
     AgentSessionView,
     AgentVersion,
+    AgentVersionDiff,
     AgentView,
+    AnalyzeAgentAssetsRequest,
     ApproveAgentDraftRevisionRequest,
     CapabilityCatalogView,
     CapabilityPackageLock,
@@ -33,6 +36,7 @@ from agent_contracts import (
     CreateWorkflowReleaseRequest,
     CreateWorkflowRunRequest,
     CreateWorkflowSandboxRunRequest,
+    DiffAgentVersionsRequest,
     ExecuteWorkflowRunRequest,
     ExecuteWorkflowSandboxRequest,
     LocalTokenRequest,
@@ -242,6 +246,7 @@ async def _algorithm_request(
     method: str,
     path: str,
     payload: dict[str, object] | None = None,
+    business_task_id: str | None = None,
 ) -> dict[str, object]:
     return await _service_request(
         principal=principal,
@@ -249,6 +254,7 @@ async def _algorithm_request(
         method=method,
         path=path,
         payload=payload,
+        business_task_id=business_task_id,
     )
 
 
@@ -561,6 +567,49 @@ async def get_agent_version(
         return AgentVersion.model_validate(version.manifest)
 
 
+@app.get(
+    "/api/v2/agent-versions/{version_id}/assets",
+    response_model=AgentAssetIntelligenceReport,
+)
+async def get_agent_version_assets(
+    version_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentAssetIntelligenceReport:
+    version = await _load_agent_version(principal, version_id)
+    payload = await _algorithm_request(
+        principal=principal,
+        method="POST",
+        path="/internal/v2/agent-assets/analyze",
+        payload=AnalyzeAgentAssetsRequest(version=version).model_dump(mode="json"),
+        business_task_id="agent-assets",
+    )
+    return AgentAssetIntelligenceReport.model_validate(payload)
+
+
+@app.get(
+    "/api/v2/agent-versions/{version_id}/diff/{previous_version_id}",
+    response_model=AgentVersionDiff,
+)
+async def get_agent_version_diff(
+    version_id: UUID,
+    previous_version_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentVersionDiff:
+    current = await _load_agent_version(principal, version_id)
+    previous = await _load_agent_version(principal, previous_version_id)
+    payload = await _algorithm_request(
+        principal=principal,
+        method="POST",
+        path="/internal/v2/agent-assets/diff",
+        payload=DiffAgentVersionsRequest(
+            previous=previous,
+            current=current,
+        ).model_dump(mode="json"),
+        business_task_id="agent-assets",
+    )
+    return AgentVersionDiff.model_validate(payload)
+
+
 @app.post("/api/v2/agent-sessions", response_model=AgentSessionView, status_code=201)
 async def create_agent_session(
     request: CreateAgentSessionRequest,
@@ -676,6 +725,19 @@ def _agent_compile_job_view(record: AgentCompileJobRecord) -> AgentCompileJobVie
         created_at=record.created_at,
         updated_at=record.updated_at,
     )
+
+
+async def _load_agent_version(principal: Principal, version_id: UUID) -> AgentVersion:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        version = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Agent version not found")
+        return AgentVersion.model_validate(version.manifest)
 
 
 @app.post("/api/v2/agent-session-turn-streams")
