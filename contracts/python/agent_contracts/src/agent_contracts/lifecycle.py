@@ -386,6 +386,11 @@ class ProposeEvolutionRequest(StrictModel):
     reuse_evidence: list[str]
 
 
+class AcceptEvolutionProposalRequest(StrictModel):
+    proposal: EvolutionProposal
+    base_agent_version_id: str
+
+
 class ProjectRequirements(StrictModel):
     objective: str = Field(min_length=1, max_length=4_000)
     required_scenario_ids: list[str] = Field(default_factory=list)

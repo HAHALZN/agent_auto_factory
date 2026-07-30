@@ -93,3 +93,29 @@ def test_project_compiler_rejects_disabling_a_capability_still_used_by_base_grap
 
     with pytest.raises(ValueError, match="disabled capability remains in base graph"):
         build_project_release_package(base, changed, compiler_version="2.0.0")
+
+
+def test_project_compiler_applies_only_explicit_merge_config_overrides() -> None:
+    base, revision = _revision()
+    graph = base.workflow_graphs[0]
+    override = WorkflowOverride(
+        workflow_id=graph.id,
+        base_graph_sha256=content_sha256(graph),
+        operations=[
+            {
+                "op": "merge_config",
+                "node_id": "start",
+                "value": {"project_mode": "hospital"},
+            }
+        ],
+    )
+    proposal = revision.proposal.model_copy(update={"workflow_overrides": [override]})
+    changed = revision.model_copy(
+        update={"proposal": proposal, "content_hash": content_sha256(proposal)}
+    )
+
+    package = build_project_release_package(base, changed, compiler_version="2.0.0")
+
+    effective = package.effective_workflow_graphs[graph.id]
+    start = next(node for node in effective.nodes if node.id == "start")
+    assert start.config == {"project_mode": "hospital"}

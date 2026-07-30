@@ -132,3 +132,24 @@ def test_project_matcher_never_returns_a_candidate_missing_required_capability()
         requirements=requirements,
         candidate_versions=[candidate],
     ) == []
+
+
+def test_project_specific_capability_requires_a_workflow_definition_before_compile() -> None:
+    candidate = _version("candidate", deployment_modes=["on_premise"])
+    requirements = ProjectRequirements(
+        objective="Hospital-specific report",
+        required_scenario_ids=["search"],
+        required_capability_ids=["paper.search"],
+        project_specific_capability_ids=["hospital.report"],
+        deployment_mode="on_premise",
+    )
+
+    proposal = ProjectSolutionOrchestrator().propose(
+        proposal_id="project-proposal",
+        project_id="project-1",
+        workspace_id="workspace-1",
+        requirements=requirements,
+        candidate_versions=[candidate],
+    )[0]
+
+    assert proposal.pending_decisions[0].fact_key == "project.workflow_definition"

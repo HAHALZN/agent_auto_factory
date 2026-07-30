@@ -63,6 +63,10 @@ x-algorithm: &algorithm
     LLM_MODEL: ${LLM_MODEL:-}
     LLM_API_KEY: ${LLM_API_KEY:-}
     LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+    EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+    EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+    EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+    EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1536}
     AGENT_LIFECYCLE_ENABLED: ${AGENT_LIFECYCLE_ENABLED:-true}
     ARTIFACT_S3_ENDPOINT: http://minio:9000
     ARTIFACT_S3_BUCKET: ${MINIO_BUCKET:-agent-factory}
@@ -73,7 +77,7 @@ x-algorithm: &algorithm
 
 services:
   postgres:
-    image: postgres:16-bookworm
+    image: pgvector/pgvector:pg16-bookworm
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-agent_factory}
       POSTGRES_USER: ${POSTGRES_USER:-agent_factory_migrator}
@@ -121,7 +125,7 @@ services:
       retries: 20
 
   database-init:
-    image: postgres:16-bookworm
+    image: pgvector/pgvector:pg16-bookworm
     entrypoint: ["/bin/sh", "/scripts/001-service-roles.sh"]
     environment:
       PGHOST: postgres

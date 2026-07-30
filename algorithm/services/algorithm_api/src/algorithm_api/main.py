@@ -39,12 +39,14 @@ from fastapi.responses import JSONResponse
 from model_gateway import ModelGateway, ModelProfile
 from sqlalchemy import text
 
+from algorithm_api.asset_repository import AgentAssetProjectionRepository
 from algorithm_api.auth import (
     ServiceAuthenticationError,
     ServiceClaims,
     decode_business_token,
 )
 from algorithm_api.database import AlgorithmDatabase
+from algorithm_api.embeddings import OpenAICompatibleEmbeddingProvider
 from algorithm_api.settings import get_algorithm_settings
 from algorithm_api.v2_catalog_repository import (
     CapabilityProjectionRepository,
@@ -56,7 +58,16 @@ from algorithm_api.v2_repository import AgentSessionNotFound, AgentSessionReposi
 
 settings = get_algorithm_settings()
 database = AlgorithmDatabase(settings.algorithm_database_url)
-catalog = PostgresCapabilityCatalogProjection(database)
+embedding_provider = OpenAICompatibleEmbeddingProvider(
+    base_url=settings.embedding_base_url,
+    api_key=settings.embedding_api_key.get_secret_value(),
+    model=settings.embedding_model,
+    dimensions=settings.embedding_dimensions,
+)
+catalog = PostgresCapabilityCatalogProjection(
+    database,
+    embedding_provider=embedding_provider,
+)
 fallback_orchestrator = AgentCreationOrchestrator(GraphPlanner(catalog))
 fallback_agent_design_orchestrator = AgentDesignOrchestrator(GraphPlanner(catalog))
 asset_intelligence = AgentAssetIntelligence()
@@ -221,7 +232,10 @@ async def sync_capability_catalog(
 ) -> dict[str, object]:
     _authorize(authorization, workspace_id=workspace_id, request_id=request_id)
     async with database.session() as session:
-        count = await CapabilityProjectionRepository(session).replace_scope(
+        count = await CapabilityProjectionRepository(
+            session,
+            embedding_provider=embedding_provider,
+        ).replace_scope(
             workspace_id=workspace_id,
             packages=request.packages,
         )
@@ -300,11 +314,22 @@ async def analyze_agent_assets(
         request_id=request_id,
         business_task_id="agent-assets",
     )
-    return asset_intelligence.analyze(
-        request.version,
-        delivery_evidence=request.delivery_evidence,
-        deprecated_capabilities=frozenset(request.deprecated_capabilities),
-    )
+    async with database.session() as session:
+        repository = AgentAssetProjectionRepository(session)
+        cached = await repository.get(workspace_id=workspace_id, request=request)
+        if cached is not None:
+            return cached
+        report = asset_intelligence.analyze(
+            request.version,
+            delivery_evidence=request.delivery_evidence,
+            deprecated_capabilities=frozenset(request.deprecated_capabilities),
+        )
+        await repository.put(
+            workspace_id=workspace_id,
+            request=request,
+            report=report,
+        )
+        return report
 
 
 @app.post(
@@ -342,12 +367,19 @@ async def propose_agent_evolution(
         request_id=request_id,
         business_task_id="agent-assets",
     )
-    return asset_intelligence.propose_evolution(
+    proposal = asset_intelligence.propose_evolution(
         request.version,
         customization_id=request.customization_id,
         source_project_solution_versions=request.source_project_solution_versions,
         reuse_evidence=request.reuse_evidence,
     )
+    if proposal is not None:
+        async with database.session() as session:
+            await AgentAssetProjectionRepository(session).save_evolution(
+                workspace_id=workspace_id,
+                proposal=proposal,
+            )
+    return proposal
 
 
 @app.post(

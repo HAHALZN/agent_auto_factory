@@ -23,6 +23,8 @@ def build_agent_execution_request(
     input: JsonObject,
     packages: list[CapabilityPackageSpec],
     actor_permissions: list[str],
+    source_package_sha256: str | None = None,
+    source_object_key: str | None = None,
 ) -> ExecuteWorkflowRunRequest:
     entrypoint = next(
         (item for item in version.entrypoints if item.id == entrypoint_id),
@@ -72,8 +74,8 @@ def build_agent_execution_request(
         graph_id=graph.id,
         version=version.version,
         graph_sha256=content_sha256(graph),
-        package_sha256=version.package_sha256,
-        object_key=version.object_key,
+        package_sha256=source_package_sha256 or version.package_sha256,
+        object_key=source_object_key or version.object_key,
         capability_lock=capability_locks,
         package_lock=package_locks,
         risk_decisions=version.risk_decisions,

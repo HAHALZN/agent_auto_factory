@@ -8,9 +8,11 @@ from dataclasses import dataclass
 from agent_contracts import (
     AgentVersion,
     ProjectSolutionRevision,
+    WorkflowGraph,
     canonical_json,
     content_sha256,
 )
+from workflow_core import GraphValidator
 
 
 @dataclass(frozen=True)
@@ -20,6 +22,7 @@ class ProjectReleasePackage:
     base_agent_version_id: str
     base_agent_version_hash: str
     project_diff: dict[str, object]
+    effective_workflow_graphs: dict[str, WorkflowGraph]
 
 
 def build_project_release_package(
@@ -64,13 +67,26 @@ def build_project_release_package(
             "unsupported project capability configuration: " + ", ".join(configured)
         )
     graph_hashes = {graph.id: content_sha256(graph) for graph in base.workflow_graphs}
+    effective_graphs = {graph.id: graph for graph in base.workflow_graphs}
     for override in proposal.workflow_overrides:
         if graph_hashes.get(override.workflow_id) != override.base_graph_sha256:
             raise ValueError(f"WorkflowOverride is stale: {override.workflow_id}")
-        if override.operations:
-            raise ValueError(
-                f"unsupported WorkflowOverride operations: {override.workflow_id}"
-            )
+        effective_graphs[override.workflow_id] = _apply_workflow_override(
+            effective_graphs[override.workflow_id],
+            override.operations,
+        )
+    validator = GraphValidator()
+    for graph in effective_graphs.values():
+        available = frozenset(
+            f"input.{field}"
+            for entrypoint in graph.entrypoints
+            for field in (entrypoint.input_schema.get("required") or [])
+        )
+        validator.validate(
+            graph,
+            available_fact_keys=available,
+            raise_on_error=True,
+        )
     project_diff: dict[str, object] = {
         "capability_bindings": [
             item.model_dump(mode="json") for item in proposal.capability_bindings
@@ -81,6 +97,10 @@ def build_project_release_package(
         "included_scope": proposal.included_scope,
         "excluded_scope": proposal.excluded_scope,
         "constraints": proposal.constraints,
+        "effective_workflow_graphs": {
+            graph_id: graph.model_dump(mode="json")
+            for graph_id, graph in sorted(effective_graphs.items())
+        },
     }
     manifest = {
         "schema_version": "project.release.v2",
@@ -107,6 +127,8 @@ def build_project_release_package(
             },
         )
         _write_json(archive, "project/diff.json", project_diff)
+        for graph_id, graph in sorted(effective_graphs.items()):
+            _write_json(archive, f"project/workflows/{graph_id}/graph.json", graph)
         _write_json(archive, "project/requirements.json", proposal.requirements)
         _write_json(
             archive,
@@ -120,6 +142,29 @@ def build_project_release_package(
         base_agent_version_id=base.id,
         base_agent_version_hash=base.manifest_sha256,
         project_diff=project_diff,
+        effective_workflow_graphs=effective_graphs,
+    )
+
+
+def _apply_workflow_override(
+    graph: WorkflowGraph,
+    operations: list[dict[str, object]],
+) -> WorkflowGraph:
+    nodes = {node.id: node for node in graph.nodes}
+    for operation in operations:
+        if operation.get("op") != "merge_config":
+            raise ValueError(f"unsupported WorkflowOverride operation: {operation.get('op')}")
+        node_id = operation.get("node_id")
+        value = operation.get("value")
+        if not isinstance(node_id, str) or node_id not in nodes:
+            raise ValueError(f"WorkflowOverride references unknown node: {node_id}")
+        if not isinstance(value, dict):
+            raise ValueError("WorkflowOverride merge_config value must be an object")
+        node = nodes[node_id]
+        nodes[node_id] = node.model_copy(update={"config": {**node.config, **value}})
+    return graph.model_copy(
+        update={"nodes": [nodes[node.id] for node in graph.nodes]},
+        deep=True,
     )
 
 

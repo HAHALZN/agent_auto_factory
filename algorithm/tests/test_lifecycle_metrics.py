@@ -1,3 +1,4 @@
+from algorithm_api.v2_catalog_repository import reciprocal_rank_fusion
 from evaluation_engine import (
     GoldRankingCase,
     evidence_state_accuracy,
@@ -36,3 +37,21 @@ def test_evidence_state_accuracy_requires_exact_deterministic_labels() -> None:
         expected=["verified", "delivered", "supported"],
         actual=["verified", "supported", "supported"],
     ) == 2 / 3
+
+
+def test_reciprocal_rank_fusion_combines_lexical_vector_and_contract_channels() -> None:
+    fused = reciprocal_rank_fusion(
+        [
+            ["lexical-first", "shared"],
+            ["vector-first", "shared"],
+            ["shared", "contract-only"],
+        ]
+    )
+
+    assert fused[0] == "shared"
+    assert set(fused) == {
+        "lexical-first",
+        "vector-first",
+        "shared",
+        "contract-only",
+    }

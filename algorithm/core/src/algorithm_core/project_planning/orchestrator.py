@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from agent_contracts import (
     AgentVersion,
+    PendingDecision,
     ProjectAgentBinding,
     ProjectCapabilityBinding,
     ProjectRequirements,
@@ -112,6 +113,24 @@ class ProjectSolutionOrchestrator:
             included_scope=requirements.included_scope,
             excluded_scope=requirements.excluded_scope,
             constraints=requirements.constraints,
+            pending_decisions=[
+                PendingDecision(
+                    id=f"project-workflow:{capability_id}",
+                    fact_key="project.workflow_definition",
+                    question=(
+                        f"请为项目专属能力 {capability_id} 提供经过校验的 WorkflowGraph "
+                        "和依赖锁。"
+                    ),
+                    suggested_answers=[],
+                    graph_impact=1.0,
+                    uncertainty=0.8,
+                    risk=0.7,
+                    user_cost=0.6,
+                )
+                for capability_id in sorted(
+                    set(requirements.project_specific_capability_ids)
+                )
+            ],
         )
 
 

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    AcceptEvolutionProposalRequest,
     AgentAssetIntelligenceReport,
     AgentCompileJobView,
     AgentDesignProposal,
@@ -46,6 +47,7 @@ from agent_contracts import (
     LocalTokenRequest,
     LocalTokenResponse,
     MatchProjectSolutionsRequest,
+    PendingDecision,
     PlanningFeedback,
     ProjectRelease,
     ProjectSolutionCandidates,
@@ -133,6 +135,7 @@ async def agent_lifecycle_feature_gate(request: Request, call_next):  # type: ig
         "/api/v2/projects/",
         "/api/v2/project-solutions",
         "/api/v2/project-releases",
+        "/api/v2/evolution-proposals",
     )
     if not settings.agent_lifecycle_enabled and request.url.path.startswith(
         lifecycle_prefixes
@@ -644,6 +647,92 @@ async def get_agent_version_diff(
 
 
 @app.post(
+    "/api/v2/evolution-proposals/{proposal_id}/accept",
+    response_model=AgentDraftView,
+    status_code=201,
+)
+async def accept_evolution_proposal(
+    proposal_id: str,
+    request: AcceptEvolutionProposalRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentDraftView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    if request.proposal.id != proposal_id:
+        raise HTTPException(status_code=409, detail="stale EvolutionProposal id")
+    if request.proposal.review_status != "proposed":
+        raise HTTPException(status_code=409, detail="EvolutionProposal cannot be accepted")
+    try:
+        version_id = UUID(request.base_agent_version_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="base_agent_version_id must be a UUID") from exc
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        version = await session.scalar(
+            select(AgentVersionRecord).where(
+                AgentVersionRecord.id == version_id,
+                AgentVersionRecord.workspace_id == principal.workspace_id,
+                AgentVersionRecord.status == "published",
+            )
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Base AgentVersion not found")
+        manifest = AgentVersion.model_validate(version.manifest)
+        if request.proposal.target_agent_id != manifest.agent_id:
+            raise HTTPException(status_code=409, detail="EvolutionProposal targets another Agent")
+        source_revision = await session.scalar(
+            select(AgentDraftRevisionRecord).where(
+                AgentDraftRevisionRecord.id == version.approved_revision_id,
+                AgentDraftRevisionRecord.workspace_id == principal.workspace_id,
+            )
+        )
+        if source_revision is None:
+            raise HTTPException(status_code=409, detail="Base Agent revision is unavailable")
+        source_proposal = AgentDesignProposal.model_validate(source_revision.proposal)
+        evolution_decision = PendingDecision(
+            id=f"accept:{request.proposal.id}",
+            fact_key="agent.evolution_change",
+            question=(
+                "请细化并确认演进建议："
+                + request.proposal.proposed_capability_or_change
+            ),
+            suggested_answers=[request.proposal.proposed_capability_or_change],
+            graph_impact=0.8,
+            uncertainty=0.5,
+            risk=0.5,
+            user_cost=0.3,
+        )
+        evolved_proposal = source_proposal.model_copy(
+            update={
+                "id": f"{source_proposal.id}:evolution:{uuid4()}",
+                "pending_decisions": [
+                    *source_proposal.pending_decisions,
+                    evolution_decision,
+                ],
+            }
+        )
+        draft = AgentDraftRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=version.agent_id,
+            status="DRAFT",
+            current_revision=1,
+            created_by=principal.user_id,
+        )
+        session.add(draft)
+        await session.flush()
+        revision = AgentDraftRevisionRecord(
+            workspace_id=principal.workspace_id,
+            agent_id=version.agent_id,
+            draft_id=draft.id,
+            revision=1,
+            content_hash=content_sha256(evolved_proposal),
+            proposal=evolved_proposal.model_dump(mode="json"),
+            status="draft",
+        )
+        session.add(revision)
+        await session.flush()
+        return _agent_draft_view(draft, revision)
+
+
+@app.post(
     "/api/v2/projects/{project_id}/solutions",
     response_model=ProjectSolutionView,
     status_code=201,
@@ -947,11 +1036,23 @@ async def run_project_release_entrypoint(
         if base_record is None:
             raise HTTPException(status_code=409, detail="Locked base AgentVersion is unavailable")
         version = AgentVersion.model_validate(base_record.manifest)
+        effective_graphs = release.project_diff.get("effective_workflow_graphs")
+        if isinstance(effective_graphs, dict):
+            version = version.model_copy(
+                update={
+                    "workflow_graphs": [
+                        WorkflowGraph.model_validate(graph)
+                        for _, graph in sorted(effective_graphs.items())
+                    ]
+                }
+            )
     execution = await _agent_execution_request(
         principal=principal,
         version=version,
         source_release_id=release_id,
         request=request,
+        source_package_sha256=release.package_sha256,
+        source_object_key=release.object_key,
     )
     response = await _service_request(
         principal=principal,
@@ -1100,6 +1201,8 @@ async def _agent_execution_request(
     version: AgentVersion,
     source_release_id: UUID,
     request: CreateAgentEntrypointRunRequest,
+    source_package_sha256: str | None = None,
+    source_object_key: str | None = None,
 ) -> ExecuteWorkflowRunRequest:
     if version.compiler_version != AGENT_COMPILER_VERSION:
         raise HTTPException(
@@ -1142,6 +1245,8 @@ async def _agent_execution_request(
             input=request.input,
             packages=packages,
             actor_permissions=sorted(role.value for role in principal.roles),
+            source_package_sha256=source_package_sha256,
+            source_object_key=source_object_key,
         )
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

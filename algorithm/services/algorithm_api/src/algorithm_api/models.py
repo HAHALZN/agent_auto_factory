@@ -134,3 +134,27 @@ class PlanningQualityRecord(AlgorithmBase):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
+
+
+class AgentAssetProjectionRecord(AlgorithmBase):
+    __tablename__ = "agent_asset_projections"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    agent_version_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    source_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class EvolutionProposalRecord(AlgorithmBase):
+    __tablename__ = "evolution_proposals"
+    id: Mapped[str] = mapped_column(String(300), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    target_agent_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    proposal: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

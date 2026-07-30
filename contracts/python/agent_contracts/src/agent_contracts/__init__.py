@@ -15,6 +15,7 @@ from agent_contracts.common import (
 )
 from agent_contracts.enums import Role
 from agent_contracts.lifecycle import (
+    AcceptEvolutionProposalRequest,
     AgentAssetIntelligenceReport,
     AgentCompileJobView,
     AgentDefinition,
@@ -150,6 +151,7 @@ from agent_contracts.v2 import (
 )
 
 __all__ = [
+    "AcceptEvolutionProposalRequest",
     "AgentAssetIntelligenceReport",
     "AgentCompileJobView",
     "AgentDefinition",
