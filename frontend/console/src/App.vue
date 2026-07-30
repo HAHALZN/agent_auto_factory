@@ -23,7 +23,7 @@ type Section = 'chat' | 'my-agents' | 'templates' | 'capabilities' | 'projects' 
 const auth = useSessionStore()
 const creation = useAgentCreationStore()
 const assets = useMockAssetsStore()
-const { session, sandboxInput, productionInput, humanDecision, productionRun, busy } = storeToRefs(creation)
+const { session, sandboxInput, releaseVersion, productionInput, humanDecision, productionRun, busy } = storeToRefs(creation)
 const { agents, projects, templates, recentActivities } = storeToRefs(assets)
 
 const activeSection = ref<Section>('chat')
@@ -150,6 +150,7 @@ async function publishDraft(): Promise<void> {
           :busy="busy"
           :can-release="session.phase === 'READY_TO_RELEASE'"
           :released="Boolean(session.release)"
+          v-model:version="releaseVersion"
           @test="testOpen = true"
           @release="publishDraft"
           @run="runtimeOpen = true"
