@@ -276,14 +276,14 @@ async def test_feedback_quality_changes_deterministic_candidate_ranking() -> Non
 
 
 @pytest.mark.asyncio
-async def test_dynamic_agent_is_not_a_default_zero_progress_plan() -> None:
-    dynamic = _capability("control.dynamic-agent")
+async def test_zero_output_capability_is_not_a_planning_candidate() -> None:
+    control_strategy = _capability("internal.control-strategy")
     context = RequirementContextRevision(
         session_id="session-dynamic",
         revision=1,
         facts=[_fact("goal.business_outcome", "创建一个论文分析 Agent")],
     )
-    planner = GraphPlanner(CapabilityCatalogProjection([dynamic]))
+    planner = GraphPlanner(CapabilityCatalogProjection([control_strategy]))
 
     review = await planner.preview(
         workspace_id="workspace-1",

@@ -156,3 +156,9 @@ def test_pubmed_acquisition_capabilities_are_published() -> None:
         "literature.oa-download",
         "literature.pdf-validate",
     }.issubset(identifiers)
+
+
+def test_internal_dynamic_control_is_not_published_as_an_atomic_capability() -> None:
+    identifiers = {manifest.id for manifest in builtin_definitions()}
+
+    assert "control.dynamic-agent" not in identifiers

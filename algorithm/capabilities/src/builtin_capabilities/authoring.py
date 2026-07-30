@@ -78,17 +78,6 @@ class CapabilityLocalizedText(StrictModel):
     business_examples: list[str] = Field(default_factory=list, max_length=20)
 
 
-class DynamicAgentConfig(StrictModel):
-    goal: str = Field(min_length=1, max_length=10_000)
-    allowed_capabilities: list[CapabilityRef] = Field(min_length=1)
-    completion_schema: JsonObject
-    max_steps: int = Field(default=12, ge=1, le=100)
-    max_total_seconds: int = Field(default=300, ge=1, le=3600)
-    max_model_tokens: int = Field(default=30_000, ge=1)
-    max_consecutive_failures: int = Field(default=3, ge=1, le=20)
-    max_calls_per_capability: int = Field(default=2, ge=1, le=20)
-
-
 class BuiltinCapabilityDefinition(StrictModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")
     version: SemanticVersion
@@ -158,9 +147,3 @@ class BuiltinCapabilityDefinition(StrictModel):
             ):
                 raise ValueError("write and external capabilities require approval or compensation")
         return self
-
-
-class CapabilityRef(StrictModel):
-    id: str
-    version: SemanticVersion
-    content_sha256: Sha256 | None = None

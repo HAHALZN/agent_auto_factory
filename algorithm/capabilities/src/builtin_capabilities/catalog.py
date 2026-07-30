@@ -11,7 +11,6 @@ from builtin_capabilities.authoring import (
     CapabilityKind,
     CapabilityLocalizedText,
     CapabilityStatus,
-    DynamicAgentConfig,
     ResourceSlotSpec,
 )
 
@@ -105,11 +104,6 @@ _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
         display_name="校验业务规则",
         description="依据明确断言检查结果是否符合关键业务规则。",
         business_examples=["验证高风险场景是否按规则处理"],
-    ),
-    "control.dynamic-agent": CapabilityLocalizedText(
-        display_name="受控动态决策",
-        description="在预先锁定的原子能力白名单内，根据当前结果选择下一步操作。",
-        business_examples=["处理需要动态判断的复杂业务流程"],
     ),
     "paper.normalize": CapabilityLocalizedText(
         display_name="规范化论文内容",
@@ -261,21 +255,6 @@ def builtin_definitions() -> list[BuiltinCapabilityDefinition]:
             CapabilityKind.EVALUATOR,
             requires=["candidate", "assertions"],
             provides=["evaluation"],
-        ),
-        _manifest(
-            "control.dynamic-agent",
-            CapabilityKind.AGENT,
-            requires=[],
-            provides=[],
-            description=(
-                "Select the next step from a fixed atomic-capability allowlist "
-                "to complete the goal."
-            ),
-            tags=["dynamic-planning", "agent", "orchestration"],
-            business_examples=[
-                "Choose the next permitted capability from the current processing result"
-            ],
-            config_schema=DynamicAgentConfig.model_json_schema(),
         ),
         *_paper_manifests(),
     ]

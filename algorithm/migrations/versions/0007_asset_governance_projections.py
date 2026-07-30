@@ -15,6 +15,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Alembic defaults version_num to VARCHAR(32), while this revision ID is
+    # longer. Widen the bookkeeping column before Alembic records this version.
+    op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(64)")
     jsonb = postgresql.JSONB(astext_type=sa.Text())
     op.create_table(
         "agent_asset_projections",

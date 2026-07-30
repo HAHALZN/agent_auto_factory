@@ -242,13 +242,10 @@ class CandidateRetriever:
                 continue
             if _violates_hard_constraints(capability, active):
                 continue
-            if (
-                capability.id == "control.dynamic-agent"
-                and not _boolean_fact(active, "runtime.dynamic_planning")
-            ):
-                # A dynamic Agent is a constrained sub-runtime, not a universal
-                # zero-dependency business capability. It may only enter recall
-                # after requirement understanding explicitly enables it.
+            if not capability.provides:
+                # Selectable nodes must advance the graph dataflow. Internal
+                # control strategies and incomplete zero-output manifests are
+                # never valid automatic planning candidates.
                 continue
             risk = self.risk_evaluator.evaluate(
                 capability,
@@ -1028,11 +1025,6 @@ def _numeric_fact(active: Mapping[str, object], key: str) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return max(float(value), 0.0)
-
-
-def _boolean_fact(active: Mapping[str, object], key: str) -> bool:
-    fact = active.get(key)
-    return getattr(fact, "value", None) is True
 
 
 def _string_set_fact(active: Mapping[str, object], key: str) -> set[str] | None:
