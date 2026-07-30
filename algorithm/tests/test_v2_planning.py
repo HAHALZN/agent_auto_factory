@@ -256,3 +256,56 @@ async def test_feedback_quality_changes_deterministic_candidate_ranking() -> Non
     )
 
     assert [item.capability.id for item in candidates[:2]] == [second.id, first.id]
+
+
+@pytest.mark.asyncio
+async def test_graph_planner_preserves_parallel_dependencies_with_an_explicit_join() -> None:
+    context = RequirementContextRevision(
+        session_id="session-parallel",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "collect risk quality report"),
+            _fact(
+                "goal.steps",
+                [
+                    {"id": "collect", "description": "collect"},
+                    {"id": "risk", "description": "risk", "depends_on": ["collect"]},
+                    {"id": "quality", "description": "quality", "depends_on": ["collect"]},
+                    {
+                        "id": "report",
+                        "description": "report",
+                        "depends_on": ["risk", "quality"],
+                    },
+                ],
+                "object",
+            ),
+            _fact("input.request", "case-1"),
+            _fact("output.fields", ["report"], "string_list"),
+        ],
+    )
+    draft = await GraphPlanner(
+        CapabilityCatalogProjection(
+            [
+                _capability("collect", requires=["request"], provides=["shared"]),
+                _capability("risk", requires=["shared"], provides=["risk_result"]),
+                _capability("quality", requires=["shared"], provides=["quality_result"]),
+                _capability(
+                    "report",
+                    requires=["risk_result", "quality_result"],
+                    provides=["report"],
+                ),
+            ]
+        )
+    ).plan(
+        session_id="session-parallel",
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    join = next(node for node in draft.graph.nodes if node.kind is WorkflowNodeKind.JOIN)
+    incoming = {edge.source for edge in draft.graph.edges if edge.target == join.id}
+    outgoing = {edge.target for edge in draft.graph.edges if edge.source == join.id}
+    assert incoming == {"step_2_quality", "step_3_risk"}
+    assert outgoing == {"step_4_report"}
+    assert not draft.validation_errors

@@ -1,5 +1,6 @@
 """V2 algorithm authority: facts, catalog retrieval, risk and graph planning."""
 
+from algorithm_core.agent_design import AgentDesignOrchestrator
 from algorithm_core.v2_catalog import (
     CapabilityCatalogProjection,
     CapabilityCatalogSearch,
@@ -26,6 +27,7 @@ from algorithm_core.v2_risk import RiskEvaluator
 
 __all__ = [
     "AgentCreationOrchestrator",
+    "AgentDesignOrchestrator",
     "BeamSearchPlanner",
     "CandidateRetriever",
     "CapabilityCatalogProjection",

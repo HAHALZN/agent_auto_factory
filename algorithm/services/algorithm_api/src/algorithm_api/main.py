@@ -7,17 +7,21 @@ from uuid import UUID, uuid4
 
 import httpx
 from agent_contracts import (
+    AgentDesignProposal,
     AgentSessionDecisionRequest,
     AgentSessionTurnRequest,
     AgentSessionView,
     ConfirmAgentSolutionRequest,
+    CreateAgentDesignProposalRequest,
     CreateAgentSessionRequest,
     PlanningFeedback,
     RecordWorkflowReleaseResultRequest,
     RecordWorkflowSandboxResultRequest,
+    ReplanAgentDesignProposalRequest,
     SyncCapabilityCatalogRequest,
     WorkflowDraft,
 )
+from algorithm_core.agent_design import AgentDesignOrchestrator
 from algorithm_core.v2_orchestrator import AgentCreationOrchestrator
 from algorithm_core.v2_planning import GraphPlanner
 from fastapi import FastAPI, Header, HTTPException, Request, status
@@ -44,6 +48,7 @@ settings = get_algorithm_settings()
 database = AlgorithmDatabase(settings.algorithm_database_url)
 catalog = PostgresCapabilityCatalogProjection(database)
 fallback_orchestrator = AgentCreationOrchestrator(GraphPlanner(catalog))
+fallback_agent_design_orchestrator = AgentDesignOrchestrator(GraphPlanner(catalog))
 
 
 class _SettingsSecretResolver:
@@ -88,6 +93,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             GraphPlanner(catalog),
             extractor=extractor,
         )
+        application.state.agent_design_orchestrator = AgentDesignOrchestrator(
+            GraphPlanner(catalog)
+        )
         try:
             yield
         finally:
@@ -123,10 +131,11 @@ def require_scope(
     *,
     workspace_id: str,
     request_id: str,
+    business_task_id: str = "agent-session",
 ) -> None:
     if (
         claims.workspace_id != workspace_id
-        or claims.business_task_id != "agent-session"
+        or claims.business_task_id != business_task_id
         or claims.request_id != request_id
     ):
         raise HTTPException(status_code=403, detail="service token scope mismatch")
@@ -136,14 +145,28 @@ def _orchestrator() -> AgentCreationOrchestrator:
     return getattr(app.state, "orchestrator", fallback_orchestrator)
 
 
+def _agent_design_orchestrator() -> AgentDesignOrchestrator:
+    return getattr(
+        app.state,
+        "agent_design_orchestrator",
+        fallback_agent_design_orchestrator,
+    )
+
+
 def _authorize(
     authorization: str | None,
     *,
     workspace_id: str,
     request_id: str,
+    business_task_id: str = "agent-session",
 ) -> ServiceClaims:
     claims = authenticate(authorization)
-    require_scope(claims, workspace_id=workspace_id, request_id=request_id)
+    require_scope(
+        claims,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id=business_task_id,
+    )
     return claims
 
 
@@ -176,6 +199,62 @@ async def sync_capability_catalog(
             packages=request.packages,
         )
     return {"status": "synchronized", "count": count}
+
+
+@app.post(
+    "/internal/v2/agent-design-proposals",
+    response_model=AgentDesignProposal,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_agent_design_proposal(
+    request: CreateAgentDesignProposalRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentDesignProposal:
+    claims = _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-design",
+    )
+    permissions = frozenset(claims.permissions) & frozenset(
+        request.permissions or claims.permissions
+    )
+    return await _agent_design_orchestrator().generate(
+        proposal_id=request.proposal_id or f"proposal-{uuid4()}",
+        workspace_id=workspace_id,
+        context=request.context,
+        permissions=permissions,
+    )
+
+
+@app.post(
+    "/internal/v2/agent-design-proposals/{proposal_id}/replan",
+    response_model=AgentDesignProposal,
+)
+async def replan_agent_design_proposal(
+    proposal_id: str,
+    request: ReplanAgentDesignProposalRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentDesignProposal:
+    claims = _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="agent-design",
+    )
+    permissions = frozenset(claims.permissions) & frozenset(
+        request.permissions or claims.permissions
+    )
+    return await _agent_design_orchestrator().generate(
+        proposal_id=proposal_id,
+        workspace_id=workspace_id,
+        context=request.context,
+        permissions=permissions,
+    )
 
 
 @app.post(
