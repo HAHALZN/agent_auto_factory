@@ -246,6 +246,24 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     runEventSource?.close()
   }
 
+  function resetSession(): void {
+    dispose()
+    session.value = null
+    composerDraft.value = ''
+    decisionDraft.value = ''
+    sandboxInput.value = '{}'
+    releaseVersion.value = '1.0.0'
+    productionInput.value = '{}'
+    humanDecision.value = '{}'
+    productionRun.value = null
+    busy.value = false
+    error.value = ''
+    pendingUserMessage.value = ''
+    streamingReply.value = ''
+    streamingStage.value = ''
+    retryEnvelope.value = null
+  }
+
   async function withBusy(fallback: string, operation: () => Promise<void>): Promise<void> {
     busy.value = true
     error.value = ''
@@ -285,6 +303,7 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     resumeRun,
     refreshProductionRun,
     dispose,
+    resetSession,
   }
 })
 

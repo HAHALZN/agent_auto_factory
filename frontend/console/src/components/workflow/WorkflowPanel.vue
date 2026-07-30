@@ -11,8 +11,8 @@ import type { WorkflowDraftV2, WorkflowNodeV2 } from '../../types'
 import NodeInspector from './NodeInspector.vue'
 import WorkflowNode from './WorkflowNode.vue'
 
-const props = defineProps<{ draft: WorkflowDraftV2; busy?: boolean; canRelease?: boolean }>()
-defineEmits<{ test: []; release: [] }>()
+const props = defineProps<{ draft: WorkflowDraftV2; busy?: boolean; canRelease?: boolean; released?: boolean }>()
+defineEmits<{ test: []; release: []; run: [] }>()
 
 const selectedNode = ref<WorkflowNodeV2 | null>(null)
 const flow = computed(() => toWorkflowFlow(props.draft))
@@ -29,7 +29,8 @@ function selectNode(event: NodeMouseEvent): void {
       <div class="workflow-header-actions">
         <span class="header-action"><GitBranch :size="14" /> r{{ draft.graph.revision }}</span>
         <button class="header-action" :disabled="busy" @click="$emit('test')"><Play :size="14" /> 沙箱测试</button>
-        <button class="save-button" :disabled="busy || !canRelease" @click="$emit('release')"><Rocket :size="14" /> 发布</button>
+        <button v-if="released" class="save-button" :disabled="busy" @click="$emit('run')"><Play :size="14" /> 运行</button>
+        <button v-else class="save-button" :disabled="busy || !canRelease" @click="$emit('release')"><Rocket :size="14" /> 发布</button>
       </div>
     </header>
     <div class="workflow-subbar">
