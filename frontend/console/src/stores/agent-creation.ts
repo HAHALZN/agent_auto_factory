@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { api, newIdempotencyKey, post, postEventStream } from '../api'
+import { mergeRunEvent } from '../adapters/runtime-events'
 import type {
   AgentSessionStreamEventV2,
   AgentSessionViewV2,
@@ -224,11 +225,7 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     source.addEventListener('workflow.run', (raw) => {
       const event = JSON.parse((raw as MessageEvent<string>).data) as WorkflowRunEventV2
       if (!productionRun.value || productionRun.value.id !== event.run_id) return
-      if (!productionRun.value.events.some((item) => item.sequence === event.sequence)) {
-        productionRun.value.events.push(event)
-        productionRun.value.events.sort((left, right) => left.sequence - right.sequence)
-      }
-      productionRun.value.status = event.status
+      productionRun.value = mergeRunEvent(productionRun.value, event)
     })
     source.addEventListener('stream.completed', () => {
       source.close()
