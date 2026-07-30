@@ -261,6 +261,59 @@ class AgentEvaluationReportRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     passed: Mapped[bool] = mapped_column(nullable=False, index=True)
 
 
+class ProjectSolutionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "project_solutions"
+    __table_args__ = ({"schema": "control"},)
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    project_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    current_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
+class ProjectSolutionRevisionRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "project_solution_revisions"
+    __table_args__ = (
+        UniqueConstraint("solution_id", "revision", name="uq_project_solution_revision"),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    solution_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("control.project_solutions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    proposal: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    confirmed_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProjectReleaseRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "project_releases"
+    __table_args__ = (
+        UniqueConstraint(
+            "solution_revision_id",
+            name="uq_project_releases_solution_revision",
+        ),
+        {"schema": "control"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    project_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    solution_revision_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    base_agent_version_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    base_agent_version_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    project_diff: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    package_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    compiler_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    released_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
 class Artifact(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "artifacts"
     __table_args__ = {"schema": "runtime"}

@@ -21,6 +21,8 @@ class AgentDefinition(StrictModel):
     objective: str = Field(min_length=1, max_length=4_000)
     target_users: list[str] = Field(default_factory=list)
     description: str = Field(default="", max_length=8_000)
+    deployment_modes: list[str] = Field(default_factory=list)
+    allowed_data_classes: list[str] = Field(default_factory=list)
 
 
 class BusinessCapabilityNode(StrictModel):
@@ -373,3 +375,122 @@ class ProposeEvolutionRequest(StrictModel):
     customization_id: str
     source_project_solution_versions: list[str]
     reuse_evidence: list[str]
+
+
+class ProjectRequirements(StrictModel):
+    objective: str = Field(min_length=1, max_length=4_000)
+    required_scenario_ids: list[str] = Field(default_factory=list)
+    required_capability_ids: list[str] = Field(default_factory=list)
+    deployment_mode: str | None = None
+    data_classes: list[str] = Field(default_factory=list)
+    forbidden_permissions: list[str] = Field(default_factory=list)
+    customized_capability_ids: list[str] = Field(default_factory=list)
+    project_specific_capability_ids: list[str] = Field(default_factory=list)
+    disabled_capability_ids: list[str] = Field(default_factory=list)
+    included_scope: list[str] = Field(default_factory=list)
+    excluded_scope: list[str] = Field(default_factory=list)
+    constraints: list[str] = Field(default_factory=list)
+
+
+class ProjectAgentBinding(StrictModel):
+    agent_version_id: str
+    agent_version_hash: Sha256
+    score: float = Field(ge=0, le=1)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class ProjectCapabilityBinding(StrictModel):
+    capability_id: str
+    binding_type: Literal["inherited", "customized", "project_specific", "disabled"]
+    enabled: bool
+    configuration: JsonObject = Field(default_factory=dict)
+    selection_reason: str = ""
+
+
+class WorkflowOverride(StrictModel):
+    workflow_id: str
+    base_graph_sha256: Sha256
+    operations: list[JsonObject] = Field(default_factory=list)
+
+
+class ProjectSolutionProposal(StrictModel):
+    id: str
+    project_id: str
+    workspace_id: str
+    requirements: ProjectRequirements
+    base_agent_version_id: str
+    base_agent_version_hash: Sha256
+    agent_binding: ProjectAgentBinding
+    capability_bindings: list[ProjectCapabilityBinding] = Field(default_factory=list)
+    workflow_overrides: list[WorkflowOverride] = Field(default_factory=list)
+    included_scope: list[str] = Field(default_factory=list)
+    excluded_scope: list[str] = Field(default_factory=list)
+    constraints: list[str] = Field(default_factory=list)
+    pending_decisions: list[PendingDecision] = Field(default_factory=list)
+
+
+class ProjectSolutionRevision(StrictModel):
+    id: str
+    solution_id: str
+    revision: int = Field(ge=1)
+    proposal: ProjectSolutionProposal
+    content_hash: Sha256
+    status: Literal["draft", "awaiting_confirmation", "confirmed", "superseded"]
+    confirmed_by: str | None = None
+    confirmed_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def validate_snapshot(self) -> ProjectSolutionRevision:
+        if self.content_hash != content_sha256(self.proposal):
+            raise ValueError("project solution content hash does not match the proposal")
+        if self.status == "confirmed" and (not self.confirmed_by or self.confirmed_at is None):
+            raise ValueError("confirmed ProjectSolution requires confirmer and time")
+        return self
+
+
+class ProjectRelease(StrictModel):
+    id: str
+    project_id: str
+    solution_revision_id: str
+    base_agent_version_id: str
+    base_agent_version_hash: Sha256
+    project_diff: JsonObject
+    package_sha256: Sha256
+    object_key: str
+    compiler_version: SemanticVersion
+    status: Literal["released", "delivered"] = "released"
+    released_at: datetime | None = None
+
+
+class MatchProjectSolutionsRequest(StrictModel):
+    proposal_id: str
+    project_id: str
+    requirements: ProjectRequirements
+    candidate_versions: list[AgentVersion]
+    limit: int = Field(default=3, ge=1, le=10)
+
+
+class ProjectSolutionCandidates(StrictModel):
+    proposals: list[ProjectSolutionProposal] = Field(default_factory=list)
+
+
+class CreateProjectSolutionRequest(StrictModel):
+    requirements: ProjectRequirements
+
+
+class ProjectSolutionView(StrictModel):
+    id: str
+    project_id: str
+    workspace_id: str
+    status: Literal["AWAITING_CONFIRMATION", "CONFIRMED", "RELEASED"]
+    current_revision: int = Field(ge=1)
+    revision: ProjectSolutionRevision
+
+
+class ConfirmProjectSolutionRequest(StrictModel):
+    revision: int = Field(ge=1)
+    content_hash: Sha256
+
+
+class CompileProjectSolutionRequest(ConfirmProjectSolutionRequest):
+    compiler_version: SemanticVersion = "2.0.0"

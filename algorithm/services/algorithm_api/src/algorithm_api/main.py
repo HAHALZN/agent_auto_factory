@@ -19,7 +19,9 @@ from agent_contracts import (
     CreateAgentSessionRequest,
     DiffAgentVersionsRequest,
     EvolutionProposal,
+    MatchProjectSolutionsRequest,
     PlanningFeedback,
+    ProjectSolutionCandidates,
     ProposeEvolutionRequest,
     RecordWorkflowReleaseResultRequest,
     RecordWorkflowSandboxResultRequest,
@@ -29,6 +31,7 @@ from agent_contracts import (
 )
 from algorithm_core.agent_design import AgentDesignOrchestrator
 from algorithm_core.asset_intelligence import AgentAssetIntelligence
+from algorithm_core.project_planning import ProjectSolutionOrchestrator
 from algorithm_core.v2_orchestrator import AgentCreationOrchestrator
 from algorithm_core.v2_planning import GraphPlanner
 from fastapi import FastAPI, Header, HTTPException, Request, status
@@ -57,6 +60,7 @@ catalog = PostgresCapabilityCatalogProjection(database)
 fallback_orchestrator = AgentCreationOrchestrator(GraphPlanner(catalog))
 fallback_agent_design_orchestrator = AgentDesignOrchestrator(GraphPlanner(catalog))
 asset_intelligence = AgentAssetIntelligence()
+project_solution_orchestrator = ProjectSolutionOrchestrator()
 
 
 class _SettingsSecretResolver:
@@ -328,6 +332,34 @@ async def propose_agent_evolution(
         customization_id=request.customization_id,
         source_project_solution_versions=request.source_project_solution_versions,
         reuse_evidence=request.reuse_evidence,
+    )
+
+
+@app.post(
+    "/internal/v2/project-solution-proposals",
+    response_model=ProjectSolutionCandidates,
+)
+async def propose_project_solutions(
+    request: MatchProjectSolutionsRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> ProjectSolutionCandidates:
+    _authorize(
+        authorization,
+        workspace_id=workspace_id,
+        request_id=request_id,
+        business_task_id="project-solution",
+    )
+    return ProjectSolutionCandidates(
+        proposals=project_solution_orchestrator.propose(
+            proposal_id=request.proposal_id,
+            project_id=request.project_id,
+            workspace_id=workspace_id,
+            requirements=request.requirements,
+            candidate_versions=request.candidate_versions,
+            limit=request.limit,
+        )
     )
 
 
