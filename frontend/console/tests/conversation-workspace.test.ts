@@ -26,6 +26,8 @@ describe('real conversation workspace', () => {
       props: { mode: 'builder', featureOpen: false, projectName: '新建 Agent' },
     })
     expect(wrapper.get('[data-testid="clarification-card"]').text()).toContain('最终必须交付')
+    expect(wrapper.get('[aria-label="展开设计面板"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).toContain('需求分析中')
   })
 
   it('renders the prototype welcome state before a session exists', () => {

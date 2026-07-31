@@ -1,0 +1,66 @@
+{
+  "locale": {
+    "label": "界面语言",
+    "zhCN": "简体中文",
+    "enUS": "English"
+  },
+  "navigation": {
+    "main": "PAMI 主导航",
+    "backToCreation": "返回新建 Agent",
+    "workspace": "交付工作台",
+    "newAgent": "新建 Agent",
+    "features": "交付平台功能",
+    "myAgents": "我的 Agent",
+    "templates": "Agent 模板",
+    "capabilities": "能力中心",
+    "projects": "项目",
+    "projectMore": "项目更多操作",
+    "createInProject": "在项目中创建 Agent",
+    "newInProject": "在此项目中新建 Agent",
+    "recentConversations": "最近对话",
+    "productWorkspace": "产品工作区"
+  },
+  "creation": {
+    "newAgent": "新建 Agent",
+    "todayPrompt": "今天想创建什么？",
+    "welcomeDescription": "描述你的业务需求，我会为你规划 Agent 与工作流。",
+    "collapseDesign": "收起设计面板",
+    "expandDesign": "展开设计面板",
+    "conversationSettings": "对话设置",
+    "status": {
+      "released": "Agent 已发布",
+      "formalWorkflow": "正式流程",
+      "awaitingPlan": "计划待确认",
+      "analyzing": "需求分析中"
+    },
+    "design": {
+      "ariaLabel": "Agent 设计方案",
+      "fallbackName": "Agent 设计方案",
+      "stateBuilding": "正在构建",
+      "stateAwaiting": "计划待确认",
+      "stateIncomplete": "计划待补充",
+      "stateAnalyzing": "需求分析中",
+      "stages": {
+        "understand": "理解需求",
+        "design": "整理设计",
+        "confirm": "确认计划",
+        "build": "构建流程"
+      },
+      "objective": "业务目标",
+      "objectivePending": "正在从对话中提炼 Agent 的业务目标。",
+      "parentFlow": "父业务流程预览",
+      "stepCount": "{count} 个步骤",
+      "previewNote": "确认前仅展示业务结构；确认后自动切换为可检查的 Graph IR 流程画布。",
+      "stateAvailable": "可用",
+      "stateBlocked": "受阻",
+      "stateNeedsInput": "待补充",
+      "preselected": "{name} · 预选",
+      "formingFlow": "正在形成业务流程",
+      "formingFlowHint": "继续在左侧补充目标、输入和期望输出，流程预览会在这里逐步出现。",
+      "decisionTitle": "还有信息需要确认",
+      "confirmedBuilding": "计划已确认，正在生成正式流程画布",
+      "readyHint": "方案已可确认，请在左侧计划卡片中确认",
+      "liveHint": "设计内容会随对话实时更新"
+    }
+  }
+}

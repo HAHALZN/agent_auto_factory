@@ -1,0 +1,66 @@
+{
+  "locale": {
+    "label": "Interface language",
+    "zhCN": "简体中文",
+    "enUS": "English"
+  },
+  "navigation": {
+    "main": "PAMI main navigation",
+    "backToCreation": "Back to new Agent",
+    "workspace": "Delivery workspace",
+    "newAgent": "New Agent",
+    "features": "Delivery platform features",
+    "myAgents": "My Agents",
+    "templates": "Agent Templates",
+    "capabilities": "Capabilities",
+    "projects": "Projects",
+    "projectMore": "More project actions",
+    "createInProject": "Create Agent in project",
+    "newInProject": "Create Agent in this project",
+    "recentConversations": "Recent conversations",
+    "productWorkspace": "Product workspace"
+  },
+  "creation": {
+    "newAgent": "New Agent",
+    "todayPrompt": "What would you like to create today?",
+    "welcomeDescription": "Describe your business need and I will plan the Agent and its workflows.",
+    "collapseDesign": "Collapse design panel",
+    "expandDesign": "Expand design panel",
+    "conversationSettings": "Conversation settings",
+    "status": {
+      "released": "Agent released",
+      "formalWorkflow": "Confirmed workflow",
+      "awaitingPlan": "Plan awaiting confirmation",
+      "analyzing": "Analyzing requirements"
+    },
+    "design": {
+      "ariaLabel": "Agent design proposal",
+      "fallbackName": "Agent design proposal",
+      "stateBuilding": "Building",
+      "stateAwaiting": "Plan awaiting confirmation",
+      "stateIncomplete": "Plan needs input",
+      "stateAnalyzing": "Analyzing requirements",
+      "stages": {
+        "understand": "Understand",
+        "design": "Design",
+        "confirm": "Confirm",
+        "build": "Build"
+      },
+      "objective": "Business objective",
+      "objectivePending": "Extracting the Agent's business objective from the conversation.",
+      "parentFlow": "Parent workflow preview",
+      "stepCount": "{count} steps",
+      "previewNote": "Only the business structure is shown before confirmation. After confirmation, this panel switches to the inspectable Graph IR canvas.",
+      "stateAvailable": "Available",
+      "stateBlocked": "Blocked",
+      "stateNeedsInput": "Needs input",
+      "preselected": "{name} · preselected",
+      "formingFlow": "Forming the business workflow",
+      "formingFlowHint": "Continue describing the objective, inputs, and expected outputs on the left. The workflow preview will appear here.",
+      "decisionTitle": "More information is required",
+      "confirmedBuilding": "Plan confirmed. Building the formal workflow canvas",
+      "readyHint": "The proposal is ready. Confirm it from the plan card on the left",
+      "liveHint": "The design updates as the conversation progresses"
+    }
+  }
+}

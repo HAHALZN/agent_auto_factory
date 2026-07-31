@@ -14,7 +14,8 @@
     "@vue-flow/core": "^1.48.1",
     "lucide-vue-next": "^0.468.0",
     "pinia": "^3.0.3",
-    "vue": "^3.5.18"
+    "vue": "^3.5.18",
+    "vue-i18n": "^11.4.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.54.2",
