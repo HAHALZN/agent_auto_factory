@@ -17,13 +17,16 @@ from builtin_capabilities.literature import (
     literature_catalog_query,
     literature_evidence_retrieve,
     literature_fulltext_resolve,
+    literature_record_select,
 )
 from builtin_capabilities.literature_acquisition import (
     literature_catalog_merge,
     literature_keyword_plan_build,
     literature_oa_download,
     literature_oa_resolve,
+    literature_oa_select,
     literature_pdf_validate,
+    literature_pubmed_plan_select,
     literature_pubmed_fetch_metadata,
     literature_pubmed_search,
 )
@@ -227,13 +230,16 @@ def create_executor_registry(
     registry.register("artifact.inspect", inspect_artifact)
     registry.register("document.extract", extract_document_text)
     registry.register("literature.catalog-query", literature_catalog_query)
+    registry.register("literature.record-select", literature_record_select)
     registry.register("literature.fulltext-resolve", literature_fulltext_resolve)
     registry.register("literature.evidence-retrieve", literature_evidence_retrieve)
     registry.register("literature.keyword-plan-build", literature_keyword_plan_build)
+    registry.register("literature.pubmed-plan-select", literature_pubmed_plan_select)
     registry.register("literature.pubmed-search", literature_pubmed_search)
     registry.register("literature.pubmed-fetch-metadata", literature_pubmed_fetch_metadata)
     registry.register("literature.catalog-merge", literature_catalog_merge)
     registry.register("literature.oa-resolve", literature_oa_resolve)
+    registry.register("literature.oa-select", literature_oa_select)
     registry.register("literature.oa-download", literature_oa_download)
     registry.register("literature.pdf-validate", literature_pdf_validate)
     registry.register("file.inspect", inspect_artifact)

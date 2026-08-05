@@ -31,4 +31,29 @@ describe('TestDrawer', () => {
     await wrapper.get('[data-testid="run-sandbox"]').trigger('click')
     expect(wrapper.emitted('run')?.[0]).toEqual(['{"query":"MRONJ"}'])
   })
+
+  it('shows runtime field guidance and can fill schema examples', async () => {
+    const guidedDraft = structuredClone(draft)
+    guidedDraft.graph.entrypoints[0].input_schema = {
+      type: 'object',
+      properties: {
+        literature_question: {
+          type: 'string',
+          title: '论文问题',
+          description: '需要依据论文证据回答的问题。',
+          examples: ['本文的核心方法是什么？'],
+        },
+      },
+      required: ['literature_question'],
+    }
+    const wrapper = mount(TestDrawer, {
+      props: { open: true, draft: guidedDraft, run: null, busy: false, modelValue: '{}' },
+    })
+
+    expect(wrapper.text()).toContain('本次运行需要的入口信息')
+    expect(wrapper.text()).toContain('论文问题')
+    expect(wrapper.text()).toContain('需要依据论文证据回答的问题')
+    await wrapper.get('.runtime-input-guide button').trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toContain('本文的核心方法是什么')
+  })
 })

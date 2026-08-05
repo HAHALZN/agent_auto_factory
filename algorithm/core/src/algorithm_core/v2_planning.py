@@ -29,7 +29,7 @@ from packaging.version import Version
 from workflow_core import GraphValidator
 
 from algorithm_core.v2_catalog import CapabilityCatalogSearch
-from algorithm_core.v2_field_display import field_display, output_role
+from algorithm_core.v2_field_display import field_display, input_role, output_role
 from algorithm_core.v2_presenter import PlanPresenter
 from algorithm_core.v2_risk import RiskEvaluator
 
@@ -460,7 +460,15 @@ class GraphPlanner:
             permissions=permissions,
             limit=30,
         )
-        initial_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
+        candidates = await self._expand_dependency_candidates(
+            goal=goal,
+            context=context,
+            workspace_id=workspace_id,
+            permissions=permissions,
+            candidates=candidates,
+        )
+        explicit_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
+        initial_fields = explicit_fields | _inferred_entry_fields(goal, candidates)
         selected = self.search.search(
             goal=goal,
             candidates=candidates,
@@ -507,13 +515,21 @@ class GraphPlanner:
             goal=goal,
             permissions=permissions,
         )
-        initial_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
+        explicit_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
         candidates = await self.retriever.retrieve(
             goal=goal,
             context=context,
             workspace_id=workspace_id,
             permissions=permissions,
         )
+        candidates = await self._expand_dependency_candidates(
+            goal=goal,
+            context=context,
+            workspace_id=workspace_id,
+            permissions=permissions,
+            candidates=candidates,
+        )
+        initial_fields = explicit_fields | _inferred_entry_fields(goal, candidates)
         selected = self.search.search(
             goal=goal,
             candidates=candidates,
@@ -526,7 +542,7 @@ class GraphPlanner:
                 return template_draft
             raise ValueError("no eligible capability composition covers the current goal")
         pending = _pending_decision(selected, active_fact_keys=frozenset(active))
-        graph = _build_graph(goal, context, selected)
+        graph = _build_graph(goal, context, selected, initial_fields=initial_fields)
         active_keys = frozenset(active)
         report = self.validator.validate(graph, available_fact_keys=active_keys)
         composed_draft = WorkflowDraft(
@@ -564,6 +580,83 @@ class GraphPlanner:
                 draft.graph.id,
             ),
         )
+
+    async def _expand_dependency_candidates(
+        self,
+        *,
+        goal: GoalDAG,
+        context: RequirementContextRevision,
+        workspace_id: str,
+        permissions: frozenset[str],
+        candidates: list[RetrievedCandidate],
+    ) -> list[RetrievedCandidate]:
+        """Add upstream providers required by semantically retrieved capabilities.
+
+        Semantic retrieval is optimized for the user's stated deliverable and
+        can omit implementation-only upstream nodes. Without this closure, a
+        generated value such as ``structured_paper_analysis`` is incorrectly
+        presented as something the user must type.
+        """
+        catalog_capabilities = await self.retriever.catalog.search(
+            workspace_id=workspace_id,
+            query="",
+            limit=2_000,
+        )
+        known = {
+            (item.node_kind, item.capability.id, item.capability.version): item
+            for item in candidates
+        }
+        available_pool: list[RetrievedCandidate] = []
+        active = context.active_facts()
+        for capability in catalog_capabilities:
+            key = (_infer_node_kind(capability), capability.id, capability.version)
+            if key in known:
+                available_pool.append(known[key])
+                continue
+            if capability.status not in {"verified", "stable"} or not capability.provides:
+                continue
+            if capability.workspace_id and capability.workspace_id != workspace_id:
+                continue
+            if Version(self.retriever.runtime_version) not in SpecifierSet(
+                capability.runtime_compatibility
+            ):
+                continue
+            if _violates_hard_constraints(capability, active):
+                continue
+            risk = self.retriever.risk_evaluator.evaluate(
+                capability,
+                context=context,
+                permissions=permissions,
+            )
+            if risk.decision == "forbidden":
+                continue
+            available_pool.append(
+                RetrievedCandidate(
+                    capability=capability,
+                    score=0.01,
+                    risk=risk,
+                    reasons=("能力为目标输出提供必要的上游数据",),
+                    node_kind=_infer_node_kind(capability),
+                )
+            )
+
+        unresolved = list(sorted(goal.required_outputs))
+        visited: set[str] = set()
+        while unresolved:
+            field = unresolved.pop(0)
+            if field in visited:
+                continue
+            visited.add(field)
+            providers = [
+                item for item in available_pool if field in set(item.capability.provides)
+            ]
+            for provider in providers:
+                key = (provider.node_kind, provider.capability.id, provider.capability.version)
+                if key not in known:
+                    known[key] = provider
+                    candidates.append(provider)
+                unresolved.extend(provider.capability.requires)
+        return candidates
 
     async def _plan_template(
         self,
@@ -681,14 +774,19 @@ def _build_graph(
     goal: GoalDAG,
     context: RequirementContextRevision,
     selected: list[RetrievedCandidate],
+    *,
+    initial_fields: set[str] | None = None,
 ) -> WorkflowGraph:
     active = context.active_facts()
-    initial_fields = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
+    initial_fields = initial_fields or {
+        key.split(".", 1)[1] for key in active if key.startswith("input.")
+    }
+    entry_schema = _entry_input_schema(initial_fields, selected)
     nodes = [
         WorkflowNode(
             id="start",
             kind=WorkflowNodeKind.START,
-            output_schema=_object_schema(initial_fields, initial_fields),
+            output_schema=entry_schema,
         )
     ]
     entry_node_by_index: dict[int, str] = {}
@@ -787,7 +885,7 @@ def _build_graph(
             WorkflowEntrypoint(
                 id="default",
                 start_node="start",
-                input_schema=_object_schema(initial_fields, initial_fields),
+                input_schema=entry_schema,
                 output_schema=_object_schema(
                     set(goal.required_outputs),
                     set(goal.required_outputs),
@@ -934,16 +1032,101 @@ def _planning_pending_decision(
     )
     field = missing[0] if missing else sorted(goal.required_outputs)[0]
     display = _candidate_field_display(candidates, field)
+    guidance = _input_guidance(field, display)
     return PendingDecision(
         id=f"clarify-input-{_slug(field)}",
         fact_key=f"input.{field}",
         question=f"为了让计划能够执行，请提供入口信息：{display.label}。",
+        description=guidance["description"],
+        input_placeholder=guidance["placeholder"],
+        example=guidance["example"],
+        default_value=guidance["default"],
         suggested_answers=[],
         graph_impact=0.95,
         uncertainty=0.85,
         risk=0.3,
         user_cost=0.3,
     )
+
+
+def _input_guidance(field: str, display: FieldDisplay) -> dict[str, object | None]:
+    known: dict[str, tuple[str, str, object | None, object | None]] = {
+        "artifact_payload": (
+            "请上传需要处理的论文文件；系统会自动读取文件内容，无需手工填写内部数据。",
+            "请通过上传按钮选择 PDF、DOCX、TXT 或 Markdown 文件",
+            "paper.pdf",
+            None,
+        ),
+        "document_content": (
+            "请上传论文文件，正文抽取和结构化处理将由上游能力自动完成。",
+            "请上传论文 PDF，而不是粘贴整篇正文",
+            "paper.pdf",
+            None,
+        ),
+        "literature_question": (
+            "填写希望系统依据论文原文回答的具体研究问题。",
+            "例如：本文的核心方法、实验结论和主要局限是什么？",
+            "本文的核心方法、实验结论和主要局限是什么？",
+            None,
+        ),
+        "pubmed_query": (
+            "填写 PubMed 检索条件，至少包含检索词；结果数量可使用默认值。",
+            '例如：{"term":"large language model","limit":20}',
+            {"term": "large language model", "limit": 20},
+            {"limit": 20},
+        ),
+        "keyword_rows": (
+            "填写一组主题及其检索关键词，系统会生成对应的 PubMed 查询计划。",
+            "例如：抗体纯化, chromatography, filtration",
+            ["抗体纯化", "chromatography", "filtration"],
+            None,
+        ),
+        "literature_query": (
+            "填写检索关键词；排序、页码和每页数量可以使用推荐默认值。",
+            '例如：{"search":"蛋白质结构预测","sort":"relevance","page":1,"page_size":20}',
+            {"search": "蛋白质结构预测", "sort": "relevance", "page": 1, "page_size": 20},
+            {"search": "", "sort": "relevance", "page": 1, "page_size": 20},
+        ),
+        "prompt": (
+            "描述希望生成能力完成的任务、约束和输出语言。",
+            "例如：根据论文证据生成结构化中文摘要",
+            "根据论文证据生成结构化中文摘要。",
+            None,
+        ),
+        "schema": (
+            "定义结构化结果的 JSON Schema；可先使用宽松对象模板。",
+            '例如：{"type":"object","properties":{"summary":{"type":"string"}}}',
+            {"type": "object", "properties": {"summary": {"type": "string"}}},
+            {"type": "object", "properties": {}, "additionalProperties": True},
+        ),
+        "assertions": (
+            "定义需要检查的业务规则；每条规则包含目标路径和判断条件。",
+            '例如：[{"path":"$.result","operator":"exists"}]',
+            [{"path": "$.result", "operator": "exists"}],
+            None,
+        ),
+        "candidate": (
+            "提供要执行质量检查的结果。通常由上游节点自动绑定，独立运行时可填写 JSON。",
+            '例如：{"result":"待校验内容"}',
+            {"result": "待校验内容"},
+            None,
+        ),
+    }
+    description, placeholder, example, default = known.get(
+        field,
+        (
+            display.description or f"请提供“{display.label}”作为流程的初始输入。",
+            f"请输入{display.label}",
+            None,
+            None,
+        ),
+    )
+    return {
+        "description": description,
+        "placeholder": placeholder,
+        "example": example,
+        "default": default,
+    }
 
 
 def _output_decision_options(
@@ -1006,6 +1189,45 @@ def _missing_root_inputs(
         )
         unresolved.extend(provider.capability.requires)
     return sorted(set(missing))
+
+
+def _inferred_entry_fields(
+    goal: GoalDAG,
+    candidates: list[RetrievedCandidate],
+) -> set[str]:
+    """Identify declared user/platform runtime inputs without requesting values at design time."""
+    entry_roles = {
+        "runtime_file",
+        "runtime_data",
+        "runtime_business",
+        "design_config",
+        "platform_data",
+        "conversation_context",
+    }
+    unresolved = list(sorted(goal.required_outputs))
+    visited: set[str] = set()
+    entries: set[str] = set()
+    while unresolved:
+        field = unresolved.pop(0)
+        if field in visited:
+            continue
+        visited.add(field)
+        consumers = [item for item in candidates if field in item.capability.requires]
+        role = next(
+            (
+                input_role(item.capability.input_schema, field)
+                for item in consumers
+                if input_role(item.capability.input_schema, field)
+            ),
+            None,
+        )
+        if role in entry_roles:
+            entries.add(field)
+            continue
+        providers = [item for item in candidates if field in item.capability.provides]
+        for provider in providers:
+            unresolved.extend(provider.capability.requires)
+    return entries
 
 
 def _context_document(context: RequirementContextRevision) -> str:
@@ -1113,6 +1335,30 @@ def _object_schema(properties: set[str], required: set[str]) -> dict[str, object
         "type": "object",
         "properties": {name: {} for name in sorted(properties)},
         "required": sorted(required),
+        "additionalProperties": True,
+    }
+
+
+def _entry_input_schema(
+    fields: set[str],
+    selected: list[RetrievedCandidate],
+) -> dict[str, object]:
+    properties: dict[str, object] = {}
+    for field in sorted(fields):
+        metadata: dict[str, object] = {}
+        for item in selected:
+            candidate_properties = item.capability.input_schema.get("properties")
+            if not isinstance(candidate_properties, dict):
+                continue
+            candidate_metadata = candidate_properties.get(field)
+            if isinstance(candidate_metadata, dict):
+                metadata = dict(candidate_metadata)
+                break
+        properties[field] = metadata
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": sorted(fields),
         "additionalProperties": True,
     }
 

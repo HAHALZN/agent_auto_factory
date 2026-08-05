@@ -46,6 +46,10 @@ export interface PendingDecisionV2 {
   id: string
   fact_key: string
   question: string
+  description?: string
+  input_placeholder?: string
+  example?: unknown
+  default_value?: unknown
   suggested_answers: unknown[]
   suggested_options?: PendingDecisionOptionV2[]
   graph_impact: number
@@ -132,6 +136,7 @@ export interface AgentSolutionV2 {
 
 export type TurnIntentTypeV2 =
   | 'DIRECT_ANSWER'
+  | 'EXPLORE_WORKFLOW'
   | 'CREATE_AGENT'
   | 'MODIFY_AGENT'
   | 'ASK_ABOUT_PLAN'

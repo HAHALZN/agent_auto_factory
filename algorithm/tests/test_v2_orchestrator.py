@@ -147,6 +147,35 @@ async def test_informational_turn_does_not_mutate_requirement_or_draft() -> None
 
 
 @pytest.mark.asyncio
+async def test_workflow_exploration_guides_creation_without_mutating_state() -> None:
+    orchestrator = AgentCreationOrchestrator(
+        GraphPlanner(CapabilityCatalogProjection([capability()])),
+        intent_router=FollowupIntentRouter(TurnIntentType.EXPLORE_WORKFLOW),
+    )
+    session = await orchestrator.create(
+        session_id="session-explore",
+        workspace_id="workspace-1",
+        message="分析文档并生成结果",
+        message_id="message-1",
+        permissions=frozenset(),
+    )
+
+    explored = await orchestrator.turn(
+        session,
+        message="论文分析一般有哪些步骤？",
+        message_id="message-2",
+        permissions=frozenset(),
+    )
+
+    assert explored.phase is session.phase
+    assert explored.requirement_context == session.requirement_context
+    assert explored.solution == session.solution
+    assert explored.last_intent is not None
+    assert explored.last_intent.type is TurnIntentType.EXPLORE_WORKFLOW
+    assert "按这个方案创建 Agent" in explored.messages[-1].content
+
+
+@pytest.mark.asyncio
 async def test_modification_after_draft_creates_new_review_revision() -> None:
     orchestrator = AgentCreationOrchestrator(
         GraphPlanner(CapabilityCatalogProjection([capability()])),

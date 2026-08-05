@@ -20,6 +20,23 @@ const progress = computed(() => {
   if (props.run.status === 'RUNNING') return Math.round((completed.value / Math.max(props.draft.graph.nodes.length, 1)) * 100)
   return 100
 })
+const entrySchema = computed(() => props.draft.graph.entrypoints[0]?.input_schema ?? {})
+const entryProperties = computed(() => {
+  const properties = entrySchema.value.properties
+  return properties && typeof properties === 'object' && !Array.isArray(properties)
+    ? Object.entries(properties as Record<string, Record<string, unknown>>)
+    : []
+})
+const exampleInput = computed(() => Object.fromEntries(entryProperties.value.map(([key, metadata]) => {
+  if (metadata.default !== undefined) return [key, metadata.default]
+  const examples = metadata.examples
+  if (Array.isArray(examples) && examples.length) return [key, examples[0]]
+  return [key, null]
+})))
+
+function fillExample(): void {
+  input.value = JSON.stringify(exampleInput.value, null, 2)
+}
 
 function nodeRun(nodeId: string) {
   return props.run?.node_runs.find((item) => item.node_id === nodeId) ?? null
@@ -44,6 +61,14 @@ function nodeName(nodeId: string): string {
       </header>
 
       <div class="test-configuration">
+        <div v-if="entryProperties.length" class="runtime-input-guide">
+          <header><strong>本次运行需要的入口信息</strong><button type="button" @click="fillExample">填入示例</button></header>
+          <div v-for="[key, metadata] in entryProperties" :key="key">
+            <strong>{{ metadata.title || key }}</strong>
+            <small>{{ metadata.description || '运行时业务输入' }}</small>
+            <code>{{ key }}</code>
+          </div>
+        </div>
         <label>测试输入（JSON）<textarea v-model="input" rows="4" spellcheck="false" /></label>
         <div class="environment-row"><span><span class="env-dot" />契约 Mock 环境</span><span>不执行外部副作用</span></div>
         <button class="primary-button full" data-testid="run-sandbox" :disabled="busy" @click="$emit('run', input)">
@@ -90,3 +115,7 @@ function nodeName(nodeId: string): string {
     </aside>
   </Transition>
 </template>
+
+<style scoped>
+.runtime-input-guide{display:grid;gap:7px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fafaf9}.runtime-input-guide header{display:flex;align-items:center;justify-content:space-between}.runtime-input-guide header button{color:var(--blue);font-size:10px}.runtime-input-guide>div{display:grid;grid-template-columns:auto 1fr auto;gap:7px;align-items:baseline}.runtime-input-guide strong{font-size:11px}.runtime-input-guide small{color:var(--muted);font-size:10px}.runtime-input-guide code{color:var(--faint);font-size:9px}
+</style>

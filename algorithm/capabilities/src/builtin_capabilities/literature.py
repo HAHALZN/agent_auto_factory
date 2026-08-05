@@ -43,7 +43,6 @@ async def literature_catalog_query(
 ) -> CapabilityExecutionResult:
     """Filter a connector-provided catalog without reaching into its storage."""
     query = LiteratureQuery.model_validate(state["literature_query"])
-    selection = LiteratureSelection.model_validate(state["literature_selection"])
     records = _deduplicate_records(_records(state.get("literature_catalog")))
     filtered = [record for record in records if _matches_query(record, query)]
     ordered = _order_records(filtered, query)
@@ -63,13 +62,36 @@ async def literature_catalog_query(
         output={
             **state,
             "literature_page": payload,
-            "literature_selection": selection.model_dump(mode="json"),
         },
         artifacts=[artifact],
         metrics={
             "literature.catalog_records": float(len(records)),
             "literature.match_count": float(len(ordered)),
         },
+    )
+
+
+async def literature_record_select(
+    context: CapabilityExecutionContext,
+    state: JsonObject,
+) -> CapabilityExecutionResult:
+    """Select one catalog record, defaulting deterministically to the first result."""
+    del context
+    page = state.get("literature_page")
+    if not isinstance(page, dict):
+        raise ValueError("literature_page must be an object")
+    records = _records(page.get("items"))
+    if not records:
+        raise ValueError("literature_page contains no selectable records")
+    requested = str(state.get("literature_record_id") or "").strip()
+    record = next((item for item in records if item.id == requested), None) if requested else records[0]
+    if record is None:
+        raise ValueError("literature_record_id is not present in the current page")
+    source_id = str(state.get("full_text_source_id") or "").strip() or None
+    selection = LiteratureSelection(record_id=record.id, full_text_source_id=source_id)
+    return CapabilityExecutionResult(
+        output={**state, "literature_selection": selection.model_dump(mode="json")},
+        metrics={"literature.selected_records": 1.0},
     )
 
 

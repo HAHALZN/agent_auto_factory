@@ -8,9 +8,12 @@ from builtin_capabilities.literature_acquisition import (
     literature_catalog_merge,
     literature_keyword_plan_build,
     literature_oa_resolve,
+    literature_oa_select,
+    literature_pubmed_plan_select,
     literature_pubmed_fetch_metadata,
     literature_pubmed_search,
 )
+from builtin_capabilities.literature import literature_record_select
 from builtin_capabilities.runtime import CapabilityExecutionContext, MemoryWorkspaceArtifactStore
 
 
@@ -43,6 +46,43 @@ async def test_keyword_plan_builds_independent_pubmed_queries() -> None:
         'antibody AND ("chromatography"[Title/Abstract] OR "filtration"[Title/Abstract])'
     )
     assert plans[1]["topic_id"] == "topic-2"
+
+
+@pytest.mark.asyncio
+async def test_generated_candidate_lists_have_deterministic_default_selection() -> None:
+    pubmed = await literature_pubmed_plan_select(
+        _context("pubmed-plan-select"),
+        {
+            "pubmed_query_plans": [
+                {"id": "plan-1", "term": "antibody"},
+                {"id": "plan-2", "term": "vaccine"},
+            ]
+        },
+    )
+    oa = await literature_oa_select(
+        _context("oa-select"),
+        {
+            "oa_candidates": [
+                {"id": "oa-1", "source": "unpaywall", "url": "https://example.org/1.pdf"},
+                {"id": "oa-2", "source": "unpaywall", "url": "https://example.org/2.pdf"},
+            ]
+        },
+    )
+    record = await literature_record_select(
+        _context("record-select"),
+        {
+            "literature_page": {
+                "items": [
+                    {"id": "paper-1", "title": "First paper"},
+                    {"id": "paper-2", "title": "Second paper"},
+                ]
+            }
+        },
+    )
+
+    assert pubmed.output["pubmed_query"]["id"] == "plan-1"
+    assert oa.output["oa_candidate"]["id"] == "oa-1"
+    assert record.output["literature_selection"]["record_id"] == "paper-1"
 
 
 @pytest.mark.asyncio
@@ -155,7 +195,23 @@ def test_pubmed_acquisition_capabilities_are_published() -> None:
         "literature.oa-resolve",
         "literature.oa-download",
         "literature.pdf-validate",
+        "literature.pubmed-plan-select",
+        "literature.oa-select",
+        "literature.record-select",
     }.issubset(identifiers)
+
+
+def test_runtime_inputs_publish_type_role_widget_examples_and_defaults() -> None:
+    manifests = {manifest.id: manifest for manifest in builtin_definitions()}
+    query = manifests["literature.pubmed-search"].input_schema["properties"]["pubmed_query"]
+    document = manifests["paper.normalize"].input_schema["properties"]["document_content"]
+
+    assert query["type"] == "object"
+    assert query["x-input-role"] == "runtime_business"
+    assert query["x-widget"] == "pubmed_query"
+    assert query["default"]["limit"] == 20
+    assert query["examples"][0]["term"] == "large language model"
+    assert document["x-input-role"] == "upstream"
 
 
 def test_internal_dynamic_control_is_not_published_as_an_atomic_capability() -> None:

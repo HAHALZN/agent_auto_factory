@@ -236,6 +236,7 @@ async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_res
     assert not review.confirmable
     assert review.pending_decision is not None
     assert review.pending_decision.fact_key == "input.document"
+    assert review.pending_decision.input_placeholder == "请输入document"
     assert review.items[0].status.value == "needs_input"
     with pytest.raises(ValueError, match="no eligible capability composition"):
         await planner.plan(
@@ -244,6 +245,73 @@ async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_res
             context=context,
             permissions=frozenset(),
         )
+
+
+@pytest.mark.asyncio
+async def test_plan_preview_resolves_generated_analysis_instead_of_asking_user_for_it() -> None:
+    analyze = _capability(
+        "paper.analyze",
+        requires=["artifact_payload"],
+        provides=["structured_paper_analysis"],
+    )
+    retrieve = _capability(
+        "literature.evidence-retrieve",
+        requires=["structured_paper_analysis", "literature_question"],
+        provides=["literature_evidence_context"],
+    )
+    analyze = analyze.model_copy(
+        update={
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "artifact_payload": {
+                        "type": "object",
+                        "x-input-role": "runtime_file",
+                        "x-widget": "file_upload",
+                    }
+                },
+                "required": ["artifact_payload"],
+            }
+        }
+    )
+    retrieve = retrieve.model_copy(
+        update={
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "structured_paper_analysis": {"x-input-role": "upstream"},
+                    "literature_question": {
+                        "type": "string",
+                        "x-input-role": "runtime_business",
+                    },
+                },
+                "required": ["structured_paper_analysis", "literature_question"],
+            }
+        }
+    )
+    context = RequirementContextRevision(
+        session_id="session-generated-analysis",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "依据论文回答研究问题"),
+            _fact("output.fields", ["literature_evidence_context"], "string_list"),
+        ],
+    )
+
+    review = await GraphPlanner(
+        CapabilityCatalogProjection([retrieve, analyze])
+    ).preview(
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    assert review.pending_decision is None
+    assert review.confirmable
+    assert {item.selected_capability.id for item in review.items} == {
+        "paper.analyze",
+        "literature.evidence-retrieve",
+    }
 
 
 @pytest.mark.asyncio

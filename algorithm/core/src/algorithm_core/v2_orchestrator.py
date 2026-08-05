@@ -216,6 +216,7 @@ class AgentCreationOrchestrator:
         )
         if intent.type in {
             TurnIntentType.DIRECT_ANSWER,
+            TurnIntentType.EXPLORE_WORKFLOW,
             TurnIntentType.ASK_ABOUT_PLAN,
             TurnIntentType.UNCLEAR,
             TurnIntentType.CANCEL_OR_STOP,

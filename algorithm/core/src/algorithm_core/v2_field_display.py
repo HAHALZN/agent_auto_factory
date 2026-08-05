@@ -27,6 +27,11 @@ def output_role(schema: Mapping[str, object], key: str) -> str | None:
     return str(role) if isinstance(role, str) else None
 
 
+def input_role(schema: Mapping[str, object], key: str) -> str | None:
+    role = _property_metadata(schema, key).get("x-input-role")
+    return str(role) if isinstance(role, str) else None
+
+
 def _property_metadata(schema: Mapping[str, object], key: str) -> Mapping[str, object]:
     properties = schema.get("properties")
     if not isinstance(properties, Mapping):

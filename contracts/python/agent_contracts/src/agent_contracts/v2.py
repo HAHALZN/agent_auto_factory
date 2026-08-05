@@ -21,6 +21,7 @@ class AgentSessionPhase(StrEnum):
 
 class TurnIntentType(StrEnum):
     DIRECT_ANSWER = "DIRECT_ANSWER"
+    EXPLORE_WORKFLOW = "EXPLORE_WORKFLOW"
     CREATE_AGENT = "CREATE_AGENT"
     MODIFY_AGENT = "MODIFY_AGENT"
     ASK_ABOUT_PLAN = "ASK_ABOUT_PLAN"
@@ -454,6 +455,10 @@ class PendingDecision(StrictModel):
     id: str
     fact_key: str
     question: str
+    description: str = Field(default="", max_length=2_000)
+    input_placeholder: str = Field(default="", max_length=500)
+    example: object | None = None
+    default_value: object | None = None
     suggested_answers: list[object] = Field(default_factory=list, max_length=5)
     suggested_options: list[PendingDecisionOption] = Field(default_factory=list, max_length=5)
     graph_impact: float = Field(ge=0, le=1)

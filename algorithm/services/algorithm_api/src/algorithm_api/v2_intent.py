@@ -77,10 +77,16 @@ class StructuredModelIntentRouter:
                             "Classify the user's current turn for an Agent creation workspace. "
                             "Choose exactly one intent from the supplied allowed_intents. "
                             "DIRECT_ANSWER is a general informational question; ASK_ABOUT_PLAN "
-                            "asks about the current plan; CREATE_AGENT starts a build; "
+                            "asks about the current plan; EXPLORE_WORKFLOW means the user is "
+                            "exploring an automatable business process, implementation steps, "
+                            "or required capabilities without explicitly asking to build it; "
+                            "CREATE_AGENT starts a build; "
                             "MODIFY_AGENT changes requirements or topology; "
                             "ANSWER_PENDING_DECISION answers the shown question. Do not infer "
-                            "an unsafe action merely because it is possible in the current phase."
+                            "an unsafe action merely because it is possible in the current phase. "
+                            "Prefer EXPLORE_WORKFLOW over DIRECT_ANSWER when the question asks "
+                            "how a domain process should be organized or automated. Questions "
+                            "asking only for a definition remain DIRECT_ANSWER."
                         ),
                     },
                     {
@@ -153,8 +159,11 @@ class ModelConversationResponder(ConversationResponder):
                             "Answer the user's informational question concisely in their "
                             "language. If the intent is ASK_ABOUT_PLAN, use only the supplied "
                             "plan facts when describing the current plan. Never claim to modify, "
-                            "confirm, test, release, or execute the Agent. Do not invite the user "
-                            "to ask a follow-up question."
+                            "confirm, test, release, or execute the Agent. If the intent is "
+                            "EXPLORE_WORKFLOW, outline a concise, actionable candidate workflow "
+                            "and end with a concrete instruction that the user can say to build "
+                            "it, such as '按这个方案创建 Agent'. For other informational intents, "
+                            "do not invite the user to ask a follow-up question."
                         ),
                     },
                     {

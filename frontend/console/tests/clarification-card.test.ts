@@ -48,4 +48,26 @@ describe('clarification card', () => {
     await wrapper.get('.clarification-options button').trigger('click')
     expect(wrapper.emitted('answer')?.[0]).toEqual([['structured_paper_analysis']])
   })
+
+  it('shows actionable guidance and an example for manual input', () => {
+    const wrapper = mount(ClarificationCard, {
+      props: {
+        busy: false,
+        decision: {
+          id: 'clarify-question',
+          fact_key: 'input.literature_question',
+          question: '请提供论文问题',
+          description: '填写希望系统依据论文原文回答的具体研究问题。',
+          input_placeholder: '例如：本文的核心方法是什么？',
+          example: '本文的核心方法、实验结论和主要局限是什么？',
+          suggested_answers: [],
+          graph_impact: 1, uncertainty: 0.8, risk: 0.2, user_cost: 0.2,
+        },
+      },
+    })
+
+    expect(wrapper.text()).toContain('填写希望系统依据论文原文回答的具体研究问题')
+    expect(wrapper.text()).toContain('本文的核心方法、实验结论和主要局限是什么')
+    expect(wrapper.get('input').attributes('placeholder')).toBe('例如：本文的核心方法是什么？')
+  })
 })

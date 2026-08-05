@@ -13,6 +13,7 @@ from agent_contracts import (
     RequirementFact,
     RequirementFactSource,
     RequirementFactStatus,
+    TurnIntentDecision,
     TurnIntentType,
     WorkflowControl,
     WorkflowEdge,
@@ -56,6 +57,18 @@ def test_stream_turn_accepts_a_typed_intent_hint_for_structured_actions() -> Non
     )
 
     assert request.intent_hint is TurnIntentType.CONFIRM_PLAN
+
+
+def test_workflow_exploration_intent_is_part_of_the_public_contract() -> None:
+    decision = TurnIntentDecision(
+        type=TurnIntentType.EXPLORE_WORKFLOW,
+        confidence=0.9,
+        source="model_fallback",
+    )
+
+    assert decision.type.value == "EXPLORE_WORKFLOW"
+    assert not decision.should_plan
+    assert not decision.should_mutate_requirement
 
 
 def test_requirement_fact_preserves_namespace_and_source() -> None:

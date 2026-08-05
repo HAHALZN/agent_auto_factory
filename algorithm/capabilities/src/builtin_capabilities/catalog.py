@@ -40,6 +40,11 @@ _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
         description="为已选文献选择平台已保存且可访问的全文来源。",
         business_examples=["将选定论文交给后续全文分析流程"],
     ),
+    "literature.record-select": CapabilityLocalizedText(
+        display_name="选择候选文献",
+        description="从检索结果中选择论文；未指定时使用排序第一的候选。",
+        business_examples=["从候选论文列表中选择要分析的论文"],
+    ),
     "literature.evidence-retrieve": CapabilityLocalizedText(
         display_name="检索论文证据",
         description="从已完成的论文分析中检索有来源依据的相关片段。",
@@ -49,6 +54,11 @@ _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
         display_name="生成文献检索计划",
         description="将关键词组合转换为相互独立、可追踪的 PubMed 查询计划。",
         business_examples=["批量生成可审查的检索式"],
+    ),
+    "literature.pubmed-plan-select": CapabilityLocalizedText(
+        display_name="选择 PubMed 检索计划",
+        description="从生成的检索计划中选择一项执行；未指定时使用第一项。",
+        business_examples=["执行批量检索计划中的一个查询"],
     ),
     "literature.pubmed-search": CapabilityLocalizedText(
         display_name="检索 PubMed",
@@ -69,6 +79,11 @@ _ZH_CN_CAPABILITY_TEXT: dict[str, CapabilityLocalizedText] = {
         display_name="解析开放全文来源",
         description="查找合法可用的开放访问 PDF 候选地址。",
         business_examples=["为论文寻找可下载的开放全文"],
+    ),
+    "literature.oa-select": CapabilityLocalizedText(
+        display_name="选择开放全文",
+        description="从开放全文候选中选择下载来源；未指定时使用第一项。",
+        business_examples=["选择一个开放访问 PDF 来源"],
     ),
     "literature.oa-download": CapabilityLocalizedText(
         display_name="下载开放论文",
@@ -239,6 +254,78 @@ _ZH_CN_FIELD_TEXT: dict[str, tuple[str, str, str]] = {
     "result": ("最终结果", "流程最终对外交付的业务结果。", "deliverable"),
 }
 
+_INPUT_FIELD_METADATA: dict[str, dict[str, object]] = {
+    "artifact_payload": {
+        "type": "object",
+        "x-input-role": "runtime_file",
+        "x-widget": "file_upload",
+        "examples": [{"filename": "paper.pdf", "content_base64": "<由上传控件生成>"}],
+    },
+    "assertions": {
+        "type": "array",
+        "x-input-role": "design_config",
+        "x-widget": "rule_editor",
+        "items": {"type": "object"},
+        "examples": [[{"path": "$.result", "operator": "exists"}]],
+    },
+    "candidate": {
+        "x-input-role": "runtime_data",
+        "x-widget": "json_editor",
+        "examples": [{"result": "待校验的上游结果"}],
+    },
+    "keyword_rows": {
+        "type": "array",
+        "x-input-role": "runtime_business",
+        "x-widget": "keyword_rows",
+        "items": {"oneOf": [{"type": "string"}, {"type": "object"}]},
+        "examples": [["chromatography", "filtration"]],
+    },
+    "literature_catalog": {
+        "type": "array",
+        "x-input-role": "platform_data",
+        "x-widget": "data_source",
+        "items": {"type": "object"},
+    },
+    "literature_query": {
+        "type": "object",
+        "x-input-role": "runtime_business",
+        "x-widget": "literature_query",
+        "default": {"search": "", "sort": "relevance", "page": 1, "page_size": 20},
+        "examples": [{"search": "蛋白质结构预测", "publication_year": 2025}],
+    },
+    "literature_question": {
+        "type": "string",
+        "x-input-role": "runtime_business",
+        "x-widget": "textarea",
+        "examples": ["本文的核心方法、实验结论和主要局限是什么？"],
+    },
+    "message": {
+        "type": "string",
+        "x-input-role": "conversation_context",
+        "x-widget": "hidden",
+    },
+    "prompt": {
+        "type": "string",
+        "x-input-role": "design_config",
+        "x-widget": "textarea",
+        "examples": ["根据论文证据生成结构化中文摘要。"],
+    },
+    "pubmed_query": {
+        "type": "object",
+        "x-input-role": "runtime_business",
+        "x-widget": "pubmed_query",
+        "default": {"limit": 20, "sort": "relevance"},
+        "examples": [{"term": "large language model", "limit": 20}],
+    },
+    "schema": {
+        "type": "object",
+        "x-input-role": "design_config",
+        "x-widget": "json_schema_editor",
+        "default": {"type": "object", "properties": {}, "additionalProperties": True},
+        "examples": [{"type": "object", "properties": {"summary": {"type": "string"}}}],
+    },
+}
+
 
 def builtin_definitions() -> list[BuiltinCapabilityDefinition]:
     manifests = [
@@ -269,14 +356,22 @@ def builtin_definitions() -> list[BuiltinCapabilityDefinition]:
         _manifest(
             "literature.catalog-query",
             CapabilityKind.TOOL,
-            requires=["literature_catalog", "literature_query", "literature_selection"],
-            provides=["literature_page", "literature_selection"],
+            requires=["literature_catalog", "literature_query"],
+            provides=["literature_page"],
             description=(
                 "Filter, rank, deduplicate, and paginate connector-provided literature records "
                 "without accessing external storage."
             ),
             tags=["literature", "catalog", "retrieval"],
             business_examples=["Filter candidate papers from the governed literature catalog"],
+        ),
+        _manifest(
+            "literature.record-select",
+            CapabilityKind.TOOL,
+            requires=["literature_page"],
+            provides=["literature_selection"],
+            description="Select one record from a literature result page.",
+            tags=["literature", "selection"],
         ),
         _manifest(
             "literature.fulltext-resolve",
@@ -402,6 +497,8 @@ def _state_schema(required: list[str], *, output: bool = False) -> dict[str, obj
         }
         if output:
             metadata["x-output-role"] = output_role
+        else:
+            metadata.update(_INPUT_FIELD_METADATA.get(name, {"x-input-role": "upstream"}))
         properties[name] = metadata
     return {
         "type": "object",
@@ -437,6 +534,14 @@ def _literature_acquisition_manifests() -> list[BuiltinCapabilityDefinition]:
             external,
         ),
         (
+            "literature.pubmed-plan-select",
+            CapabilityKind.TOOL,
+            ["pubmed_query_plans"],
+            ["pubmed_query"],
+            "Select one generated PubMed plan for execution.",
+            external,
+        ),
+        (
             "literature.pubmed-search",
             CapabilityKind.TOOL,
             ["pubmed_query"],
@@ -467,6 +572,14 @@ def _literature_acquisition_manifests() -> list[BuiltinCapabilityDefinition]:
             ["oa_candidates"],
             "Resolve legally available full-text PDF candidates through Unpaywall "
             "without downloading them.",
+            external,
+        ),
+        (
+            "literature.oa-select",
+            CapabilityKind.TOOL,
+            ["oa_candidates"],
+            ["oa_candidate"],
+            "Select one open-access candidate for download.",
             external,
         ),
         (

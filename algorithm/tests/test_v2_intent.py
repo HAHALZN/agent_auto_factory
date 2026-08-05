@@ -34,6 +34,8 @@ class IntentAwareEmbeddingProvider:
             return _one_hot(TurnIntentType.ASK_ABOUT_PLAN)
         if text == "给流程增加一个校验步骤":
             return _one_hot(TurnIntentType.MODIFY_AGENT)
+        if text == "论文分析应该设计成哪些步骤":
+            return _one_hot(TurnIntentType.EXPLORE_WORKFLOW)
         return [0.1] * len(TurnIntentType)
 
 
@@ -77,6 +79,27 @@ async def test_embedding_router_uses_phase_scoped_semantic_examples() -> None:
     assert modification.type is TurnIntentType.MODIFY_AGENT
     assert modification.should_mutate_requirement
     assert provider.example_batches == 1
+
+
+@pytest.mark.asyncio
+async def test_workflow_exploration_is_available_without_mutating_the_session() -> None:
+    provider = IntentAwareEmbeddingProvider()
+    router = EmbeddingIntentRouter(
+        provider,
+        fallback=SessionDefaultIntentRouter(),
+        minimum_score=0.5,
+        minimum_margin=0.1,
+    )
+
+    decision = await router.classify(
+        message="论文分析应该设计成哪些步骤",
+        session=None,
+    )
+
+    assert decision.type is TurnIntentType.EXPLORE_WORKFLOW
+    assert decision.source == "embedding"
+    assert not decision.should_plan
+    assert not decision.should_mutate_requirement
 
 
 @pytest.mark.asyncio

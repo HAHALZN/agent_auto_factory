@@ -123,6 +123,26 @@ async def literature_pubmed_search(
     )
 
 
+async def literature_pubmed_plan_select(
+    context: CapabilityExecutionContext,
+    state: JsonObject,
+) -> CapabilityExecutionResult:
+    """Choose one generated PubMed plan for execution, defaulting to the first."""
+    del context
+    plans = state.get("pubmed_query_plans")
+    if not isinstance(plans, list) or not plans:
+        raise ValueError("pubmed_query_plans must be a non-empty list")
+    requested = _optional_text(state.get("pubmed_plan_id"))
+    plan = next(
+        (item for item in plans if isinstance(item, dict) and item.get("id") == requested),
+        None,
+    ) if requested else plans[0]
+    if not isinstance(plan, dict):
+        raise ValueError("selected PubMed query plan is invalid")
+    _required_text(plan, "term", max_length=4_000)
+    return CapabilityExecutionResult(output={**state, "pubmed_query": dict(plan)})
+
+
 async def literature_pubmed_fetch_metadata(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -278,6 +298,25 @@ async def literature_oa_download(
         artifacts=[artifact],
         metrics={"literature.oa_pdf_bytes": float(len(payload))},
     )
+
+
+async def literature_oa_select(
+    context: CapabilityExecutionContext,
+    state: JsonObject,
+) -> CapabilityExecutionResult:
+    """Choose one OA candidate, defaulting deterministically to the first."""
+    del context
+    candidates = state.get("oa_candidates")
+    if not isinstance(candidates, list) or not candidates:
+        raise ValueError("oa_candidates must be a non-empty list")
+    requested = _optional_text(state.get("oa_candidate_id"))
+    candidate = next(
+        (item for item in candidates if isinstance(item, dict) and item.get("id") == requested),
+        None,
+    ) if requested else candidates[0]
+    if not isinstance(candidate, dict):
+        raise ValueError("oa_candidate_id is not present in the available candidates")
+    return CapabilityExecutionResult(output={**state, "oa_candidate": dict(candidate)})
 
 
 async def literature_pdf_validate(

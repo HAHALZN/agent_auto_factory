@@ -27,6 +27,13 @@ const options = computed(() => {
   })
 })
 
+const placeholder = computed(() =>
+  props.decision.input_placeholder
+  || (props.decision.example !== undefined && props.decision.example !== null
+    ? `例如：${displayValue(props.decision.example)}`
+    : '自行补充答案'),
+)
+
 function submitCustom(): void {
   if (!customAnswer.value.trim()) return
   emit('answer', customAnswer.value.trim())
@@ -37,6 +44,10 @@ function submitCustom(): void {
 <template>
   <article class="clarification-card" data-testid="clarification-card">
     <header><CircleHelp :size="18" /><span><small>需要一项关键确认</small><strong>{{ decision.question }}</strong></span></header>
+    <p v-if="decision.description" class="clarification-description">{{ decision.description }}</p>
+    <p v-if="decision.example !== undefined && decision.example !== null" class="clarification-example">
+      示例：<code>{{ displayValue(decision.example) }}</code>
+    </p>
     <div class="clarification-options">
       <button v-for="option in options" :key="displayValue(option.value)" type="button" :disabled="busy" @click="emit('answer', option.value)">
         <span class="clarification-option-copy">
@@ -48,7 +59,7 @@ function submitCustom(): void {
       </button>
     </div>
     <form class="clarification-custom" @submit.prevent="submitCustom">
-      <input v-model="customAnswer" placeholder="自行补充答案" />
+      <input v-model="customAnswer" :placeholder="placeholder" />
       <button type="submit" :disabled="busy || !customAnswer.trim()">确认</button>
     </form>
   </article>

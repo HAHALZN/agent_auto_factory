@@ -37,6 +37,7 @@ _INTENT_EXAMPLES = (
     IntentExample(TurnIntentType.CREATE_AGENT, "开发一个每周检索论文并生成报告的 Agent"),
     IntentExample(TurnIntentType.CREATE_AGENT, "我需要一个自动处理客户工单的应用"),
     IntentExample(TurnIntentType.CREATE_AGENT, "构建能够读取文件并提取信息的工作流"),
+    IntentExample(TurnIntentType.CREATE_AGENT, "按这个方案创建 Agent"),
     IntentExample(TurnIntentType.MODIFY_AGENT, "在当前流程中增加结果校验"),
     IntentExample(TurnIntentType.MODIFY_AGENT, "删除邮件通知，只保留分析结果"),
     IntentExample(TurnIntentType.MODIFY_AGENT, "把现有节点替换成另一个能力"),
@@ -49,6 +50,10 @@ _INTENT_EXAMPLES = (
     IntentExample(TurnIntentType.DIRECT_ANSWER, "介绍一下 LangGraph 的作用"),
     IntentExample(TurnIntentType.DIRECT_ANSWER, "受控动态决策是什么意思"),
     IntentExample(TurnIntentType.DIRECT_ANSWER, "解释一个普通技术概念"),
+    IntentExample(TurnIntentType.EXPLORE_WORKFLOW, "论文分析一般需要哪些步骤"),
+    IntentExample(TurnIntentType.EXPLORE_WORKFLOW, "自动处理合同可以怎么设计流程"),
+    IntentExample(TurnIntentType.EXPLORE_WORKFLOW, "做一个文献助手需要哪些能力"),
+    IntentExample(TurnIntentType.EXPLORE_WORKFLOW, "帮我梳理客服工单处理方案"),
     IntentExample(TurnIntentType.ANSWER_PENDING_DECISION, "采用默认设置"),
     IntentExample(TurnIntentType.ANSWER_PENDING_DECISION, "每周四上午执行"),
     IntentExample(TurnIntentType.ANSWER_PENDING_DECISION, "是，我确认"),
@@ -187,6 +192,7 @@ class SessionDefaultIntentRouter:
 def allowed_intents(session: AgentSessionView | None) -> frozenset[TurnIntentType]:
     common = {
         TurnIntentType.DIRECT_ANSWER,
+        TurnIntentType.EXPLORE_WORKFLOW,
         TurnIntentType.CANCEL_OR_STOP,
         TurnIntentType.UNCLEAR,
     }
