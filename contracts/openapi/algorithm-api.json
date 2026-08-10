@@ -1,6 +1,215 @@
 {
   "components": {
     "schemas": {
+      "AgentAssetIntelligenceReport": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_version_id": {
+            "title": "Agent Version Id",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityMaturityAssessment"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioCoverageAssessment"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "agent_version_id"
+        ],
+        "title": "AgentAssetIntelligenceReport",
+        "type": "object"
+      },
+      "AgentDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_data_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Data Classes",
+            "type": "array"
+          },
+          "deployment_modes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Deployment Modes",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Objective",
+            "type": "string"
+          },
+          "target_users": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Target Users",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "objective"
+        ],
+        "title": "AgentDefinition",
+        "type": "object"
+      },
+      "AgentDesignProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentDefinition"
+          },
+          "capability_tree": {
+            "$ref": "#/components/schemas/BusinessCapabilityTree"
+          },
+          "entrypoints": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEntrypoint"
+            },
+            "maxItems": 200,
+            "title": "Entrypoints",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pending_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/PendingDecision"
+            },
+            "title": "Pending Decisions",
+            "type": "array"
+          },
+          "requirement_revision": {
+            "minimum": 1.0,
+            "title": "Requirement Revision",
+            "type": "integer"
+          },
+          "risk_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/RiskDecision"
+            },
+            "title": "Risk Decisions",
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioDesign"
+            },
+            "maxItems": 100,
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Errors",
+            "type": "array"
+          },
+          "workflow_drafts": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowDraft"
+            },
+            "maxItems": 200,
+            "title": "Workflow Drafts",
+            "type": "array"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "requirement_revision",
+          "agent",
+          "capability_tree"
+        ],
+        "title": "AgentDesignProposal",
+        "type": "object"
+      },
+      "AgentEntrypoint": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "scenario_id": {
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "workflow_draft_id": {
+            "title": "Workflow Draft Id",
+            "type": "string"
+          },
+          "workflow_entrypoint_id": {
+            "title": "Workflow Entrypoint Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scenario_id",
+          "workflow_draft_id",
+          "workflow_entrypoint_id"
+        ],
+        "title": "AgentEntrypoint",
+        "type": "object"
+      },
       "AgentPlanItem": {
         "additionalProperties": false,
         "properties": {
@@ -45,10 +254,24 @@
             "title": "Id",
             "type": "string"
           },
+          "input_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDisplay"
+            },
+            "title": "Input Fields",
+            "type": "array"
+          },
           "order": {
             "minimum": 1.0,
             "title": "Order",
             "type": "integer"
+          },
+          "output_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDisplay"
+            },
+            "title": "Output Fields",
+            "type": "array"
           },
           "required_inputs": {
             "items": {
@@ -299,6 +522,16 @@
       "AgentSessionTurnRequest": {
         "additionalProperties": false,
         "properties": {
+          "intent_hint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnIntentType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "message": {
             "maxLength": 20000,
             "minLength": 1,
@@ -347,6 +580,16 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "last_intent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnIntentDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "messages": {
             "items": {
@@ -511,6 +754,381 @@
           "requirement_revision"
         ],
         "title": "AgentSolution",
+        "type": "object"
+      },
+      "AgentVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentDefinition"
+          },
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "approved_content_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Approved Content Hash",
+            "type": "string"
+          },
+          "approved_revision_id": {
+            "title": "Approved Revision Id",
+            "type": "string"
+          },
+          "capability_tree": {
+            "$ref": "#/components/schemas/BusinessCapabilityTree"
+          },
+          "compiler_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Compiler Version",
+            "type": "string"
+          },
+          "dependency_locks": {
+            "items": {
+              "$ref": "#/components/schemas/DependencyLock"
+            },
+            "title": "Dependency Locks",
+            "type": "array"
+          },
+          "entrypoints": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEntrypoint"
+            },
+            "title": "Entrypoints",
+            "type": "array"
+          },
+          "evaluation_report": {
+            "$ref": "#/components/schemas/EvaluationReport"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "object_key": {
+            "title": "Object Key",
+            "type": "string"
+          },
+          "package_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Package Sha256",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "risk_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/RiskDecision"
+            },
+            "title": "Risk Decisions",
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioDesign"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "status": {
+            "default": "published",
+            "enum": [
+              "published",
+              "deprecated"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Version",
+            "type": "string"
+          },
+          "workflow_bindings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Workflow Bindings",
+            "type": "object"
+          },
+          "workflow_graphs": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowGraph"
+            },
+            "title": "Workflow Graphs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "agent_id",
+          "version",
+          "approved_revision_id",
+          "approved_content_hash",
+          "manifest_sha256",
+          "package_sha256",
+          "object_key",
+          "agent",
+          "capability_tree",
+          "scenarios",
+          "workflow_graphs",
+          "entrypoints",
+          "dependency_locks",
+          "evaluation_report",
+          "compiler_version"
+        ],
+        "title": "AgentVersion",
+        "type": "object"
+      },
+      "AgentVersionDiff": {
+        "additionalProperties": false,
+        "properties": {
+          "added_capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added Capabilities",
+            "type": "array"
+          },
+          "added_entrypoints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added Entrypoints",
+            "type": "array"
+          },
+          "breaking_changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Breaking Changes",
+            "type": "array"
+          },
+          "changed_schemas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Schemas",
+            "type": "array"
+          },
+          "changed_workflows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Workflows",
+            "type": "array"
+          },
+          "current_version_id": {
+            "title": "Current Version Id",
+            "type": "string"
+          },
+          "dependency_lock_changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependency Lock Changes",
+            "type": "array"
+          },
+          "permission_risk_changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permission Risk Changes",
+            "type": "array"
+          },
+          "previous_version_id": {
+            "title": "Previous Version Id",
+            "type": "string"
+          },
+          "removed_capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed Capabilities",
+            "type": "array"
+          },
+          "removed_entrypoints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed Entrypoints",
+            "type": "array"
+          },
+          "scenario_changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scenario Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "previous_version_id",
+          "current_version_id"
+        ],
+        "title": "AgentVersionDiff",
+        "type": "object"
+      },
+      "AnalyzeAgentAssetsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "delivery_evidence": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Delivery Evidence",
+            "type": "object"
+          },
+          "deprecated_capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Deprecated Capabilities",
+            "type": "array"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AgentVersion"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "AnalyzeAgentAssetsRequest",
+        "type": "object"
+      },
+      "BusinessCapabilityNode": {
+        "additionalProperties": false,
+        "properties": {
+          "atomic_capability_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Atomic Capability Refs",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "scenario_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scenario Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BusinessCapabilityNode",
+        "type": "object"
+      },
+      "BusinessCapabilityTree": {
+        "additionalProperties": false,
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessCapabilityNode"
+            },
+            "maxItems": 500,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "root_name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Root Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "root_name"
+        ],
+        "title": "BusinessCapabilityTree",
+        "type": "object"
+      },
+      "CapabilityMaturityAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "designed",
+              "implemented",
+              "verified",
+              "delivered",
+              "deprecated"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability_id",
+          "status"
+        ],
+        "title": "CapabilityMaturityAssessment",
         "type": "object"
       },
       "CapabilityPackageLock": {
@@ -905,6 +1523,37 @@
         "title": "ConfirmAgentSolutionRequest",
         "type": "object"
       },
+      "CreateAgentDesignProposalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/RequirementContextRevision"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          }
+        },
+        "required": [
+          "context"
+        ],
+        "title": "CreateAgentDesignProposalRequest",
+        "type": "object"
+      },
       "CreateAgentSessionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -913,6 +1562,16 @@
             "minLength": 1,
             "title": "Client Session Id",
             "type": "string"
+          },
+          "intent_hint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnIntentType"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "message": {
             "maxLength": 20000,
@@ -941,6 +1600,243 @@
         "title": "CreateAgentSessionRequest",
         "type": "object"
       },
+      "DependencyLock": {
+        "additionalProperties": false,
+        "properties": {
+          "content_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "capability",
+              "skill",
+              "package",
+              "knowledge",
+              "risk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "kind",
+          "subject_id",
+          "content_sha256"
+        ],
+        "title": "DependencyLock",
+        "type": "object"
+      },
+      "DiffAgentVersionsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/AgentVersion"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/AgentVersion"
+          }
+        },
+        "required": [
+          "previous",
+          "current"
+        ],
+        "title": "DiffAgentVersionsRequest",
+        "type": "object"
+      },
+      "EvaluationCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "EvaluationCheck",
+        "type": "object"
+      },
+      "EvaluationReport": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "passed",
+          "profile"
+        ],
+        "title": "EvaluationReport",
+        "type": "object"
+      },
+      "EvolutionProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "estimated_impact": {
+            "title": "Estimated Impact",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "proposed_capability_or_change": {
+            "title": "Proposed Capability Or Change",
+            "type": "string"
+          },
+          "reuse_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Reuse Evidence",
+            "type": "array"
+          },
+          "review_status": {
+            "default": "proposed",
+            "enum": [
+              "proposed",
+              "under_review",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Review Status",
+            "type": "string"
+          },
+          "source_project_solution_versions": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Source Project Solution Versions",
+            "type": "array"
+          },
+          "target_agent_id": {
+            "title": "Target Agent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "target_agent_id",
+          "source_project_solution_versions",
+          "proposed_capability_or_change",
+          "reuse_evidence",
+          "estimated_impact"
+        ],
+        "title": "EvolutionProposal",
+        "type": "object"
+      },
+      "FieldDisplay": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "FieldDisplay",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -954,9 +1850,71 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "MatchProjectSolutionsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_versions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentVersion"
+            },
+            "title": "Candidate Versions",
+            "type": "array"
+          },
+          "limit": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/ProjectRequirements"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "project_id",
+          "requirements",
+          "candidate_versions"
+        ],
+        "title": "MatchProjectSolutionsRequest",
+        "type": "object"
+      },
       "PendingDecision": {
         "additionalProperties": false,
         "properties": {
+          "default_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Value"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "example": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Example"
+          },
           "fact_key": {
             "title": "Fact Key",
             "type": "string"
@@ -969,6 +1927,12 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "input_placeholder": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Input Placeholder",
             "type": "string"
           },
           "question": {
@@ -985,6 +1949,14 @@
             "items": {},
             "maxItems": 5,
             "title": "Suggested Answers",
+            "type": "array"
+          },
+          "suggested_options": {
+            "items": {
+              "$ref": "#/components/schemas/PendingDecisionOption"
+            },
+            "maxItems": 5,
+            "title": "Suggested Options",
             "type": "array"
           },
           "uncertainty": {
@@ -1010,6 +1982,44 @@
           "user_cost"
         ],
         "title": "PendingDecision",
+        "type": "object"
+      },
+      "PendingDecisionOption": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "technical_value": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technical Value"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "PendingDecisionOption",
         "type": "object"
       },
       "PlanCapabilityRef": {
@@ -1055,11 +2065,23 @@
       "PlanningFeedback": {
         "additionalProperties": false,
         "properties": {
+          "candidate_subject_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidate Subject Ids",
+            "type": "array"
+          },
           "cost": {
             "default": 0,
             "minimum": 0.0,
             "title": "Cost",
             "type": "number"
+          },
+          "delivery_result": {
+            "additionalProperties": true,
+            "title": "Delivery Result",
+            "type": "object"
           },
           "detail": {
             "additionalProperties": true,
@@ -1105,6 +2127,39 @@
             "title": "Outcome",
             "type": "string"
           },
+          "replacement_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Reason"
+          },
+          "run_result": {
+            "additionalProperties": true,
+            "title": "Run Result",
+            "type": "object"
+          },
+          "sandbox_result": {
+            "additionalProperties": true,
+            "title": "Sandbox Result",
+            "type": "object"
+          },
+          "scenario_id": {
+            "default": "global",
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "selected_subject_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Subject Ids",
+            "type": "array"
+          },
           "session_id": {
             "title": "Session Id",
             "type": "string"
@@ -1131,6 +2186,310 @@
         "title": "PlanningFeedback",
         "type": "object"
       },
+      "ProjectAgentBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_version_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Agent Version Hash",
+            "type": "string"
+          },
+          "agent_version_id": {
+            "title": "Agent Version Id",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "score": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "agent_version_id",
+          "agent_version_hash",
+          "score"
+        ],
+        "title": "ProjectAgentBinding",
+        "type": "object"
+      },
+      "ProjectCapabilityBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "binding_type": {
+            "enum": [
+              "inherited",
+              "customized",
+              "project_specific",
+              "disabled"
+            ],
+            "title": "Binding Type",
+            "type": "string"
+          },
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "configuration": {
+            "additionalProperties": true,
+            "title": "Configuration",
+            "type": "object"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "selection_reason": {
+            "default": "",
+            "title": "Selection Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability_id",
+          "binding_type",
+          "enabled"
+        ],
+        "title": "ProjectCapabilityBinding",
+        "type": "object"
+      },
+      "ProjectRequirements": {
+        "additionalProperties": false,
+        "properties": {
+          "constraints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Constraints",
+            "type": "array"
+          },
+          "customized_capability_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Customized Capability Ids",
+            "type": "array"
+          },
+          "data_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Data Classes",
+            "type": "array"
+          },
+          "deployment_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Mode"
+          },
+          "disabled_capability_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Disabled Capability Ids",
+            "type": "array"
+          },
+          "excluded_scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Excluded Scope",
+            "type": "array"
+          },
+          "forbidden_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Forbidden Permissions",
+            "type": "array"
+          },
+          "included_scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included Scope",
+            "type": "array"
+          },
+          "objective": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Objective",
+            "type": "string"
+          },
+          "project_specific_capability_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Specific Capability Ids",
+            "type": "array"
+          },
+          "required_capability_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Capability Ids",
+            "type": "array"
+          },
+          "required_scenario_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Scenario Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "objective"
+        ],
+        "title": "ProjectRequirements",
+        "type": "object"
+      },
+      "ProjectSolutionCandidates": {
+        "additionalProperties": false,
+        "properties": {
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectSolutionProposal"
+            },
+            "title": "Proposals",
+            "type": "array"
+          }
+        },
+        "title": "ProjectSolutionCandidates",
+        "type": "object"
+      },
+      "ProjectSolutionProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_binding": {
+            "$ref": "#/components/schemas/ProjectAgentBinding"
+          },
+          "base_agent_version_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Base Agent Version Hash",
+            "type": "string"
+          },
+          "base_agent_version_id": {
+            "title": "Base Agent Version Id",
+            "type": "string"
+          },
+          "capability_bindings": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCapabilityBinding"
+            },
+            "title": "Capability Bindings",
+            "type": "array"
+          },
+          "constraints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Constraints",
+            "type": "array"
+          },
+          "excluded_scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Excluded Scope",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "included_scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included Scope",
+            "type": "array"
+          },
+          "pending_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/PendingDecision"
+            },
+            "title": "Pending Decisions",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/ProjectRequirements"
+          },
+          "workflow_overrides": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowOverride"
+            },
+            "title": "Workflow Overrides",
+            "type": "array"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "workspace_id",
+          "requirements",
+          "base_agent_version_id",
+          "base_agent_version_hash",
+          "agent_binding"
+        ],
+        "title": "ProjectSolutionProposal",
+        "type": "object"
+      },
+      "ProposeEvolutionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "customization_id": {
+            "title": "Customization Id",
+            "type": "string"
+          },
+          "reuse_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reuse Evidence",
+            "type": "array"
+          },
+          "source_project_solution_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Project Solution Versions",
+            "type": "array"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AgentVersion"
+          }
+        },
+        "required": [
+          "version",
+          "customization_id",
+          "source_project_solution_versions",
+          "reuse_evidence"
+        ],
+        "title": "ProposeEvolutionRequest",
+        "type": "object"
+      },
       "RecordWorkflowReleaseResultRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1155,6 +2514,26 @@
           "run"
         ],
         "title": "RecordWorkflowSandboxResultRequest",
+        "type": "object"
+      },
+      "ReplanAgentDesignProposalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/RequirementContextRevision"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context"
+        ],
+        "title": "ReplanAgentDesignProposalRequest",
         "type": "object"
       },
       "RequirementBinding": {
@@ -1569,6 +2948,102 @@
         "title": "RiskDecision",
         "type": "object"
       },
+      "ScenarioCoverageAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "scenario_id": {
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "supported",
+              "verified",
+              "delivered"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id",
+          "status"
+        ],
+        "title": "ScenarioCoverageAssessment",
+        "type": "object"
+      },
+      "ScenarioDesign": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_criteria": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Objective",
+            "type": "string"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "workflow_draft_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Workflow Draft Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "objective",
+          "acceptance_criteria",
+          "workflow_draft_ids"
+        ],
+        "title": "ScenarioDesign",
+        "type": "object"
+      },
       "SkillSpec": {
         "additionalProperties": false,
         "properties": {
@@ -1712,6 +3187,74 @@
         },
         "title": "SyncCapabilityCatalogRequest",
         "type": "object"
+      },
+      "TurnIntentDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Evidence",
+            "type": "array"
+          },
+          "should_mutate_requirement": {
+            "default": false,
+            "title": "Should Mutate Requirement",
+            "type": "boolean"
+          },
+          "should_plan": {
+            "default": false,
+            "title": "Should Plan",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "explicit_action",
+              "pending_decision",
+              "session_context",
+              "embedding",
+              "model_fallback",
+              "conservative_fallback"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TurnIntentType"
+          }
+        },
+        "required": [
+          "type",
+          "confidence",
+          "source"
+        ],
+        "title": "TurnIntentDecision",
+        "type": "object"
+      },
+      "TurnIntentType": {
+        "enum": [
+          "DIRECT_ANSWER",
+          "EXPLORE_WORKFLOW",
+          "CREATE_AGENT",
+          "MODIFY_AGENT",
+          "ASK_ABOUT_PLAN",
+          "ANSWER_PENDING_DECISION",
+          "CONFIRM_PLAN",
+          "RUN_SANDBOX",
+          "RELEASE_AGENT",
+          "CANCEL_OR_STOP",
+          "UNCLEAR"
+        ],
+        "title": "TurnIntentType",
+        "type": "string"
       },
       "ValidationError": {
         "properties": {
@@ -2132,6 +3675,34 @@
         "title": "WorkflowNodeRef",
         "type": "object"
       },
+      "WorkflowOverride": {
+        "additionalProperties": false,
+        "properties": {
+          "base_graph_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Base Graph Sha256",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Operations",
+            "type": "array"
+          },
+          "workflow_id": {
+            "title": "Workflow Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_id",
+          "base_graph_sha256"
+        ],
+        "title": "WorkflowOverride",
+        "type": "object"
+      },
       "WorkflowReleaseView": {
         "additionalProperties": false,
         "properties": {
@@ -2475,6 +4046,311 @@
           }
         },
         "summary": "Ready"
+      }
+    },
+    "/internal/v2/agent-assets/analyze": {
+      "post": {
+        "operationId": "analyze_agent_assets_internal_v2_agent_assets_analyze_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeAgentAssetsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAssetIntelligenceReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analyze Agent Assets"
+      }
+    },
+    "/internal/v2/agent-assets/diff": {
+      "post": {
+        "operationId": "diff_agent_versions_internal_v2_agent_assets_diff_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiffAgentVersionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionDiff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Agent Versions"
+      }
+    },
+    "/internal/v2/agent-design-proposals": {
+      "post": {
+        "operationId": "create_agent_design_proposal_internal_v2_agent_design_proposals_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAgentDesignProposalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDesignProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Agent Design Proposal"
+      }
+    },
+    "/internal/v2/agent-design-proposals/{proposal_id}/replan": {
+      "post": {
+        "operationId": "replan_agent_design_proposal_internal_v2_agent_design_proposals__proposal_id__replan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplanAgentDesignProposalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDesignProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replan Agent Design Proposal"
       }
     },
     "/internal/v2/agent-sessions": {
@@ -2953,6 +4829,88 @@
         "summary": "Sync Capability Catalog"
       }
     },
+    "/internal/v2/evolution-proposals": {
+      "post": {
+        "operationId": "propose_agent_evolution_internal_v2_evolution_proposals_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeEvolutionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EvolutionProposal"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Propose Agent Evolution Internal V2 Evolution Proposals Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Agent Evolution"
+      }
+    },
     "/internal/v2/planning-feedback": {
       "post": {
         "operationId": "record_planning_feedback_internal_v2_planning_feedback_post",
@@ -3018,6 +4976,80 @@
           }
         },
         "summary": "Record Planning Feedback"
+      }
+    },
+    "/internal/v2/project-solution-proposals": {
+      "post": {
+        "operationId": "propose_project_solutions_internal_v2_project_solution_proposals_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchProjectSolutionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSolutionCandidates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Project Solutions"
       }
     },
     "/internal/v2/workflow-drafts/{draft_id}": {

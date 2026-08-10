@@ -1,0 +1,288 @@
+{
+  "$defs": {
+    "GraphEdgeRuntime": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_id": {
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "status": {
+          "default": "IDLE",
+          "enum": [
+            "IDLE",
+            "ACTIVE",
+            "TRAVERSED",
+            "FAILED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "traversal_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Traversal Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "edge_id"
+      ],
+      "title": "GraphEdgeRuntime",
+      "type": "object"
+    },
+    "GraphInterrupt": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint Id"
+        },
+        "interrupt_id": {
+          "title": "Interrupt Id",
+          "type": "string"
+        },
+        "namespace": {
+          "default": "",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "value": {
+          "additionalProperties": true,
+          "title": "Value",
+          "type": "object"
+        }
+      },
+      "required": [
+        "interrupt_id",
+        "node_id"
+      ],
+      "title": "GraphInterrupt",
+      "type": "object"
+    },
+    "GraphNodeRuntime": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Attempt Count",
+          "type": "integer"
+        },
+        "namespace": {
+          "default": "",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/GraphNodeRuntimeStatus"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/GraphNodeTask"
+          },
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "node_id",
+        "status"
+      ],
+      "title": "GraphNodeRuntime",
+      "type": "object"
+    },
+    "GraphNodeRuntimeStatus": {
+      "enum": [
+        "IDLE",
+        "QUEUED",
+        "RUNNING",
+        "INTERRUPTED",
+        "SUCCEEDED",
+        "FAILED",
+        "SKIPPED",
+        "CANCELLED"
+      ],
+      "title": "GraphNodeRuntimeStatus",
+      "type": "string"
+    },
+    "GraphNodeTask": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "checkpoint_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint Id"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "input": {
+          "additionalProperties": true,
+          "title": "Input",
+          "type": "object"
+        },
+        "metrics": {
+          "additionalProperties": true,
+          "title": "Metrics",
+          "type": "object"
+        },
+        "output": {
+          "additionalProperties": true,
+          "title": "Output",
+          "type": "object"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "$ref": "#/$defs/GraphNodeRuntimeStatus"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "status"
+      ],
+      "title": "GraphNodeTask",
+      "type": "object"
+    },
+    "WorkflowRunStatus": {
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "WAITING_USER",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "title": "WorkflowRunStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/GraphEdgeRuntime"
+      },
+      "title": "Edges",
+      "type": "array"
+    },
+    "interrupts": {
+      "items": {
+        "$ref": "#/$defs/GraphInterrupt"
+      },
+      "title": "Interrupts",
+      "type": "array"
+    },
+    "latest_checkpoint_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Latest Checkpoint Id"
+    },
+    "next_nodes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Next Nodes",
+      "type": "array"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/GraphNodeRuntime"
+      },
+      "title": "Nodes",
+      "type": "array"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/WorkflowRunStatus"
+    },
+    "thread_id": {
+      "title": "Thread Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "thread_id",
+    "status"
+  ],
+  "title": "GraphRunSnapshotView",
+  "type": "object"
+}

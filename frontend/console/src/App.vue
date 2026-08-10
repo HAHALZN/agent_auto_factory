@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RuntimePanel from './components/runtime/RuntimePanel.vue'
 import TestDrawer from './components/sandbox/TestDrawer.vue'
 import ConversationSidebar from './components/shell/ConversationSidebar.vue'
-import WorkflowPanel from './components/workflow/WorkflowPanel.vue'
+import GraphWorkspace from './components/workflow/GraphWorkspace.vue'
 import type { ActivityAsset, AgentAsset, AgentTemplateAsset, ProjectAsset } from './mock/assets'
 import AgentCreationPage from './pages/AgentCreationPage.vue'
 import CapabilitiesPage from './pages/CapabilitiesPage.vue'
@@ -16,6 +16,7 @@ import TemplatesPage from './pages/TemplatesPage.vue'
 import VersionsPage from './pages/VersionsPage.vue'
 import { useAgentCreationStore } from './stores/agent-creation'
 import { useMockAssetsStore } from './stores/mock-assets'
+import { useRuntimeDebuggerStore } from './stores/runtime-debugger'
 import { useSessionStore } from './stores/session'
 
 type Section = 'chat' | 'my-agents' | 'templates' | 'capabilities' | 'projects' | 'versions' | 'records' | 'settings'
@@ -23,8 +24,10 @@ type Section = 'chat' | 'my-agents' | 'templates' | 'capabilities' | 'projects' 
 const auth = useSessionStore()
 const creation = useAgentCreationStore()
 const assets = useMockAssetsStore()
+const runtimeDebugger = useRuntimeDebuggerStore()
 const { session, sandboxInput, releaseVersion, productionInput, humanDecision, productionRun, busy } = storeToRefs(creation)
 const { agents, projects, templates, recentActivities } = storeToRefs(assets)
+const { run: debugRun } = storeToRefs(runtimeDebugger)
 
 const activeSection = ref<Section>('chat')
 const activeAgentId = ref<string | null>(null)
@@ -43,7 +46,14 @@ onMounted(async () => {
     creation.error = cause instanceof Error ? cause.message : '登录失败'
   }
 })
-onBeforeUnmount(() => creation.dispose())
+onBeforeUnmount(() => {
+  creation.dispose()
+  runtimeDebugger.dispose()
+})
+
+watch(() => productionRun.value, () => {
+  if (productionRun.value) void runtimeDebugger.attach(productionRun.value)
+})
 
 watch(() => session.value?.release?.id, (releaseId) => {
   const release = session.value?.release
@@ -144,7 +154,7 @@ async function publishDraft(): Promise<void> {
 
     <AgentCreationPage v-if="activeSection === 'chat'">
       <template #workflow>
-        <WorkflowPanel
+        <GraphWorkspace
           v-if="session?.draft"
           :draft="session.draft"
           :busy="busy"
@@ -166,7 +176,7 @@ async function publishDraft(): Promise<void> {
     <RunRecordsPage v-else-if="activeSection === 'records'" :app="selectedRecordApp" :initial-run-id="selectedRunId" @back="navigate('my-agents')" @chat="chatFromRecord" />
     <section v-else class="content-page settings-page" data-page="settings">
       <header class="content-page-header"><div><p class="eyebrow">工作区</p><h1>设置</h1><p>一期保留原型设置入口，模型、环境与成员治理后续接入。</p></div></header>
-      <div class="settings-card"><h2>产品工作区</h2><p>当前真实创建链路使用 V2 控制面、算法规划器和运行时。</p></div>
+      <div class="settings-card"><h2>产品工作区</h2><p>Agent 创建与发布沿用 V2 业务合同；生产 Graph 运行和调试使用 V3 API。</p></div>
     </section>
 
     <TestDrawer
@@ -185,7 +195,7 @@ async function publishDraft(): Promise<void> {
       v-model:decision="humanDecision"
       :open="runtimeOpen"
       :release="session.release"
-      :run="productionRun"
+      :run="debugRun || productionRun"
       :busy="busy"
       @close="runtimeOpen = false"
       @start="creation.startRun"

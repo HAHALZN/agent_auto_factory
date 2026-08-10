@@ -44,6 +44,11 @@ from agent_contracts import (
     DiffAgentVersionsRequest,
     ExecuteWorkflowRunRequest,
     ExecuteWorkflowSandboxRequest,
+    GraphCheckpointListView,
+    GraphCheckpointStateView,
+    GraphRunEventsView,
+    GraphRunSnapshotView,
+    GraphTopologyView,
     LocalTokenRequest,
     LocalTokenResponse,
     MatchProjectSolutionsRequest,
@@ -54,6 +59,7 @@ from agent_contracts import (
     ProjectSolutionRevision,
     ProjectSolutionView,
     RegisterCapabilityPackageRequest,
+    ResumeGraphRunRequest,
     ResumeWorkflowRunRequest,
     Role,
     WorkflowDraft,
@@ -88,7 +94,7 @@ from agent_sdk.db.models import (
     WorkflowReleaseRecord,
 )
 from agent_sdk.idempotency import RedisIdempotencyMiddleware
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select, text
 
@@ -997,7 +1003,7 @@ async def run_agent_version_entrypoint(
         principal=principal,
         service="runtime",
         method="POST",
-        path=f"/internal/v2/workflow-releases/{version_id}/runs",
+        path=f"/internal/v3/workflow-releases/{version_id}/runs",
         business_task_id="workflow-run",
         payload=execution.model_dump(mode="json"),
     )
@@ -1058,7 +1064,7 @@ async def run_project_release_entrypoint(
         principal=principal,
         service="runtime",
         method="POST",
-        path=f"/internal/v2/workflow-releases/{release_id}/runs",
+        path=f"/internal/v3/workflow-releases/{release_id}/runs",
         business_task_id="workflow-run",
         payload=execution.model_dump(mode="json"),
     )
@@ -1612,11 +1618,27 @@ async def release_workflow_draft(
     "/api/v2/workflow-releases/{release_id}/runs",
     response_model=WorkflowRunView,
     status_code=202,
+    deprecated=True,
 )
 async def run_workflow_release(
     release_id: UUID,
     request: CreateWorkflowRunRequest,
     principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    return await _start_workflow_run(
+        release_id=release_id,
+        request=request,
+        principal=principal,
+        runtime_api_version="v2",
+    )
+
+
+async def _start_workflow_run(
+    *,
+    release_id: UUID,
+    request: CreateWorkflowRunRequest,
+    principal: Principal,
+    runtime_api_version: str,
 ) -> WorkflowRunView:
     _require_role(principal, Role.BUSINESS_DESIGNER)
     release, graph, packages = await _load_release_execution(
@@ -1627,7 +1649,7 @@ async def run_workflow_release(
         principal=principal,
         service="runtime",
         method="POST",
-        path=f"/internal/v2/workflow-releases/{release_id}/runs",
+        path=f"/internal/{runtime_api_version}/workflow-releases/{release_id}/runs",
         business_task_id="workflow-run",
         payload=ExecuteWorkflowRunRequest(
             workspace_id=str(principal.workspace_id),
@@ -1642,7 +1664,7 @@ async def run_workflow_release(
     return WorkflowRunView.model_validate(response)
 
 
-@app.get("/api/v2/runs/{run_id}", response_model=WorkflowRunView)
+@app.get("/api/v2/runs/{run_id}", response_model=WorkflowRunView, deprecated=True)
 async def get_workflow_run(
     run_id: UUID,
     principal: Annotated[Principal, Depends(authenticated_principal)],
@@ -1658,7 +1680,11 @@ async def get_workflow_run(
     return WorkflowRunView.model_validate(response)
 
 
-@app.post("/api/v2/runs/{run_id}/resume", response_model=WorkflowRunView)
+@app.post(
+    "/api/v2/runs/{run_id}/resume",
+    response_model=WorkflowRunView,
+    deprecated=True,
+)
 async def resume_workflow_run(
     run_id: UUID,
     request: ResumeWorkflowRunRequest,
@@ -1683,7 +1709,7 @@ async def resume_workflow_run(
     return run
 
 
-@app.get("/api/v2/runs/{run_id}/events")
+@app.get("/api/v2/runs/{run_id}/events", deprecated=True)
 async def stream_workflow_run_events(
     run_id: UUID,
     request: Request,
@@ -1734,6 +1760,197 @@ async def stream_workflow_run_events(
             if not batch.events:
                 yield ": keepalive\n\n"
             await asyncio.sleep(0.5)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post(
+    "/api/v3/workflow-releases/{release_id}/runs",
+    response_model=WorkflowRunView,
+    status_code=202,
+)
+async def run_graph_release(
+    release_id: UUID,
+    request: CreateWorkflowRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    return await _start_workflow_run(
+        release_id=release_id,
+        request=request,
+        principal=principal,
+        runtime_api_version="v3",
+    )
+
+
+@app.get("/api/v3/runs/{run_id}", response_model=WorkflowRunView)
+async def get_graph_run(
+    run_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    _require_role(principal, Role.BUSINESS_DESIGNER, Role.VIEWER)
+    return WorkflowRunView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/runs/{run_id}",
+            business_task_id="workflow-run",
+        )
+    )
+
+
+@app.get("/api/v3/runs/{run_id}/graph", response_model=GraphTopologyView)
+async def get_graph_run_topology(
+    run_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> GraphTopologyView:
+    _require_role(principal, Role.BUSINESS_DESIGNER, Role.VIEWER)
+    return GraphTopologyView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/runs/{run_id}/graph",
+            business_task_id="workflow-run",
+        )
+    )
+
+
+@app.get("/api/v3/runs/{run_id}/snapshot", response_model=GraphRunSnapshotView)
+async def get_graph_run_snapshot(
+    run_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> GraphRunSnapshotView:
+    _require_role(principal, Role.BUSINESS_DESIGNER, Role.VIEWER)
+    return GraphRunSnapshotView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/runs/{run_id}/snapshot",
+            business_task_id="workflow-run",
+        )
+    )
+
+
+@app.get("/api/v3/runs/{run_id}/checkpoints", response_model=GraphCheckpointListView)
+async def get_graph_run_checkpoints(
+    run_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> GraphCheckpointListView:
+    _require_role(principal, Role.BUSINESS_DESIGNER, Role.VIEWER)
+    return GraphCheckpointListView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/runs/{run_id}/checkpoints",
+            business_task_id="workflow-run",
+        )
+    )
+
+
+@app.get(
+    "/api/v3/runs/{run_id}/checkpoints/{checkpoint_id}/state",
+    response_model=GraphCheckpointStateView,
+)
+async def get_graph_run_checkpoint_state(
+    run_id: UUID,
+    checkpoint_id: str,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> GraphCheckpointStateView:
+    _require_role(principal, Role.BUSINESS_DESIGNER, Role.VIEWER)
+    return GraphCheckpointStateView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/runs/{run_id}/checkpoints/{checkpoint_id}/state",
+            business_task_id="workflow-run",
+        )
+    )
+
+
+@app.post("/api/v3/runs/{run_id}/resume", response_model=WorkflowRunView)
+async def resume_graph_runtime(
+    run_id: UUID,
+    request: ResumeGraphRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    return WorkflowRunView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="POST",
+            path=f"/internal/v3/runs/{run_id}/resume",
+            business_task_id="workflow-run",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.post("/api/v3/runs/{run_id}/cancel", response_model=WorkflowRunView)
+async def cancel_graph_runtime(
+    run_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
+    return WorkflowRunView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="POST",
+            path=f"/internal/v3/runs/{run_id}/cancel",
+            business_task_id="workflow-run",
+            payload={},
+        )
+    )
+
+
+@app.get("/api/v3/runs/{run_id}/events")
+async def stream_graph_run_events(
+    run_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+    after_sequence: int = 0,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+) -> StreamingResponse:
+    _require_role(principal, Role.BUSINESS_DESIGNER, Role.VIEWER)
+
+    async def stream() -> AsyncIterator[str]:
+        try:
+            header_cursor = int(last_event_id or 0)
+        except ValueError:
+            header_cursor = 0
+        cursor = max(after_sequence, header_cursor, 0)
+        while not await request.is_disconnected():
+            batch = GraphRunEventsView.model_validate(
+                await _service_request(
+                    principal=principal,
+                    service="runtime",
+                    method="GET",
+                    path=f"/internal/v3/runs/{run_id}/events?after_sequence={cursor}",
+                    business_task_id="workflow-run",
+                )
+            )
+            for event in batch.events:
+                yield (
+                    f"id: {event.sequence}\n"
+                    "event: graph.run\n"
+                    f"data: {json.dumps(event.model_dump(mode='json'), ensure_ascii=False)}\n\n"
+                )
+                cursor = event.sequence
+            if batch.terminal:
+                yield "event: stream.completed\ndata: {}\n\n"
+                return
+            if not batch.events:
+                yield ": keepalive\n\n"
+            await asyncio.sleep(0.25)
 
     return StreamingResponse(
         stream(),

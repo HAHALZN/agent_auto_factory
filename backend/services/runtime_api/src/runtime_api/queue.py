@@ -13,7 +13,7 @@ RunHandler = Callable[[UUID, UUID], Awaitable[None]]
 
 
 class DurableWorkflowQueue:
-    """PostgreSQL-backed lease queue for V2 workflow runs.
+    """PostgreSQL-backed lease queue for durable graph runs.
 
     The queue table contains no business payload and is visible only to the runtime
     service. Actual run state is always read through a workspace-scoped transaction.

@@ -1,11 +1,13 @@
 import type { Edge, Node } from '@vue-flow/core'
 
 import type { WorkflowDraftV2, WorkflowNodeV2 } from '../types'
+import type { NodeRuntimeAggregate } from '../types'
 
 export interface WorkflowNodeData {
   node: WorkflowNodeV2
   title: string
   subtitle: string
+  runtime: NodeRuntimeAggregate | null
 }
 
 export interface WorkflowFlow {
@@ -86,7 +88,7 @@ export function toWorkflowFlow(draft: WorkflowDraftV2): WorkflowFlow {
         id,
         type: 'workflow',
         position: positions.get(id)!,
-        data: { node, title: displayName(node), subtitle: node.ref ? `${node.ref.id}@${node.ref.version}` : node.kind },
+        data: { node, title: displayName(node), subtitle: node.ref ? `${node.ref.id}@${node.ref.version}` : node.kind, runtime: null },
       }
     }),
     edges: graph.edges.map((edge) => ({

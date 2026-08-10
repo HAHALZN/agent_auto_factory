@@ -303,6 +303,103 @@ export interface WorkflowRunV2 {
   updated_at: string
 }
 
+export type GraphNodeRuntimeStatus =
+  | 'IDLE'
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'INTERRUPTED'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'SKIPPED'
+  | 'CANCELLED'
+
+export interface GraphRunEvent {
+  source_event_id: string
+  sequence: number
+  run_id: string
+  thread_id: string
+  checkpoint_id: string | null
+  namespace: string
+  step: number | null
+  type: 'run.queued' | 'run.started' | 'node.started' | 'node.succeeded' | 'node.failed' | 'node.interrupted' | 'edge.traversed' | 'checkpoint.created' | 'run.succeeded' | 'run.failed' | 'run.cancelled'
+  node_id: string | null
+  edge_id: string | null
+  task_id: string | null
+  attempt: number | null
+  status: WorkflowRunStatusV2
+  payload: JsonObject
+  occurred_at: string
+}
+
+export interface GraphNodeTask {
+  task_id: string
+  attempt: number
+  status: GraphNodeRuntimeStatus
+  checkpoint_id: string | null
+  input: JsonObject
+  output: JsonObject
+  metrics: JsonObject
+  error: string | null
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface NodeRuntimeAggregate {
+  node_id: string
+  namespace: string
+  status: GraphNodeRuntimeStatus
+  attempt_count: number
+  tasks: GraphNodeTask[]
+}
+
+export interface EdgeRuntimeState {
+  edge_id: string
+  status: 'IDLE' | 'ACTIVE' | 'TRAVERSED' | 'FAILED'
+  traversal_count: number
+}
+
+export interface GraphInterrupt {
+  interrupt_id: string
+  node_id: string
+  namespace: string
+  checkpoint_id: string | null
+  value: JsonObject
+}
+
+export interface GraphTopology {
+  run_id: string
+  graph_sha256: string
+  graph: WorkflowDraftV2['graph']
+}
+
+export interface GraphRunSnapshot {
+  run_id: string
+  thread_id: string
+  status: WorkflowRunStatusV2
+  latest_checkpoint_id: string | null
+  nodes: NodeRuntimeAggregate[]
+  edges: EdgeRuntimeState[]
+  interrupts: GraphInterrupt[]
+  next_nodes: string[]
+}
+
+export interface CheckpointSummary {
+  checkpoint_id: string
+  sequence: number
+  step: number
+  node_id: string | null
+  namespace: string
+  created_at: string
+}
+
+export interface GraphCheckpointState {
+  run_id: string
+  checkpoint_id: string
+  values: JsonObject
+  next_nodes: string[]
+  redacted: boolean
+}
+
 export interface AgentSessionViewV2 {
   id: string
   workspace_id: string

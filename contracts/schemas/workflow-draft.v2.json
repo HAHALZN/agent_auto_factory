@@ -3,6 +3,32 @@
     "PendingDecision": {
       "additionalProperties": false,
       "properties": {
+        "default_value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Value"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Description",
+          "type": "string"
+        },
+        "example": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Example"
+        },
         "fact_key": {
           "title": "Fact Key",
           "type": "string"
@@ -15,6 +41,12 @@
         },
         "id": {
           "title": "Id",
+          "type": "string"
+        },
+        "input_placeholder": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Input Placeholder",
           "type": "string"
         },
         "question": {
@@ -31,6 +63,14 @@
           "items": {},
           "maxItems": 5,
           "title": "Suggested Answers",
+          "type": "array"
+        },
+        "suggested_options": {
+          "items": {
+            "$ref": "#/$defs/PendingDecisionOption"
+          },
+          "maxItems": 5,
+          "title": "Suggested Options",
           "type": "array"
         },
         "uncertainty": {
@@ -56,6 +96,45 @@
         "user_cost"
       ],
       "title": "PendingDecision",
+      "type": "object"
+    },
+    "PendingDecisionOption": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "maxLength": 1000,
+          "title": "Description",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "technical_value": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Technical Value"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "title": "PendingDecisionOption",
       "type": "object"
     },
     "RequirementBinding": {

@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import httpx
 from agent_contracts import (
     CapabilityPackageSpec,
     ExecuteWorkflowRunRequest,
+    GraphRunEvent,
+    GraphRunEventsView,
     InvokePackagedCapabilityRequest,
     PackagedCapabilityResult,
     WorkflowNode,
@@ -37,12 +40,17 @@ RunEventSink = Callable[
     Awaitable[None],
 ]
 CheckpointSink = Callable[[str, JsonObject], Awaitable[None]]
+CancellationProbe = Callable[[], Awaitable[bool]]
 
 
 class WorkflowPaused(RuntimeError):
     def __init__(self, node: WorkflowNode) -> None:
         self.node = node
         super().__init__(f"workflow is waiting for human input at node {node.id}")
+
+
+class WorkflowCancelled(RuntimeError):
+    pass
 
 
 class CapabilityRuntimeClient:
@@ -106,6 +114,7 @@ class WorkflowProductionExecutor:
         emit: RunEventSink,
         checkpoint: JsonObject | None = None,
         persist_checkpoint: CheckpointSink | None = None,
+        is_cancelled: CancellationProbe | None = None,
     ) -> JsonObject:
         _validate_execution_request(request)
         package_by_ref = _package_index(request.packages)
@@ -137,6 +146,8 @@ class WorkflowProductionExecutor:
                 await persist_checkpoint(node_id, output)
 
         async def invoke(node: WorkflowNode, state: JsonObject) -> JsonObject:
+            if is_cancelled is not None and await is_cancelled():
+                raise WorkflowCancelled("workflow run was cancelled")
             cached = completed_nodes.get(node.id)
             if isinstance(cached, dict):
                 await emit(
@@ -181,6 +192,8 @@ class WorkflowProductionExecutor:
                 package=package,
                 value=state,
             )
+            if is_cancelled is not None and await is_cancelled():
+                raise WorkflowCancelled("workflow run was cancelled")
             if result.status != "SUCCEEDED":
                 await emit(
                     "node.failed",
@@ -198,10 +211,25 @@ class WorkflowProductionExecutor:
             await save(node.id, result.output)
             return {**state, **result.output}
 
+        async def observe_edge(edge: Any, state: JsonObject) -> None:
+            await emit(
+                "edge.traversed",
+                WorkflowRunStatus.RUNNING,
+                None,
+                {
+                    "edge_id": edge.id,
+                    "source": edge.source,
+                    "target": edge.target,
+                    "control": edge.control.type,
+                    "state_fields": sorted(state),
+                },
+            )
+
         compiled = self.compiler.compile(
             workflow=request.graph,
             entrypoint=entrypoint.id,
             invoker=invoke,
+            edge_observer=observe_edge,
         )
         output = await compiled.ainvoke(dict(request.input))
         required_output = set(entrypoint.output_schema.get("required") or [])
@@ -227,7 +255,9 @@ class WorkflowRunRepository:
         actor_subject: str,
     ) -> WorkflowRunRecord:
         now = datetime.now(UTC)
+        run_id = uuid4()
         run = WorkflowRunRecord(
+            id=run_id,
             workspace_id=self.workspace_id,
             release_id=UUID(request.release.id),
             graph_id=request.graph.id,
@@ -236,6 +266,8 @@ class WorkflowRunRepository:
             status=WorkflowRunStatus.QUEUED.value,
             input=request.input,
             trace_id=str(uuid4()),
+            thread_id=str(run_id),
+            compiler_version="graph-factory-v3",
             execution_request=request.model_dump(mode="json"),
             created_by=actor_subject,
         )
@@ -277,6 +309,13 @@ class WorkflowRunRepository:
         payload: JsonObject,
         node: WorkflowNode | None = None,
         occurred_at: datetime | None = None,
+        source_event_id: str | None = None,
+        checkpoint_id: str | None = None,
+        namespace: str = "",
+        step: int | None = None,
+        edge_id: str | None = None,
+        task_id: str | None = None,
+        attempt: int | None = None,
     ) -> WorkflowRunEventRecord:
         last_sequence = await self.session.scalar(
             select(func.max(WorkflowRunEventRecord.sequence)).where(
@@ -287,16 +326,56 @@ class WorkflowRunRepository:
             workspace_id=self.workspace_id,
             run_id=run.id,
             sequence=int(last_sequence or 0) + 1,
+            source_event_id=source_event_id or str(uuid4()),
             event_type=event_type,
             status=status.value,
             node_id=node.id if node else None,
             capability_id=node.ref.id if node and node.ref else None,
+            checkpoint_id=checkpoint_id,
+            namespace=namespace,
+            step=step,
+            edge_id=edge_id,
+            task_id=task_id,
+            attempt=attempt,
             payload=payload,
             occurred_at=occurred_at or datetime.now(UTC),
         )
         self.session.add(event)
         await self.session.flush()
         return event
+
+    async def graph_events(
+        self,
+        run_id: UUID,
+        *,
+        after_sequence: int = 0,
+    ) -> GraphRunEventsView:
+        run = await self.require(run_id)
+        records = list(
+            (
+                await self.session.scalars(
+                    select(WorkflowRunEventRecord)
+                    .where(
+                        WorkflowRunEventRecord.run_id == run.id,
+                        WorkflowRunEventRecord.sequence > after_sequence,
+                    )
+                    .order_by(WorkflowRunEventRecord.sequence)
+                )
+            ).all()
+        )
+        events = [_graph_event_view(run, item) for item in records]
+        return GraphRunEventsView(
+            run_id=str(run.id),
+            after_sequence=after_sequence,
+            events=events,
+            next_sequence=events[-1].sequence if events else after_sequence,
+            terminal=WorkflowRunStatus(run.status)
+            in {
+                WorkflowRunStatus.SUCCEEDED,
+                WorkflowRunStatus.FAILED,
+                WorkflowRunStatus.CANCELLED,
+            },
+        )
 
     async def events(self, run_id: UUID, *, after_sequence: int = 0) -> WorkflowRunEventsView:
         run = await self.require(run_id)
@@ -453,6 +532,50 @@ def _event_view(record: WorkflowRunEventRecord) -> WorkflowRunEventView:
         status=WorkflowRunStatus(record.status),
         node_id=record.node_id,
         capability_id=record.capability_id,
+        payload=record.payload,
+        occurred_at=record.occurred_at,
+    )
+
+
+def _graph_event_view(run: WorkflowRunRecord, record: WorkflowRunEventRecord) -> GraphRunEvent:
+    event_type = record.event_type
+    allowed = {
+        "run.queued",
+        "run.started",
+        "node.started",
+        "node.succeeded",
+        "node.failed",
+        "node.interrupted",
+        "edge.traversed",
+        "checkpoint.created",
+        "run.succeeded",
+        "run.failed",
+        "run.cancelled",
+    }
+    if event_type == "node.waiting_user":
+        event_type = "node.interrupted"
+    if event_type == "node.replayed":
+        event_type = "node.succeeded"
+    if event_type not in allowed:
+        event_type = (
+            "run.failed"
+            if record.status == WorkflowRunStatus.FAILED.value
+            else "run.started"
+        )
+    return GraphRunEvent(
+        source_event_id=record.source_event_id,
+        sequence=record.sequence,
+        run_id=str(record.run_id),
+        thread_id=run.thread_id,
+        checkpoint_id=record.checkpoint_id,
+        namespace=record.namespace,
+        step=record.step,
+        type=event_type,
+        node_id=record.node_id,
+        edge_id=record.edge_id,
+        task_id=record.task_id,
+        attempt=record.attempt,
+        status=WorkflowRunStatus(record.status),
         payload=record.payload,
         occurred_at=record.occurred_at,
     )

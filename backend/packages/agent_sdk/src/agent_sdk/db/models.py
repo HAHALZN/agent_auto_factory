@@ -340,6 +340,9 @@ class WorkflowRunRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     output: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     trace_id: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    thread_id: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    latest_checkpoint_id: Mapped[str | None] = mapped_column(String(200), index=True)
+    compiler_version: Mapped[str] = mapped_column(String(100), nullable=False, default="v3")
     execution_request: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     checkpoint: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     waiting_node_id: Mapped[str | None] = mapped_column(String(200))
@@ -378,6 +381,11 @@ class WorkflowRunEventRecord(Base, UUIDPrimaryKeyMixin):
             "sequence",
             name="uq_runtime_workflow_run_events_run_sequence",
         ),
+        UniqueConstraint(
+            "run_id",
+            "source_event_id",
+            name="uq_runtime_workflow_run_events_source",
+        ),
         {"schema": "runtime"},
     )
     workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
@@ -388,9 +396,16 @@ class WorkflowRunEventRecord(Base, UUIDPrimaryKeyMixin):
         index=True,
     )
     sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_event_id: Mapped[str] = mapped_column(String(200), nullable=False)
     event_type: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False)
     node_id: Mapped[str | None] = mapped_column(String(200))
     capability_id: Mapped[str | None] = mapped_column(String(300))
+    checkpoint_id: Mapped[str | None] = mapped_column(String(200), index=True)
+    namespace: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    step: Mapped[int | None] = mapped_column(Integer)
+    edge_id: Mapped[str | None] = mapped_column(String(200))
+    task_id: Mapped[str | None] = mapped_column(String(200))
+    attempt: Mapped[int | None] = mapped_column(Integer)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

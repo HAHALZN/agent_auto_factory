@@ -212,7 +212,7 @@ async def test_production_run_uses_release_and_package_locks() -> None:
         emit=emit,
     )
     assert output["result"] == "executed"
-    assert events == ["node.started", "node.succeeded"]
+    assert events == ["node.started", "node.succeeded", "edge.traversed"]
 
 
 @pytest.mark.asyncio

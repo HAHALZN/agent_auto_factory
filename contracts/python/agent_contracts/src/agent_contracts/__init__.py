@@ -1,4 +1,4 @@
-"""Public, runtime-neutral contracts for the V2 agent creation platform.
+"""Public, runtime-neutral contracts for the Agent Auto Factory platform.
 
 The package deliberately exposes only four boundaries: agent sessions,
 capability packages, workflow graphs, and workflow execution.  Planning
@@ -153,6 +153,21 @@ from agent_contracts.v2 import (
     WorkflowSandboxRunView,
     WorkflowTemplateSpec,
 )
+from agent_contracts.v3 import (
+    GraphCheckpointListView,
+    GraphCheckpointStateView,
+    GraphCheckpointSummary,
+    GraphEdgeRuntime,
+    GraphInterrupt,
+    GraphNodeRuntime,
+    GraphNodeRuntimeStatus,
+    GraphNodeTask,
+    GraphRunEvent,
+    GraphRunEventsView,
+    GraphRunSnapshotView,
+    GraphTopologyView,
+    ResumeGraphRunRequest,
+)
 
 __all__ = [
     "AcceptEvolutionProposalRequest",
@@ -216,6 +231,18 @@ __all__ = [
     "GeneratorInfo",
     "GraphChangeOperation",
     "GraphChangeSet",
+    "GraphCheckpointListView",
+    "GraphCheckpointStateView",
+    "GraphCheckpointSummary",
+    "GraphEdgeRuntime",
+    "GraphInterrupt",
+    "GraphNodeRuntime",
+    "GraphNodeRuntimeStatus",
+    "GraphNodeTask",
+    "GraphRunEvent",
+    "GraphRunEventsView",
+    "GraphRunSnapshotView",
+    "GraphTopologyView",
     "InvokePackagedCapabilityRequest",
     "KnowledgeStatement",
     "LineageDag",
@@ -261,6 +288,7 @@ __all__ = [
     "RequirementFactSource",
     "RequirementFactStatus",
     "RequirementFieldSpec",
+    "ResumeGraphRunRequest",
     "ResumeWorkflowRunRequest",
     "RetryPolicy",
     "RiskDecision",

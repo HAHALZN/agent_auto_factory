@@ -45,10 +45,24 @@
           "title": "Id",
           "type": "string"
         },
+        "input_fields": {
+          "items": {
+            "$ref": "#/$defs/FieldDisplay"
+          },
+          "title": "Input Fields",
+          "type": "array"
+        },
         "order": {
           "minimum": 1,
           "title": "Order",
           "type": "integer"
+        },
+        "output_fields": {
+          "items": {
+            "$ref": "#/$defs/FieldDisplay"
+          },
+          "title": "Output Fields",
+          "type": "array"
         },
         "required_inputs": {
           "items": {
@@ -349,9 +363,62 @@
       "title": "AgentSolution",
       "type": "object"
     },
+    "FieldDisplay": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "maxLength": 1000,
+          "title": "Description",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "title": "FieldDisplay",
+      "type": "object"
+    },
     "PendingDecision": {
       "additionalProperties": false,
       "properties": {
+        "default_value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Value"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Description",
+          "type": "string"
+        },
+        "example": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Example"
+        },
         "fact_key": {
           "title": "Fact Key",
           "type": "string"
@@ -364,6 +431,12 @@
         },
         "id": {
           "title": "Id",
+          "type": "string"
+        },
+        "input_placeholder": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Input Placeholder",
           "type": "string"
         },
         "question": {
@@ -380,6 +453,14 @@
           "items": {},
           "maxItems": 5,
           "title": "Suggested Answers",
+          "type": "array"
+        },
+        "suggested_options": {
+          "items": {
+            "$ref": "#/$defs/PendingDecisionOption"
+          },
+          "maxItems": 5,
+          "title": "Suggested Options",
           "type": "array"
         },
         "uncertainty": {
@@ -405,6 +486,45 @@
         "user_cost"
       ],
       "title": "PendingDecision",
+      "type": "object"
+    },
+    "PendingDecisionOption": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "maxLength": 1000,
+          "title": "Description",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "technical_value": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Technical Value"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "title": "PendingDecisionOption",
       "type": "object"
     },
     "PlanCapabilityRef": {
@@ -812,6 +932,74 @@
       ],
       "title": "RiskDecision",
       "type": "object"
+    },
+    "TurnIntentDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "should_mutate_requirement": {
+          "default": false,
+          "title": "Should Mutate Requirement",
+          "type": "boolean"
+        },
+        "should_plan": {
+          "default": false,
+          "title": "Should Plan",
+          "type": "boolean"
+        },
+        "source": {
+          "enum": [
+            "explicit_action",
+            "pending_decision",
+            "session_context",
+            "embedding",
+            "model_fallback",
+            "conservative_fallback"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/TurnIntentType"
+        }
+      },
+      "required": [
+        "type",
+        "confidence",
+        "source"
+      ],
+      "title": "TurnIntentDecision",
+      "type": "object"
+    },
+    "TurnIntentType": {
+      "enum": [
+        "DIRECT_ANSWER",
+        "EXPLORE_WORKFLOW",
+        "CREATE_AGENT",
+        "MODIFY_AGENT",
+        "ASK_ABOUT_PLAN",
+        "ANSWER_PENDING_DECISION",
+        "CONFIRM_PLAN",
+        "RUN_SANDBOX",
+        "RELEASE_AGENT",
+        "CANCEL_OR_STOP",
+        "UNCLEAR"
+      ],
+      "title": "TurnIntentType",
+      "type": "string"
     },
     "WorkflowControl": {
       "additionalProperties": false,
@@ -1222,6 +1410,17 @@
     "id": {
       "title": "Id",
       "type": "string"
+    },
+    "last_intent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TurnIntentDecision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "messages": {
       "items": {

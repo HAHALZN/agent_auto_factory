@@ -2,13 +2,11 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { api, newIdempotencyKey, post, postEventStream } from '../api'
-import { mergeRunEvent } from '../adapters/runtime-events'
 import type {
   AgentSessionStreamEventV2,
   AgentSessionViewV2,
   JsonObject,
   RequirementValueType,
-  WorkflowRunEventV2,
   WorkflowRunV2,
 } from '../types'
 
@@ -35,7 +33,6 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
   const streamingStage = ref('')
   const retryEnvelope = ref<RetryEnvelope | null>(null)
   let turnAbortController: AbortController | null = null
-  let runEventSource: EventSource | null = null
 
   const activeFacts = computed(() =>
     (session.value?.requirement_context.facts ?? []).filter((fact) =>
@@ -191,51 +188,30 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     await withBusy('运行启动失败', async () => {
       const parsed = parseJsonObject(input, '运行输入必须是 JSON 对象')
       productionRun.value = await post<WorkflowRunV2>(
-        `/control/api/v2/workflow-releases/${current.release?.id}/runs`,
+        `/control/api/v3/workflow-releases/${current.release?.id}/runs`,
         { input: parsed, entrypoint_id: 'main' },
         { 'Idempotency-Key': newIdempotencyKey() },
       )
-      connectRunEvents(productionRun.value)
     })
   }
 
   async function resumeRun(payload: string = humanDecision.value): Promise<void> {
     const run = productionRun.value
     if (!run?.waiting_node_id || busy.value) return
+    const interruptId = run.waiting_node_id
     await withBusy('恢复运行失败', async () => {
       const decision = parseJsonObject(payload, '人工确认内容必须是 JSON 对象')
       productionRun.value = await post<WorkflowRunV2>(
-        `/control/api/v2/runs/${run.id}/resume`,
-        { node_id: run.waiting_node_id, decision },
+        `/control/api/v3/runs/${run.id}/resume`,
+        { interrupts: { [interruptId]: decision } },
         { 'Idempotency-Key': newIdempotencyKey() },
       )
-      connectRunEvents(productionRun.value)
-    })
-  }
-
-  function connectRunEvents(run: WorkflowRunV2): void {
-    if (typeof EventSource === 'undefined') return
-    runEventSource?.close()
-    const cursor = run.events.at(-1)?.sequence ?? 0
-    const source = new EventSource(
-      `/control/api/v2/runs/${run.id}/events?after_sequence=${cursor}`,
-      { withCredentials: true },
-    )
-    runEventSource = source
-    source.addEventListener('workflow.run', (raw) => {
-      const event = JSON.parse((raw as MessageEvent<string>).data) as WorkflowRunEventV2
-      if (!productionRun.value || productionRun.value.id !== event.run_id) return
-      productionRun.value = mergeRunEvent(productionRun.value, event)
-    })
-    source.addEventListener('stream.completed', () => {
-      source.close()
-      void refreshProductionRun(run.id)
     })
   }
 
   async function refreshProductionRun(runId: string): Promise<void> {
     try {
-      productionRun.value = await api<WorkflowRunV2>(`/control/api/v2/runs/${runId}`)
+      productionRun.value = await api<WorkflowRunV2>(`/control/api/v3/runs/${runId}`)
     } catch (cause) {
       error.value = errorMessage(cause, '读取运行结果失败')
     }
@@ -243,7 +219,6 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
 
   function dispose(): void {
     turnAbortController?.abort()
-    runEventSource?.close()
   }
 
   function resetSession(): void {

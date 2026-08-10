@@ -11,6 +11,7 @@ from langgraph.graph import END, START, StateGraph
 from workflow_core import ExecutionPlanCompiler
 
 WorkflowNodeInvoker = Callable[[WorkflowNode, JsonObject], Awaitable[JsonObject]]
+WorkflowEdgeObserver = Callable[[WorkflowEdge, JsonObject], Awaitable[None]]
 
 
 def _merge_state(current: JsonObject, update: JsonObject) -> JsonObject:
@@ -53,6 +54,7 @@ class LangGraphWorkflowCompiler:
         workflow: WorkflowGraph,
         entrypoint: str,
         invoker: WorkflowNodeInvoker,
+        edge_observer: WorkflowEdgeObserver | None = None,
         available_fact_keys: frozenset[str] = frozenset(),
         checkpointer: Any = None,
     ) -> Any:
@@ -66,6 +68,9 @@ class LangGraphWorkflowCompiler:
         incoming_edges: dict[str, list[WorkflowEdge]] = defaultdict(list)
         for edge in workflow.edges:
             incoming_edges[edge.target].append(edge)
+        outgoing_edges: dict[str, list[WorkflowEdge]] = defaultdict(list)
+        for edge in workflow.edges:
+            outgoing_edges[edge.source].append(edge)
         graph: Any = StateGraph(_WorkflowState)
 
         executable_ids = [
@@ -90,12 +95,20 @@ class LangGraphWorkflowCompiler:
                     node_by_id=node_by_id,
                 )
                 output = await invoker(selected_node, prepared)
+                changed = {
+                    key: value
+                    for key, value in output.items()
+                    if current.get(key) != value
+                }
+                selected_outgoing = outgoing_edges[selected_node.id]
+                if edge_observer is not None and not any(
+                    edge.control.type == "condition" for edge in selected_outgoing
+                ):
+                    observed_state = {**current, **changed}
+                    for observed_edge in selected_outgoing:
+                        await edge_observer(observed_edge, observed_state)
                 return {
-                    "value": {
-                        key: value
-                        for key, value in output.items()
-                        if current.get(key) != value
-                    },
+                    "value": changed,
                     "executed": [selected_node.id],
                 }
 
@@ -131,7 +144,7 @@ class LangGraphWorkflowCompiler:
                 }
                 graph.add_conditional_edges(
                     source.id,
-                    _conditional_router(conditional),
+                    _conditional_router(conditional, edge_observer),
                     route_map,
                 )
                 continue
@@ -148,13 +161,18 @@ class LangGraphWorkflowCompiler:
         return _CompiledWorkflow(graph.compile(checkpointer=checkpointer))
 
 
-def _conditional_router(edges: list[WorkflowEdge]) -> Callable[[_WorkflowState], str]:
+def _conditional_router(
+    edges: list[WorkflowEdge],
+    observer: WorkflowEdgeObserver | None = None,
+) -> Callable[[_WorkflowState], Awaitable[str]]:
     ordered = sorted(edges, key=lambda edge: edge.control.default)
 
-    def route(wrapped: _WorkflowState) -> str:
+    async def route(wrapped: _WorkflowState) -> str:
         state = wrapped["value"]
         for edge in ordered:
             if edge.control.default or _evaluate_expression(edge.control.expression or {}, state):
+                if observer is not None:
+                    await observer(edge, state)
                 return edge.control.route or edge.id
         raise ValueError("conditional route group has no matching or default route")
 

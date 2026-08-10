@@ -1,11 +1,23 @@
 {
   "additionalProperties": false,
   "properties": {
+    "candidate_subject_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Candidate Subject Ids",
+      "type": "array"
+    },
     "cost": {
       "default": 0,
       "minimum": 0,
       "title": "Cost",
       "type": "number"
+    },
+    "delivery_result": {
+      "additionalProperties": true,
+      "title": "Delivery Result",
+      "type": "object"
     },
     "detail": {
       "additionalProperties": true,
@@ -51,6 +63,40 @@
       ],
       "title": "Outcome",
       "type": "string"
+    },
+    "replacement_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Replacement Reason"
+    },
+    "run_result": {
+      "additionalProperties": true,
+      "title": "Run Result",
+      "type": "object"
+    },
+    "sandbox_result": {
+      "additionalProperties": true,
+      "title": "Sandbox Result",
+      "type": "object"
+    },
+    "scenario_id": {
+      "default": "global",
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "selected_subject_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Selected Subject Ids",
+      "type": "array"
     },
     "session_id": {
       "title": "Session Id",

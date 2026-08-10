@@ -9,8 +9,11 @@ x-app: &app
   env_file:
     - path: .env
       required: false
-  environment:
-    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
+  environment: &app-environment
+    APP_ENV: ${APP_ENV:-development}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # Runtime services must not inherit the schema-owner credential from .env.
+    DATABASE_URL: ""
     CONTROL_DATABASE_URL: postgresql+asyncpg://control_service:${CONTROL_DB_PASSWORD:-change-me-control}@postgres:5432/${POSTGRES_DB:-agent_factory}
     RUNTIME_DATABASE_URL: postgresql+asyncpg://runtime_service:${RUNTIME_DB_PASSWORD:-change-me-runtime}@postgres:5432/${POSTGRES_DB:-agent_factory}
     WORKER_DATABASE_URL: postgresql+asyncpg://worker_service:${WORKER_DB_PASSWORD:-change-me-worker}@postgres:5432/${POSTGRES_DB:-agent_factory}
@@ -149,6 +152,9 @@ services:
   migrate:
     <<: *app
     command: alembic upgrade head
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
     restart: "no"
     depends_on:
       database-init:
@@ -183,6 +189,9 @@ services:
   seed:
     <<: *app
     command: python -m backend.scripts.seed_development
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
     restart: "no"
     depends_on:
       migrate:
@@ -190,6 +199,7 @@ services:
 
   control-api:
     <<: *app
+    init: true
     command: uvicorn control_api.main:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:18106:8000"
@@ -214,6 +224,8 @@ services:
 
   runtime-api:
     <<: *app
+    init: true
+    stop_grace_period: 30s
     command: uvicorn runtime_api.main:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:18002:8000"
@@ -234,6 +246,7 @@ services:
 
   capability-worker:
     <<: *app
+    init: true
     command: uvicorn capability_worker.main:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:18003:8000"
@@ -254,6 +267,7 @@ services:
 
   agent-compiler:
     <<: *app
+    init: true
     command: python -m agent_compiler.main
     depends_on:
       migrate:
@@ -263,6 +277,7 @@ services:
     image: node:22-bookworm-slim
     working_dir: /web
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    init: true
     environment:
       CONTROL_PROXY_TARGET: http://control-api:8000
     volumes:
@@ -270,8 +285,14 @@ services:
       - web-node-modules:/web/node_modules
     ports:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-17700}:5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
     depends_on:
-      - control-api
+      control-api:
+        condition: service_healthy
 
 volumes:
   postgres-data:
