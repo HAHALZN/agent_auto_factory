@@ -80,27 +80,40 @@ class DeterministicRequirementExtractor:
         context: RequirementContextRevision | None,
     ) -> RequirementExtraction:
         active = context.active_facts() if context else {}
-        if "goal.business_outcome" in active:
-            return RequirementExtraction(
-                understanding={"business_goal": active["goal.business_outcome"].value},
-                facts=[],
+        steps = _explicit_business_steps(message)
+        goal = active.get("goal.business_outcome")
+        if goal is not None:
+            facts = (
+                [_steps_fact(steps)]
+                if steps and "goal.steps" not in active
+                else []
             )
+            return RequirementExtraction(
+                understanding={"business_goal": goal.value},
+                facts=facts,
+            )
+        normalized_goal = _normalize_business_goal(message)
+        facts = [
+            ExtractedFact(
+                key="goal.business_outcome",
+                value=normalized_goal,
+                value_type="string",
+                confidence=1.0,
+                status=RequirementFactStatus.CONFIRMED,
+            )
+        ]
+        if steps:
+            facts.append(_steps_fact(steps))
         return RequirementExtraction(
-            understanding={"business_goal": _normalize_business_goal(message)},
-            facts=[
-                ExtractedFact(
-                    key="goal.business_outcome",
-                    value=_normalize_business_goal(message),
-                    value_type="string",
-                    confidence=1.0,
-                    status=RequirementFactStatus.CONFIRMED,
-                )
-            ],
+            understanding={"business_goal": normalized_goal},
+            facts=facts,
         )
 
 
 def _normalize_business_goal(message: str) -> str:
     value = message.strip()
+    value = re.sub(r"^(?:你好|您好)[，,！!。\s]*", "", value)
+    value = re.split(r"[，,。；;]?\s*(?:包括|包含|步骤为)\s*", value, maxsplit=1)[0]
     value = re.sub(
         r"^(?:当前)?(?:我)?(?:只)?(?:想|希望|需要)(?:要)?(?:实现|创建|构建|做)(?:一个)?",
         "",
@@ -109,6 +122,27 @@ def _normalize_business_goal(message: str) -> str:
     value = re.sub(r"的(?=[\u4e00-\u9fff]+功能$)", "", value)
     value = re.sub(r"功能$", "", value).strip()
     return value or message.strip()
+
+
+def _explicit_business_steps(message: str) -> list[str]:
+    match = re.search(r"(?:包括|包含|步骤为)\s*([^。！？!?]+)", message)
+    if match is None:
+        return []
+    return [
+        item.strip(" ，,、；;。")
+        for item in re.split(r"[，,、；;]", match.group(1))
+        if item.strip(" ，,、；;。")
+    ]
+
+
+def _steps_fact(steps: list[str]) -> ExtractedFact:
+    return ExtractedFact(
+        key="goal.steps",
+        value=steps,
+        value_type="string_list",
+        confidence=1.0,
+        status=RequirementFactStatus.CONFIRMED,
+    )
 
 
 class AgentCreationOrchestrator:

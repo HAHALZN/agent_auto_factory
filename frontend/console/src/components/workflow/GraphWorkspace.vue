@@ -9,29 +9,38 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import { layoutWorkflowGraph, type RuntimeWorkflowFlow } from '../../adapters/runtime-workflow-graph'
 import { useRuntimeDebuggerStore } from '../../stores/runtime-debugger'
-import type { JsonObject, WorkflowDraftV2, WorkflowNodeV2 } from '../../types'
+import type { GraphCandidateViewV4, JsonObject, WorkflowDraftV2, WorkflowNodeV2 } from '../../types'
 import RuntimeNodeInspector from './RuntimeNodeInspector.vue'
 import RuntimeTimeline from './RuntimeTimeline.vue'
 import WorkflowNode from './WorkflowNode.vue'
 
-const props = defineProps<{ draft: WorkflowDraftV2; busy?: boolean; canRelease?: boolean; released?: boolean }>()
+const props = defineProps<{ draft?: WorkflowDraftV2 | null; candidate?: GraphCandidateViewV4 | null; busy?: boolean; canRelease?: boolean; released?: boolean }>()
 const version = defineModel<string>('version', { default: '1.0.0' })
 defineEmits<{ test: []; release: []; run: [] }>()
 
 const runtime = useRuntimeDebuggerStore()
-const { run, live, connected, selectedCheckpointId, displayNodeStates, displayEdgeStates, events, checkpoints, displayInterrupts, selectedState, stateDiff } = storeToRefs(runtime)
+const { run, live, connected, selectedCheckpointId, displayNodeStates, displayEdgeStates, events, checkpoints, displayInterrupts, selectedState, stateDiff, stageExecutions } = storeToRefs(runtime)
 const baseFlow = shallowRef<RuntimeWorkflowFlow>({ nodes: [], edges: [] })
 const layoutError = ref('')
 const selectedNode = ref<WorkflowNodeV2 | null>(null)
+const graph = computed(() => props.candidate?.candidate_graph ?? props.draft?.graph)
 
-watch(() => props.draft.graph, async (graph) => {
+watch(graph, async (currentGraph) => {
+  if (!currentGraph) return
   try {
-    baseFlow.value = await layoutWorkflowGraph(graph)
+    const changes = new Map((props.candidate?.node_changes ?? []).map((item) => [item.node_id, item.change]))
+    baseFlow.value = await layoutWorkflowGraph({
+      ...currentGraph,
+      nodes: currentGraph.nodes.map((node) => ({
+        ...node,
+        metadata: { ...node.metadata, candidate_change: changes.get(node.id) },
+      })),
+    })
     layoutError.value = ''
   } catch (cause) {
     layoutError.value = cause instanceof Error ? cause.message : '图布局失败'
   }
-}, { immediate: true })
+}, { immediate: true, deep: true })
 
 const flow = computed((): RuntimeWorkflowFlow => {
   const nodes = baseFlow.value.nodes.map((node) => ({
@@ -53,6 +62,7 @@ const flow = computed((): RuntimeWorkflowFlow => {
 })
 const selectedRuntime = computed(() => selectedNode.value ? displayNodeStates.value[`::${selectedNode.value.id}`] ?? null : null)
 const selectedInterrupt = computed(() => selectedNode.value ? displayInterrupts.value.find((item) => item.node_id === selectedNode.value?.id) ?? null : null)
+const selectedStageExecution = computed(() => selectedNode.value ? stageExecutions.value.find((item) => item.node_id === selectedNode.value?.id) ?? null : null)
 
 function selectNode(event: NodeMouseEvent): void {
   selectedNode.value = event.node.data.node as WorkflowNodeV2
@@ -72,13 +82,14 @@ function changeCheckpoint(checkpointId: string): void {
 <template>
   <section class="workflow-panel graph-workspace" aria-label="Graph 运行工作台">
     <header class="workflow-header">
-      <div class="workflow-title-stack"><small>Graph V3 Workspace</small><strong>{{ draft.graph.name }}</strong></div>
+      <div class="workflow-title-stack"><small>Graph V4 Workspace</small><strong>{{ graph?.name }}</strong></div>
       <div class="workflow-header-actions">
-        <span class="header-action"><GitBranch :size="14" />r{{ draft.graph.revision }}</span>
+        <span class="header-action"><GitBranch :size="14" />r{{ candidate?.committed_revision ?? graph?.revision }}</span>
+        <span v-if="candidate" class="candidate-pill">候选 · 待确认</span>
         <span v-if="run" class="runtime-connection" :class="{ connected }"><Radio :size="12" />{{ connected ? 'Live' : run.status }}</span>
-        <button class="header-action" :disabled="busy" @click="$emit('test')"><Play :size="14" />沙箱测试</button>
+        <button v-if="draft && !candidate" class="header-action" :disabled="busy" @click="$emit('test')"><Play :size="14" />沙箱测试</button>
         <button v-if="released" class="save-button" :disabled="busy" @click="$emit('run')"><Play :size="14" />运行</button>
-        <template v-else>
+        <template v-else-if="draft && !candidate">
           <input v-model="version" class="release-version-input" aria-label="发布版本号" :disabled="busy || !canRelease" />
           <button class="save-button" :disabled="busy || !canRelease" @click="$emit('release')"><Rocket :size="14" />发布</button>
         </template>
@@ -90,14 +101,14 @@ function changeCheckpoint(checkpointId: string): void {
         <option value="">最新状态</option>
         <option v-for="checkpoint in checkpoints" :key="checkpoint.checkpoint_id" :value="checkpoint.checkpoint_id">Step {{ checkpoint.step }} · {{ checkpoint.node_id }}</option>
       </select>
-      <span v-else>{{ draft.graph.nodes.length }} 节点 · {{ draft.graph.edges.length }} 连线</span>
+      <span v-else>{{ graph?.nodes.length ?? 0 }} 节点 · {{ graph?.edges.length ?? 0 }} 连线</span>
     </div>
     <div class="canvas-viewport">
       <div v-if="layoutError" class="graph-projection-error"><strong>无法展示 Graph</strong><span>{{ layoutError }}</span></div>
       <VueFlow v-else :nodes="flow.nodes" :edges="flow.edges" :nodes-connectable="false" :edges-updatable="false" :delete-key-code="null" fit-view-on-init :min-zoom="0.35" :max-zoom="1.8" @node-click="selectNode" @pane-click="selectedNode = null">
         <template #node-workflow="slotProps"><WorkflowNode :data="slotProps.data" /></template>
       </VueFlow>
-      <Transition name="inspector"><RuntimeNodeInspector v-if="selectedNode" :node="selectedNode" :runtime="selectedRuntime" :checkpoint-state="selectedState" :state-diff="stateDiff" :interrupt="selectedInterrupt" @close="selectedNode = null" @resume="resume" /></Transition>
+      <Transition name="inspector"><RuntimeNodeInspector v-if="selectedNode" :node="selectedNode" :runtime="selectedRuntime" :stage-execution="selectedStageExecution" :checkpoint-state="selectedState" :state-diff="stateDiff" :interrupt="selectedInterrupt" @close="selectedNode = null" @resume="resume" /></Transition>
     </div>
     <RuntimeTimeline v-if="run" :events="events" :checkpoints="checkpoints" :selected-checkpoint-id="selectedCheckpointId" :live="live" @checkpoint="runtime.selectCheckpoint" @live="runtime.returnLive" />
   </section>

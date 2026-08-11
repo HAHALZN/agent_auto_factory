@@ -1,6 +1,131 @@
 {
+  "$defs": {
+    "HumanTaskRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_policy": {
+          "$ref": "#/$defs/StageAcceptancePolicy"
+        },
+        "deadline_seconds": {
+          "anyOf": [
+            {
+              "maximum": 2592000,
+              "minimum": 60,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline Seconds"
+        },
+        "delegation_depth": {
+          "default": 0,
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Delegation Depth",
+          "type": "integer"
+        },
+        "input": {
+          "additionalProperties": true,
+          "title": "Input",
+          "type": "object"
+        },
+        "instructions": {
+          "default": "",
+          "maxLength": 8000,
+          "title": "Instructions",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        },
+        "partial_result": {
+          "additionalProperties": true,
+          "title": "Partial Result",
+          "type": "object"
+        },
+        "resume_context": {
+          "additionalProperties": true,
+          "title": "Resume Context",
+          "type": "object"
+        }
+      },
+      "required": [
+        "objective"
+      ],
+      "title": "HumanTaskRequest",
+      "type": "object"
+    },
+    "StageAcceptancePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_field": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Field"
+        },
+        "min_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Confidence"
+        }
+      },
+      "title": "StageAcceptancePolicy",
+      "type": "object"
+    },
+    "StageFailureCategory": {
+      "enum": [
+        "TRANSIENT_FAILURE",
+        "CAPABILITY_FAILURE",
+        "QUALITY_FAILURE",
+        "NO_CAPABILITY",
+        "POLICY_FAILURE"
+      ],
+      "title": "StageFailureCategory",
+      "type": "string"
+    }
+  },
   "additionalProperties": false,
   "properties": {
+    "delegation_request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HumanTaskRequest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "error": {
       "anyOf": [
         {
@@ -12,6 +137,17 @@
       ],
       "default": null,
       "title": "Error"
+    },
+    "failure_category": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StageFailureCategory"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "invocation_id": {
       "title": "Invocation Id",
@@ -32,7 +168,8 @@
     "status": {
       "enum": [
         "SUCCEEDED",
-        "FAILED"
+        "FAILED",
+        "DELEGATION_REQUIRED"
       ],
       "title": "Status",
       "type": "string"

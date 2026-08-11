@@ -66,6 +66,45 @@ class WorkflowDraftRecord(AlgorithmBase):
     )
 
 
+class WorkflowDraftRevisionRecord(AlgorithmBase):
+    __tablename__ = "workflow_draft_revisions_v4"
+    __table_args__ = (UniqueConstraint("session_id", "revision"),)
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("agent_sessions.id"), nullable=False, index=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    graph: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    graph_sha256: Mapped[str | None] = mapped_column(String(64))
+    created_from_patch_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), index=True)
+    created_by: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class GraphPatchRecord(AlgorithmBase):
+    __tablename__ = "graph_patches"
+    __table_args__ = (UniqueConstraint("session_id", "patch_sha256"),)
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("agent_sessions.id"), nullable=False, index=True
+    )
+    base_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    patch_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    operations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    validation_errors: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    supersedes_patch_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), index=True)
+    created_by_message_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
 class AgentSessionEventRecord(AlgorithmBase):
     __tablename__ = "agent_session_events"
     __table_args__ = (UniqueConstraint("session_id", "seq"),)

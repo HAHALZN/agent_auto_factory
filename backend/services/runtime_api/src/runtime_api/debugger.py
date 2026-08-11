@@ -15,6 +15,11 @@ from agent_contracts import (
     GraphNodeTask,
     GraphRunSnapshotView,
     GraphTopologyView,
+    ProviderResolutionCandidate,
+    StageExecutionAttempt,
+    StageExecutionListView,
+    StageExecutionView,
+    WorkflowNodeKind,
     WorkflowRunStatus,
 )
 from agent_contracts.base import JsonObject
@@ -110,7 +115,14 @@ async def snapshot(session: AsyncSession, run: WorkflowRunRecord) -> GraphRunSna
                 interrupt_id=run.waiting_node_id,
                 node_id=run.waiting_node_id,
                 checkpoint_id=run.latest_checkpoint_id,
-                value={"question": "该节点正在等待人工输入"},
+                value=(
+                    {
+                        "waiting_type": "human_task",
+                        "task_id": str(run.waiting_task_id),
+                    }
+                    if run.waiting_task_id
+                    else {"question": "该节点正在等待人工输入"}
+                ),
             )
         )
     return GraphRunSnapshotView(
@@ -172,6 +184,124 @@ def checkpoint_state(run: WorkflowRunRecord, checkpoint_id: str) -> GraphCheckpo
     raise KeyError("workflow checkpoint not found")
 
 
+async def stage_executions(
+    session: AsyncSession,
+    run: WorkflowRunRecord,
+) -> StageExecutionListView:
+    request = ExecuteWorkflowRunRequest.model_validate(run.execution_request)
+    records = list(
+        (
+            await session.scalars(
+                select(WorkflowRunEventRecord)
+                .where(WorkflowRunEventRecord.run_id == run.id)
+                .order_by(WorkflowRunEventRecord.sequence)
+            )
+        ).all()
+    )
+    views: list[StageExecutionView] = []
+    for node in request.graph.nodes:
+        if node.kind is not WorkflowNodeKind.BUSINESS_STAGE or node.stage is None:
+            continue
+        attempts: dict[int, StageExecutionAttempt] = {}
+        task_id: str | None = None
+        standard_output: JsonObject | None = None
+        rejected_candidates: list[JsonObject] = []
+        status = "IDLE"
+        for record in records:
+            if record.node_id != node.id:
+                continue
+            attempt_number = record.attempt or int(record.payload.get("attempt") or 1)
+            if record.event_type == "stage.providers_resolved":
+                raw_resolution = record.payload.get("resolution")
+                raw_rejected = (
+                    raw_resolution.get("rejected")
+                    if isinstance(raw_resolution, dict)
+                    else None
+                )
+                rejected_candidates = (
+                    [item for item in raw_rejected if isinstance(item, dict)]
+                    if isinstance(raw_rejected, list)
+                    else []
+                )
+            elif record.event_type == "stage.provider_selected":
+                raw_provider = record.payload.get("runtime_dependency_snapshot")
+                provider = (
+                    ProviderResolutionCandidate.model_validate(raw_provider)
+                    if isinstance(raw_provider, dict)
+                    else None
+                )
+                attempts[attempt_number] = StageExecutionAttempt(
+                    attempt=attempt_number,
+                    provider=provider,
+                    status="RUNNING",
+                )
+                status = "RUNNING"
+            elif record.event_type == "stage.provider_failed":
+                previous = attempts.get(attempt_number)
+                attempts[attempt_number] = StageExecutionAttempt(
+                    attempt=attempt_number,
+                    provider=previous.provider if previous else None,
+                    status="FAILED",
+                    failure_category=str(
+                        record.payload.get("failure_category") or "CAPABILITY_FAILURE"
+                    ),
+                    validation_errors=[str(record.payload.get("error") or "provider failed")],
+                    raw_output=_payload_object(record.payload, "raw_output"),
+                )
+                status = "RUNNING"
+            elif record.event_type == "stage.delegation_required":
+                previous = attempts.get(attempt_number)
+                raw_provider = record.payload.get("provider")
+                provider = (
+                    ProviderResolutionCandidate.model_validate(raw_provider)
+                    if isinstance(raw_provider, dict)
+                    else (previous.provider if previous else None)
+                )
+                attempts[attempt_number] = StageExecutionAttempt(
+                    attempt=attempt_number,
+                    provider=provider,
+                    status="DELEGATION_REQUIRED",
+                    raw_output=_payload_object(record.payload, "raw_output"),
+                )
+                status = "WAITING_EXTERNAL"
+            elif record.event_type in {"node.interrupted", "run.waiting_external"}:
+                task_id = record.task_id or str(record.payload.get("task_id") or "") or None
+                status = "WAITING_EXTERNAL"
+            elif record.event_type == "stage.succeeded":
+                raw_output = record.payload.get("output")
+                standard_output = raw_output if isinstance(raw_output, dict) else None
+                previous = attempts.get(attempt_number)
+                raw_provider = record.payload.get("provider")
+                provider = (
+                    ProviderResolutionCandidate.model_validate(raw_provider)
+                    if isinstance(raw_provider, dict)
+                    else (previous.provider if previous else None)
+                )
+                if provider is not None:
+                    attempts[attempt_number] = StageExecutionAttempt(
+                        attempt=attempt_number,
+                        provider=provider,
+                        status="SUCCEEDED",
+                        raw_output=_payload_object(record.payload, "raw_output"),
+                    )
+                status = "SUCCEEDED"
+        if run.status == WorkflowRunStatus.FAILED.value and status == "RUNNING":
+            status = "FAILED"
+        views.append(
+            StageExecutionView(
+                run_id=str(run.id),
+                stage_id=node.stage.id,
+                node_id=node.id,
+                status=status,
+                attempts=[attempts[key] for key in sorted(attempts)],
+                standard_output=standard_output,
+                human_task_id=task_id,
+                rejected_candidates=rejected_candidates,
+            )
+        )
+    return StageExecutionListView(executions=views)
+
+
 def _node_status(event_type: str) -> GraphNodeRuntimeStatus | None:
     return {
         "node.started": GraphNodeRuntimeStatus.RUNNING,
@@ -180,6 +310,11 @@ def _node_status(event_type: str) -> GraphNodeRuntimeStatus | None:
         "node.failed": GraphNodeRuntimeStatus.FAILED,
         "node.waiting_user": GraphNodeRuntimeStatus.INTERRUPTED,
         "node.interrupted": GraphNodeRuntimeStatus.INTERRUPTED,
+        "run.waiting_external": GraphNodeRuntimeStatus.INTERRUPTED,
+        "stage.provider_selected": GraphNodeRuntimeStatus.RUNNING,
+        "stage.provider_failed": GraphNodeRuntimeStatus.RUNNING,
+        "stage.delegation_required": GraphNodeRuntimeStatus.INTERRUPTED,
+        "stage.succeeded": GraphNodeRuntimeStatus.SUCCEEDED,
     }.get(event_type)
 
 

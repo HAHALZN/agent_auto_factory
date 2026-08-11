@@ -28,22 +28,13 @@ def _rls(table: str) -> None:
 
 
 def upgrade() -> None:
-    op.add_column(
-        "builds",
-        sa.Column("current_blueprint_revision", sa.Integer(), nullable=True),
-        schema="builder",
+    op.execute(
+        "ALTER TABLE builder.builds "
+        "ADD COLUMN IF NOT EXISTS current_blueprint_revision INTEGER"
     )
-    op.add_column(
-        "builds",
-        sa.Column(
-            "construction_state",
-            postgresql.JSONB(astext_type=sa.Text()),
-            nullable=False,
-            server_default=sa.text(
-                '\'{"phase": "PROPOSE_BLUEPRINT", "blueprint_revision": 0}\'::jsonb'
-            ),
-        ),
-        schema="builder",
+    op.execute(
+        "ALTER TABLE builder.builds ADD COLUMN IF NOT EXISTS construction_state JSONB "
+        "NOT NULL DEFAULT '{\"phase\": \"PROPOSE_BLUEPRINT\", \"blueprint_revision\": 0}'::jsonb"
     )
     op.create_table(
         "blueprint_revisions",
@@ -121,31 +112,27 @@ def upgrade() -> None:
         ["build_id"],
         schema="builder",
     )
-    op.add_column(
-        "edit_proposals",
-        sa.Column("scope_type", sa.String(30), nullable=False, server_default="manifest"),
-        schema="builder",
+    op.execute(
+        "ALTER TABLE builder.edit_proposals "
+        "ADD COLUMN IF NOT EXISTS scope_type VARCHAR(30) NOT NULL DEFAULT 'manifest'"
     )
-    op.add_column(
-        "edit_proposals", sa.Column("scope_id", sa.String(200), nullable=True), schema="builder"
+    op.execute(
+        "ALTER TABLE builder.edit_proposals "
+        "ADD COLUMN IF NOT EXISTS scope_id VARCHAR(200)"
     )
-    op.add_column(
-        "edit_proposals",
-        sa.Column("candidate_artifact", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-        schema="builder",
+    op.execute(
+        "ALTER TABLE builder.edit_proposals "
+        "ADD COLUMN IF NOT EXISTS candidate_artifact JSONB"
     )
-    op.add_column(
-        "design_messages",
-        sa.Column("blueprint_revision", sa.Integer(), nullable=False, server_default="0"),
-        schema="builder",
+    op.execute(
+        "ALTER TABLE builder.design_messages "
+        "ADD COLUMN IF NOT EXISTS blueprint_revision INTEGER NOT NULL DEFAULT 0"
     )
-    op.add_column(
-        "design_messages", sa.Column("block_id", sa.String(200), nullable=True), schema="builder"
+    op.execute(
+        "ALTER TABLE builder.design_messages ADD COLUMN IF NOT EXISTS block_id VARCHAR(200)"
     )
-    op.add_column(
-        "design_messages",
-        sa.Column("block_revision", sa.Integer(), nullable=True),
-        schema="builder",
+    op.execute(
+        "ALTER TABLE builder.design_messages ADD COLUMN IF NOT EXISTS block_revision INTEGER"
     )
     _rls("blueprint_revisions")
     _rls("block_subgraph_revisions")

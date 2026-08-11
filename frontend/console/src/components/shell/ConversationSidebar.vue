@@ -2,6 +2,7 @@
 import {
   Bot,
   Braces,
+  ClipboardList,
   ChevronDown,
   ChevronRight,
   Ellipsis,
@@ -42,6 +43,7 @@ const navItems = computed(() => [
   { id: 'my-agents', label: t('navigation.myAgents'), icon: Bot },
   { id: 'templates', label: t('navigation.templates'), icon: Sparkles },
   { id: 'capabilities', label: t('navigation.capabilities'), icon: Braces },
+  { id: 'human-tasks', label: t('navigation.humanTasks'), icon: ClipboardList },
 ])
 
 function agentsForProject(project: ProjectAsset): AgentAsset[] {

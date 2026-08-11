@@ -38,7 +38,13 @@ class StructuredRequirementExtractor:
                             "user explicitly stated them; otherwise mark them proposed. Keep the "
                             "understanding concise and in the user's language. Facts quoted or "
                             "paraphrased from the message use source_type=user; do not claim model "
-                            "inferences as user facts."
+                            "inferences as user facts. Explicit ordered business stages introduced "
+                            "by list syntax such as 包括, 包含, or 步骤为 must be recorded in "
+                            "goal.steps as an ordered string_list. For example, '包括论文爬取，"
+                            "论文理解，论文存储' means the ordered goal.steps values are "
+                            "论文爬取, 论文理解, and 论文存储. "
+                            "These are business stages, never capability IDs or technical graph "
+                            "nodes. Do not infer any stage the user did not state."
                         ),
                     },
                     {

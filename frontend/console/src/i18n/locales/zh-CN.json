@@ -13,6 +13,7 @@
     "myAgents": "我的 Agent",
     "templates": "Agent 模板",
     "capabilities": "能力中心",
+    "humanTasks": "人工任务池",
     "projects": "项目",
     "projectMore": "项目更多操作",
     "createInProject": "在项目中创建 Agent",

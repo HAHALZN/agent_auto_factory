@@ -9,7 +9,6 @@ from agent_contracts import (
     RequirementFact,
     RequirementFactSource,
     RequirementFactStatus,
-    WorkflowNodeKind,
 )
 from algorithm_core.v2_catalog import CapabilityCatalogProjection
 from algorithm_core.v2_planning import CandidateRetriever, GoalCompiler, GraphPlanner
@@ -172,7 +171,7 @@ async def test_retrieval_applies_budget_and_latency_as_hard_constraints() -> Non
 
 
 @pytest.mark.asyncio
-async def test_beam_search_respects_field_dependencies_and_inserts_runtime_approval() -> None:
+async def test_beam_search_compiles_capabilities_into_business_stages() -> None:
     fetch = _capability("source.fetch", provides=["document"])
     publish = _capability(
         "report.publish",
@@ -196,18 +195,43 @@ async def test_beam_search_respects_field_dependencies_and_inserts_runtime_appro
         permissions=frozenset(),
     )
 
-    assert [node.kind for node in draft.graph.nodes] == [
-        WorkflowNodeKind.START,
-        WorkflowNodeKind.CAPABILITY,
-        WorkflowNodeKind.HUMAN_TASK,
-        WorkflowNodeKind.CAPABILITY,
-        WorkflowNodeKind.END,
-    ]
-    assert draft.graph.nodes[1].ref is not None
-    assert draft.graph.nodes[1].ref.id == fetch.id
-    assert draft.graph.nodes[3].ref is not None
-    assert draft.graph.nodes[3].ref.id == publish.id
+    assert [node.kind for node in draft.graph.nodes] == ["START", "BUSINESS_STAGE", "END"]
+    assert draft.graph.schema_version == "workflow.graph.v4"
+    assert draft.graph.nodes[1].stage is not None
+    assert draft.graph.nodes[1].stage.execution_policy.mode.value == (
+        "AUTO_WITH_HUMAN_FALLBACK"
+    )
+    assert draft.graph.nodes[1].stage.execution_policy.max_automation_attempts == 3
+    assert draft.graph.metadata["provider_catalog_used_for_topology"] is False
+    assert not draft.capability_refs
     assert not draft.validation_errors
+
+
+@pytest.mark.asyncio
+async def test_low_reliability_provider_keeps_human_fallback() -> None:
+    capability = _capability("report.generate", provides=["report"])
+    capability.risk.reliability = 0.6
+    context = RequirementContextRevision(
+        session_id="session-low-reliability",
+        revision=1,
+        facts=[
+            _fact("goal.business_outcome", "generate report"),
+            _fact("output.fields", ["report"], "string_list"),
+        ],
+    )
+
+    draft = await GraphPlanner(CapabilityCatalogProjection([capability])).plan(
+        session_id=context.session_id,
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+
+    assert draft.graph.nodes[1].stage is not None
+    assert (
+        draft.graph.nodes[1].stage.execution_policy.mode.value
+        == "AUTO_WITH_HUMAN_FALLBACK"
+    )
 
 
 @pytest.mark.asyncio
@@ -238,13 +262,18 @@ async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_res
     assert review.pending_decision.fact_key == "input.document"
     assert review.pending_decision.input_placeholder == "请输入document"
     assert review.items[0].status.value == "needs_input"
-    with pytest.raises(ValueError, match="no eligible capability composition"):
-        await planner.plan(
-            session_id="session-preview",
-            workspace_id="workspace-1",
-            context=context,
-            permissions=frozenset(),
-        )
+    draft = await planner.plan(
+        session_id="session-preview",
+        workspace_id="workspace-1",
+        context=context,
+        permissions=frozenset(),
+    )
+    assert draft.graph.schema_version == "workflow.graph.v4"
+    assert draft.graph.nodes[1].kind == "BUSINESS_STAGE"
+    assert draft.graph.nodes[1].stage is not None
+    assert draft.graph.nodes[1].stage.execution_policy.mode.value == (
+        "AUTO_WITH_HUMAN_FALLBACK"
+    )
 
 
 @pytest.mark.asyncio
@@ -503,9 +532,9 @@ async def test_graph_planner_preserves_parallel_dependencies_with_an_explicit_jo
         permissions=frozenset(),
     )
 
-    join = next(node for node in draft.graph.nodes if node.kind is WorkflowNodeKind.JOIN)
+    join = next(node for node in draft.graph.nodes if node.kind == "JOIN")
     incoming = {edge.source for edge in draft.graph.edges if edge.target == join.id}
     outgoing = {edge.target for edge in draft.graph.edges if edge.source == join.id}
-    assert incoming == {"step_2_quality", "step_3_risk"}
-    assert outgoing == {"step_4_report"}
+    assert incoming == {"stage_2_risk", "stage_3_quality"}
+    assert outgoing == {"stage_4_report"}
     assert not draft.validation_errors

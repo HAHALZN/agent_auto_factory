@@ -34,7 +34,6 @@ INITIAL_TABLE_KEYS = (
     "platform.organizations",
     "platform.workspaces",
     "platform.users",
-    "platform.memberships",
     "registry.capabilities",
     *(f"{schema}.{table}" for schema, table in RLS_TABLES),
 )

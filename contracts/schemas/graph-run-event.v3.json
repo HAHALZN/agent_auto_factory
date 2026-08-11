@@ -5,6 +5,7 @@
         "QUEUED",
         "RUNNING",
         "WAITING_USER",
+        "WAITING_EXTERNAL",
         "SUCCEEDED",
         "FAILED",
         "CANCELLED"
@@ -136,7 +137,13 @@
         "checkpoint.created",
         "run.succeeded",
         "run.failed",
-        "run.cancelled"
+        "run.cancelled",
+        "run.waiting_external",
+        "stage.providers_resolved",
+        "stage.provider_selected",
+        "stage.provider_failed",
+        "stage.delegation_required",
+        "stage.succeeded"
       ],
       "title": "Type",
       "type": "string"

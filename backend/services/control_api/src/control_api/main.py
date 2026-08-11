@@ -26,12 +26,15 @@ from agent_contracts import (
     AgentView,
     AnalyzeAgentAssetsRequest,
     ApproveAgentDraftRevisionRequest,
+    AssignHumanTaskRequest,
     CapabilityCatalogView,
     CapabilityPackageLock,
     CapabilityPackageSpec,
+    ClaimHumanTaskRequest,
     CompileAgentDraftRequest,
     CompileProjectSolutionRequest,
     ConfirmAgentSolutionRequest,
+    ConfirmGraphPatchRequest,
     ConfirmProjectSolutionRequest,
     CreateAgentDraftRequest,
     CreateAgentEntrypointRunRequest,
@@ -44,31 +47,47 @@ from agent_contracts import (
     DiffAgentVersionsRequest,
     ExecuteWorkflowRunRequest,
     ExecuteWorkflowSandboxRequest,
+    GraphCandidateView,
     GraphCheckpointListView,
     GraphCheckpointStateView,
+    GraphPatch,
     GraphRunEventsView,
     GraphRunSnapshotView,
     GraphTopologyView,
+    HumanTaskListView,
+    HumanTaskSubmissionRequest,
+    HumanTaskView,
     LocalTokenRequest,
     LocalTokenResponse,
     MatchProjectSolutionsRequest,
     PendingDecision,
+    Permission,
     PlanningFeedback,
     ProjectRelease,
     ProjectSolutionCandidates,
     ProjectSolutionRevision,
     ProjectSolutionView,
+    ProposeGraphPatchRequest,
     RegisterCapabilityPackageRequest,
+    ReleaseHumanTaskRequest,
     ResumeGraphRunRequest,
     ResumeWorkflowRunRequest,
+    RevertWorkflowRevisionRequest,
     Role,
+    StageExecutionListView,
+    StageExecutionPolicy,
+    UnassignHumanTaskRequest,
+    UpdateWorkspaceStagePolicyRequest,
     WorkflowDraft,
+    WorkflowDraftRevision,
     WorkflowGraph,
+    WorkflowGraphV4,
     WorkflowNodeRef,
     WorkflowReleaseView,
     WorkflowRunEventsView,
     WorkflowRunView,
     WorkflowSandboxRunView,
+    WorkspaceStagePolicy,
     content_sha256,
 )
 from agent_sdk.artifacts import ArtifactObjectStore
@@ -92,6 +111,7 @@ from agent_sdk.db.models import (
     ProjectSolutionRevisionRecord,
     User,
     WorkflowReleaseRecord,
+    WorkspaceStagePolicyRecord,
 )
 from agent_sdk.idempotency import RedisIdempotencyMiddleware
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
@@ -221,6 +241,73 @@ async def logout(response: Response) -> None:
     response.delete_cookie("agent_factory_workspace", path="/")
 
 
+@app.get("/api/v4/workspaces/{workspace_id}/stage-policy", response_model=WorkspaceStagePolicy)
+async def get_workspace_stage_policy(
+    workspace_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkspaceStagePolicy:
+    if workspace_id != principal.workspace_id:
+        raise HTTPException(status_code=403, detail="workspace scope mismatch")
+    async with database.session(workspace_id=workspace_id) as session:
+        record = await session.scalar(
+            select(WorkspaceStagePolicyRecord).where(
+                WorkspaceStagePolicyRecord.workspace_id == workspace_id
+            )
+        )
+        if record is None:
+            return WorkspaceStagePolicy(
+                workspace_id=str(workspace_id), policy=StageExecutionPolicy()
+            )
+        return WorkspaceStagePolicy(
+            workspace_id=str(workspace_id),
+            policy=record.policy,
+            version=record.version,
+            updated_by=str(record.updated_by),
+            updated_at=record.updated_at,
+        )
+
+
+@app.put("/api/v4/workspaces/{workspace_id}/stage-policy", response_model=WorkspaceStagePolicy)
+async def update_workspace_stage_policy(
+    workspace_id: UUID,
+    request: UpdateWorkspaceStagePolicyRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkspaceStagePolicy:
+    if workspace_id != principal.workspace_id:
+        raise HTTPException(status_code=403, detail="workspace scope mismatch")
+    _require_role(principal, Role.PLATFORM_ADMIN)
+    async with database.session(workspace_id=workspace_id) as session:
+        record = await session.scalar(
+            select(WorkspaceStagePolicyRecord)
+            .where(WorkspaceStagePolicyRecord.workspace_id == workspace_id)
+            .with_for_update()
+        )
+        if record is None:
+            if request.expected_version is not None:
+                raise HTTPException(status_code=409, detail="workspace Stage policy is stale")
+            record = WorkspaceStagePolicyRecord(
+                workspace_id=workspace_id,
+                policy=request.policy.model_dump(mode="json"),
+                version=1,
+                updated_by=principal.user_id,
+            )
+            session.add(record)
+        else:
+            if request.expected_version != record.version:
+                raise HTTPException(status_code=409, detail="workspace Stage policy is stale")
+            record.policy = request.policy.model_dump(mode="json")
+            record.version += 1
+            record.updated_by = principal.user_id
+        await session.flush()
+        return WorkspaceStagePolicy(
+            workspace_id=str(workspace_id),
+            policy=record.policy,
+            version=record.version,
+            updated_by=str(record.updated_by),
+            updated_at=record.updated_at,
+        )
+
+
 async def _service_request(
     *,
     principal: Principal,
@@ -251,7 +338,8 @@ async def _service_request(
         workspace_id=str(principal.workspace_id),
         settings=settings,
         actor_subject=principal.subject,
-        permissions=sorted(role.value for role in principal.roles),
+        actor_user_id=principal.user_id,
+        permissions=_principal_permission_values(principal),
     )
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=3.0)) as client:
@@ -1242,6 +1330,23 @@ async def _agent_execution_request(
                     detail=f"Locked Capability Package hash changed: {package_id}",
                 )
             packages.append(package)
+        if any(graph.schema_version == "workflow.graph.v3" for graph in version.workflow_graphs):
+            dynamic_records = list(
+                (
+                    await session.scalars(
+                        select(CapabilityPackageRecord).where(
+                            CapabilityPackageRecord.workspace_id == principal.workspace_id,
+                            CapabilityPackageRecord.status.in_(["verified", "stable"]),
+                        )
+                    )
+                ).all()
+            )
+            known_packages = {(item.id, item.version) for item in packages}
+            for record in dynamic_records:
+                package = CapabilityPackageSpec.model_validate(record.package)
+                if (package.id, package.version) not in known_packages:
+                    packages.append(package)
+                    known_packages.add((package.id, package.version))
     try:
         return build_agent_execution_request(
             version,
@@ -1250,7 +1355,7 @@ async def _agent_execution_request(
             entrypoint_id=request.entrypoint_id,
             input=request.input,
             packages=packages,
-            actor_permissions=sorted(role.value for role in principal.roles),
+            actor_permissions=_principal_permission_values(principal),
             source_package_sha256=source_package_sha256,
             source_object_key=source_object_key,
         )
@@ -1387,6 +1492,114 @@ async def stream_agent_session_turn(
     )
 
 
+@app.post(
+    "/api/v4/agent-sessions/{session_id}/graph-patches",
+    response_model=GraphCandidateView,
+    status_code=201,
+)
+async def propose_graph_patch(
+    session_id: UUID,
+    request: ProposeGraphPatchRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> GraphCandidateView:
+    if any(operation.op == "SET_STAGE_POLICY_OVERRIDE" for operation in request.operations):
+        _require_permission(principal, Permission.STAGE_POLICY_OVERRIDE)
+    return GraphCandidateView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="algorithm",
+            method="POST",
+            path=f"/internal/v4/agent-sessions/{session_id}/graph-patches",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.get(
+    "/api/v4/agent-sessions/{session_id}/graph-candidate",
+    response_model=GraphCandidateView,
+)
+async def get_graph_candidate(
+    session_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> GraphCandidateView:
+    return GraphCandidateView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="algorithm",
+            method="GET",
+            path=f"/internal/v4/agent-sessions/{session_id}/graph-candidate",
+        )
+    )
+
+
+@app.post(
+    "/api/v4/agent-sessions/{session_id}/graph-patches/{patch_id}/confirm",
+    response_model=WorkflowDraftRevision,
+)
+async def confirm_graph_patch(
+    session_id: UUID,
+    patch_id: UUID,
+    request: ConfirmGraphPatchRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowDraftRevision:
+    return WorkflowDraftRevision.model_validate(
+        await _service_request(
+            principal=principal,
+            service="algorithm",
+            method="POST",
+            path=(
+                f"/internal/v4/agent-sessions/{session_id}/"
+                f"graph-patches/{patch_id}/confirm"
+            ),
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.post(
+    "/api/v4/agent-sessions/{session_id}/graph-patches/{patch_id}/reject",
+    response_model=GraphPatch,
+)
+async def reject_graph_patch(
+    session_id: UUID,
+    patch_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> GraphPatch:
+    return GraphPatch.model_validate(
+        await _service_request(
+            principal=principal,
+            service="algorithm",
+            method="POST",
+            path=(
+                f"/internal/v4/agent-sessions/{session_id}/"
+                f"graph-patches/{patch_id}/reject"
+            ),
+            payload={},
+        )
+    )
+
+
+@app.post(
+    "/api/v4/agent-sessions/{session_id}/revisions/revert",
+    response_model=WorkflowDraftRevision,
+)
+async def revert_workflow_revision(
+    session_id: UUID,
+    request: RevertWorkflowRevisionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowDraftRevision:
+    return WorkflowDraftRevision.model_validate(
+        await _service_request(
+            principal=principal,
+            service="algorithm",
+            method="POST",
+            path=f"/internal/v4/agent-sessions/{session_id}/revisions/revert",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
 @app.post("/api/v2/agent-sessions/{session_id}/decisions", response_model=AgentSessionView)
 async def decide_agent_session(
     session_id: UUID,
@@ -1452,9 +1665,13 @@ async def run_workflow_draft_sandbox(
             detail="Workflow Draft must be complete before sandbox execution",
         )
     packages = (
-        await _resolve_capability_packages(
-            principal=principal,
-            references=draft.capability_refs,
+        (
+            await _executable_catalog_packages(principal=principal)
+            if draft.graph.schema_version == "workflow.graph.v3"
+            else await _resolve_capability_packages(
+                principal=principal,
+                references=draft.capability_refs,
+            )
         )
         if request.mode == "referenced_capabilities"
         else []
@@ -1468,7 +1685,7 @@ async def run_workflow_draft_sandbox(
             workspace_id=str(principal.workspace_id),
             draft=draft,
             packages=packages,
-            actor_permissions=sorted(role.value for role in principal.roles),
+            actor_permissions=_principal_permission_values(principal),
             input=request.input,
             mode=request.mode,
         ).model_dump(mode="json"),
@@ -1625,11 +1842,9 @@ async def run_workflow_release(
     request: CreateWorkflowRunRequest,
     principal: Annotated[Principal, Depends(authenticated_principal)],
 ) -> WorkflowRunView:
-    return await _start_workflow_run(
-        release_id=release_id,
-        request=request,
-        principal=principal,
-        runtime_api_version="v2",
+    raise HTTPException(
+        status_code=410,
+        detail="legacy workflow graph execution is gone; use the V4 run API",
     )
 
 
@@ -1656,7 +1871,7 @@ async def _start_workflow_run(
             release=release,
             graph=graph,
             packages=packages,
-            actor_permissions=sorted(role.value for role in principal.roles),
+            actor_permissions=_principal_permission_values(principal),
             input=request.input,
             entrypoint_id=request.entrypoint_id,
         ).model_dump(mode="json"),
@@ -1786,7 +2001,26 @@ async def run_graph_release(
     )
 
 
-@app.get("/api/v3/runs/{run_id}", response_model=WorkflowRunView)
+@app.post(
+    "/api/v4/workflow-releases/{release_id}/runs",
+    response_model=WorkflowRunView,
+    status_code=202,
+)
+async def run_v4_graph_release(
+    release_id: UUID,
+    request: CreateWorkflowRunRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> WorkflowRunView:
+    return await _start_workflow_run(
+        release_id=release_id,
+        request=request,
+        principal=principal,
+        runtime_api_version="v3",
+    )
+
+
+@app.get("/api/v4/runs/{run_id}", response_model=WorkflowRunView)
+@app.get("/api/v3/runs/{run_id}", response_model=WorkflowRunView, deprecated=True)
 async def get_graph_run(
     run_id: UUID,
     principal: Annotated[Principal, Depends(authenticated_principal)],
@@ -1803,7 +2037,8 @@ async def get_graph_run(
     )
 
 
-@app.get("/api/v3/runs/{run_id}/graph", response_model=GraphTopologyView)
+@app.get("/api/v4/runs/{run_id}/graph", response_model=GraphTopologyView)
+@app.get("/api/v3/runs/{run_id}/graph", response_model=GraphTopologyView, deprecated=True)
 async def get_graph_run_topology(
     run_id: UUID,
     principal: Annotated[Principal, Depends(authenticated_principal)],
@@ -1820,7 +2055,8 @@ async def get_graph_run_topology(
     )
 
 
-@app.get("/api/v3/runs/{run_id}/snapshot", response_model=GraphRunSnapshotView)
+@app.get("/api/v4/runs/{run_id}/snapshot", response_model=GraphRunSnapshotView)
+@app.get("/api/v3/runs/{run_id}/snapshot", response_model=GraphRunSnapshotView, deprecated=True)
 async def get_graph_run_snapshot(
     run_id: UUID,
     principal: Annotated[Principal, Depends(authenticated_principal)],
@@ -1837,7 +2073,12 @@ async def get_graph_run_snapshot(
     )
 
 
-@app.get("/api/v3/runs/{run_id}/checkpoints", response_model=GraphCheckpointListView)
+@app.get("/api/v4/runs/{run_id}/checkpoints", response_model=GraphCheckpointListView)
+@app.get(
+    "/api/v3/runs/{run_id}/checkpoints",
+    response_model=GraphCheckpointListView,
+    deprecated=True,
+)
 async def get_graph_run_checkpoints(
     run_id: UUID,
     principal: Annotated[Principal, Depends(authenticated_principal)],
@@ -1855,8 +2096,13 @@ async def get_graph_run_checkpoints(
 
 
 @app.get(
+    "/api/v4/runs/{run_id}/checkpoints/{checkpoint_id}/state",
+    response_model=GraphCheckpointStateView,
+)
+@app.get(
     "/api/v3/runs/{run_id}/checkpoints/{checkpoint_id}/state",
     response_model=GraphCheckpointStateView,
+    deprecated=True,
 )
 async def get_graph_run_checkpoint_state(
     run_id: UUID,
@@ -1875,7 +2121,8 @@ async def get_graph_run_checkpoint_state(
     )
 
 
-@app.post("/api/v3/runs/{run_id}/resume", response_model=WorkflowRunView)
+@app.post("/api/v4/runs/{run_id}/resume", response_model=WorkflowRunView)
+@app.post("/api/v3/runs/{run_id}/resume", response_model=WorkflowRunView, deprecated=True)
 async def resume_graph_runtime(
     run_id: UUID,
     request: ResumeGraphRunRequest,
@@ -1894,7 +2141,8 @@ async def resume_graph_runtime(
     )
 
 
-@app.post("/api/v3/runs/{run_id}/cancel", response_model=WorkflowRunView)
+@app.post("/api/v4/runs/{run_id}/cancel", response_model=WorkflowRunView)
+@app.post("/api/v3/runs/{run_id}/cancel", response_model=WorkflowRunView, deprecated=True)
 async def cancel_graph_runtime(
     run_id: UUID,
     principal: Annotated[Principal, Depends(authenticated_principal)],
@@ -1912,7 +2160,176 @@ async def cancel_graph_runtime(
     )
 
 
-@app.get("/api/v3/runs/{run_id}/events")
+@app.get("/api/v4/human-tasks", response_model=HumanTaskListView)
+@app.get("/api/v3/human-tasks", response_model=HumanTaskListView, deprecated=True)
+async def list_human_tasks(
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+    scope: str = "available",
+) -> HumanTaskListView:
+    _require_permission(principal, Permission.HUMAN_TASK_VIEW)
+    if scope not in {"available", "mine", "all"}:
+        raise HTTPException(
+            status_code=422,
+            detail="human task scope must be available, mine, or all",
+        )
+    return HumanTaskListView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/human-tasks?scope={scope}",
+            business_task_id="human-task",
+        )
+    )
+
+
+@app.get(
+    "/api/v4/runs/{run_id}/stage-executions",
+    response_model=StageExecutionListView,
+)
+@app.get(
+    "/api/v3/runs/{run_id}/stage-executions",
+    response_model=StageExecutionListView,
+    deprecated=True,
+)
+async def get_stage_executions(
+    run_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> StageExecutionListView:
+    _require_permission(principal, Permission.HUMAN_TASK_VIEW)
+    return StageExecutionListView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/runs/{run_id}/stage-executions",
+            business_task_id="workflow-run",
+        )
+    )
+
+
+@app.get("/api/v4/human-tasks/{task_id}", response_model=HumanTaskView)
+@app.get("/api/v3/human-tasks/{task_id}", response_model=HumanTaskView, deprecated=True)
+async def get_human_task(
+    task_id: UUID,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> HumanTaskView:
+    _require_permission(principal, Permission.HUMAN_TASK_VIEW)
+    return HumanTaskView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="GET",
+            path=f"/internal/v3/human-tasks/{task_id}",
+            business_task_id="human-task",
+        )
+    )
+
+
+@app.post("/api/v4/human-tasks/{task_id}/claim", response_model=HumanTaskView)
+@app.post("/api/v3/human-tasks/{task_id}/claim", response_model=HumanTaskView, deprecated=True)
+async def claim_human_task(
+    task_id: UUID,
+    request: ClaimHumanTaskRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> HumanTaskView:
+    _require_permission(principal, Permission.HUMAN_TASK_CLAIM)
+    return HumanTaskView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="POST",
+            path=f"/internal/v3/human-tasks/{task_id}/claim",
+            business_task_id="human-task",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.post("/api/v4/human-tasks/{task_id}/assign", response_model=HumanTaskView)
+async def assign_human_task(
+    task_id: UUID,
+    request: AssignHumanTaskRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> HumanTaskView:
+    _require_permission(principal, Permission.HUMAN_TASK_ASSIGN)
+    return HumanTaskView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="POST",
+            path=f"/internal/v4/human-tasks/{task_id}/assign",
+            business_task_id="human-task",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.post("/api/v4/human-tasks/{task_id}/unassign", response_model=HumanTaskView)
+async def unassign_human_task(
+    task_id: UUID,
+    request: UnassignHumanTaskRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> HumanTaskView:
+    _require_permission(principal, Permission.HUMAN_TASK_ASSIGN)
+    return HumanTaskView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="POST",
+            path=f"/internal/v4/human-tasks/{task_id}/unassign",
+            business_task_id="human-task",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.post("/api/v4/human-tasks/{task_id}/release", response_model=HumanTaskView)
+@app.post("/api/v3/human-tasks/{task_id}/release", response_model=HumanTaskView, deprecated=True)
+async def release_human_task(
+    task_id: UUID,
+    request: ReleaseHumanTaskRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> HumanTaskView:
+    _require_permission(principal, Permission.HUMAN_TASK_CLAIM)
+    return HumanTaskView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="POST",
+            path=f"/internal/v3/human-tasks/{task_id}/release",
+            business_task_id="human-task",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.post("/api/v4/human-tasks/{task_id}/submissions", response_model=HumanTaskView)
+@app.post(
+    "/api/v3/human-tasks/{task_id}/submissions",
+    response_model=HumanTaskView,
+    deprecated=True,
+)
+async def submit_human_task(
+    task_id: UUID,
+    request: HumanTaskSubmissionRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> HumanTaskView:
+    _require_permission(principal, Permission.HUMAN_TASK_SUBMIT)
+    return HumanTaskView.model_validate(
+        await _service_request(
+            principal=principal,
+            service="runtime",
+            method="POST",
+            path=f"/internal/v3/human-tasks/{task_id}/submissions",
+            business_task_id="human-task",
+            payload=request.model_dump(mode="json"),
+        )
+    )
+
+
+@app.get("/api/v4/runs/{run_id}/events")
+@app.get("/api/v3/runs/{run_id}/events", deprecated=True)
 async def stream_graph_run_events(
     run_id: UUID,
     request: Request,
@@ -2097,7 +2514,7 @@ async def _load_release_execution(
     *,
     principal: Principal,
     release_id: UUID,
-) -> tuple[WorkflowReleaseView, WorkflowGraph, list[CapabilityPackageSpec]]:
+) -> tuple[WorkflowReleaseView, WorkflowGraph | WorkflowGraphV4, list[CapabilityPackageSpec]]:
     async with database.session(workspace_id=principal.workspace_id) as session:
         record = await session.scalar(
             select(WorkflowReleaseRecord).where(
@@ -2107,7 +2524,11 @@ async def _load_release_execution(
         )
         if record is None:
             raise HTTPException(status_code=404, detail="workflow release not found")
-        graph = WorkflowGraph.model_validate(record.graph)
+        graph = (
+            WorkflowGraphV4.model_validate(record.graph)
+            if record.graph.get("schema_version") == "workflow.graph.v4"
+            else WorkflowGraph.model_validate(record.graph)
+        )
         release = WorkflowReleaseView(
             id=str(record.id),
             draft_id=record.draft_id,
@@ -2146,6 +2567,25 @@ async def _load_release_execution(
                     detail=f"Capability Package hash mismatch: {locked.id}@{locked.version}",
                 )
             packages.append(package)
+        if graph.schema_version == "workflow.graph.v3" and any(
+            node.kind.value == "business_stage" for node in graph.nodes
+        ):
+            records = list(
+                (
+                    await session.scalars(
+                        select(CapabilityPackageRecord).where(
+                            CapabilityPackageRecord.workspace_id == principal.workspace_id,
+                            CapabilityPackageRecord.status.in_(["verified", "stable"]),
+                        )
+                    )
+                ).all()
+            )
+            known = {(item.id, item.version) for item in packages}
+            for package_record in records:
+                package = CapabilityPackageSpec.model_validate(package_record.package)
+                if (package.id, package.version) not in known:
+                    packages.append(package)
+                    known.add((package.id, package.version))
     if not release.package_lock and release.capability_lock:
         raise HTTPException(
             status_code=409,
@@ -2214,8 +2654,40 @@ async def _resolve_capability_packages(
     return list(selected.values())
 
 
+async def _executable_catalog_packages(
+    *,
+    principal: Principal,
+) -> list[CapabilityPackageSpec]:
+    async with database.session(workspace_id=principal.workspace_id) as session:
+        records = list(
+            (
+                await session.scalars(
+                    select(CapabilityPackageRecord).where(
+                        CapabilityPackageRecord.workspace_id == principal.workspace_id,
+                        CapabilityPackageRecord.status.in_(["verified", "stable"]),
+                    )
+                )
+            ).all()
+        )
+    return [CapabilityPackageSpec.model_validate(item.package) for item in records]
+
+
 def _require_role(principal: Principal, *roles: Role) -> None:
     try:
         principal.require_any_role(*roles)
     except AuthorizationError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+def _require_permission(principal: Principal, permission: Permission) -> None:
+    try:
+        principal.require_permission(permission)
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+def _principal_permission_values(principal: Principal) -> list[str]:
+    return sorted(
+        {role.value for role in principal.roles}
+        | {permission.value for permission in principal.permissions}
+    )

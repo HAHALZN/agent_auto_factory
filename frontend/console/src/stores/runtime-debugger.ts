@@ -13,6 +13,7 @@ import type {
   GraphTopology,
   JsonObject,
   NodeRuntimeAggregate,
+  StageExecution,
   WorkflowRunV2,
 } from '../types'
 
@@ -31,6 +32,7 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
   const checkpoints = ref<CheckpointSummary[]>([])
   const interrupts = ref<GraphInterrupt[]>([])
   const checkpointStates = ref<Record<string, GraphCheckpointState>>({})
+  const stageExecutions = ref<StageExecution[]>([])
   const error = ref('')
   let source: EventSource | null = null
   let reconnectTimer: number | null = null
@@ -68,15 +70,17 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
   async function synchronize(): Promise<void> {
     if (!run.value) return
     const runId = run.value.id
-    const [nextTopology, snapshot, checkpointList] = await Promise.all([
-      api<GraphTopology>(`/control/api/v3/runs/${runId}/graph`),
-      api<GraphRunSnapshot>(`/control/api/v3/runs/${runId}/snapshot`),
-      api<{ checkpoints: CheckpointSummary[] }>(`/control/api/v3/runs/${runId}/checkpoints`),
+    const [nextTopology, snapshot, checkpointList, stageExecutionList] = await Promise.all([
+      api<GraphTopology>(`/control/api/v4/runs/${runId}/graph`),
+      api<GraphRunSnapshot>(`/control/api/v4/runs/${runId}/snapshot`),
+      api<{ checkpoints: CheckpointSummary[] }>(`/control/api/v4/runs/${runId}/checkpoints`),
+      api<{ executions: StageExecution[] }>(`/control/api/v4/runs/${runId}/stage-executions`),
     ])
     if (run.value?.id !== runId) return
     topology.value = nextTopology
     applySnapshot(snapshot)
     checkpoints.value = checkpointList.checkpoints
+    stageExecutions.value = stageExecutionList.executions
   }
 
   function applySnapshot(snapshot: GraphRunSnapshot): void {
@@ -91,7 +95,7 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
     if (!run.value || typeof EventSource === 'undefined' || terminalStatuses.has(run.value.status)) return
     source?.close()
     const runId = run.value.id
-    source = new EventSource(`/control/api/v3/runs/${runId}/events?after_sequence=${cursor.value}`, { withCredentials: true })
+    source = new EventSource(`/control/api/v4/runs/${runId}/events?after_sequence=${cursor.value}`, { withCredentials: true })
     source.addEventListener('open', () => { connected.value = true })
     source.addEventListener('graph.run', (raw) => {
       const event = JSON.parse((raw as MessageEvent<string>).data) as GraphRunEvent
@@ -124,13 +128,20 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
     edgeStates.value = projection.edges
     interrupts.value = projection.interrupts
     if (event.type === 'checkpoint.created') void refreshCheckpoints()
+    if (event.type.startsWith('stage.') || event.type === 'run.waiting_external') void refreshStageExecutions()
     run.value = { ...run.value, status: events.value.at(-1)?.status ?? run.value.status }
   }
 
   async function refreshCheckpoints(): Promise<void> {
     if (!run.value) return
-    const response = await api<{ checkpoints: CheckpointSummary[] }>(`/control/api/v3/runs/${run.value.id}/checkpoints`)
+    const response = await api<{ checkpoints: CheckpointSummary[] }>(`/control/api/v4/runs/${run.value.id}/checkpoints`)
     checkpoints.value = response.checkpoints
+  }
+
+  async function refreshStageExecutions(): Promise<void> {
+    if (!run.value) return
+    const response = await api<{ executions: StageExecution[] }>(`/control/api/v4/runs/${run.value.id}/stage-executions`)
+    stageExecutions.value = response.executions
   }
 
   async function selectCheckpoint(checkpointId: string): Promise<void> {
@@ -138,14 +149,14 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
     live.value = false
     selectedCheckpointId.value = checkpointId
     if (!checkpointStates.value[checkpointId]) {
-      const state = await api<GraphCheckpointState>(`/control/api/v3/runs/${run.value.id}/checkpoints/${checkpointId}/state`)
+      const state = await api<GraphCheckpointState>(`/control/api/v4/runs/${run.value.id}/checkpoints/${checkpointId}/state`)
       checkpointStates.value = { ...checkpointStates.value, [checkpointId]: state }
     }
     const selected = checkpoints.value.find((item) => item.checkpoint_id === checkpointId)
     const selectedIndex = checkpoints.value.findIndex((item) => item.checkpoint_id === selected?.checkpoint_id)
     const previous = selectedIndex > 0 ? checkpoints.value[selectedIndex - 1] : undefined
     if (previous && !checkpointStates.value[previous.checkpoint_id]) {
-      const state = await api<GraphCheckpointState>(`/control/api/v3/runs/${run.value.id}/checkpoints/${previous.checkpoint_id}/state`)
+      const state = await api<GraphCheckpointState>(`/control/api/v4/runs/${run.value.id}/checkpoints/${previous.checkpoint_id}/state`)
       checkpointStates.value = { ...checkpointStates.value, [previous.checkpoint_id]: state }
     }
   }
@@ -158,7 +169,7 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
   async function resume(interruptId: string, value: JsonObject): Promise<void> {
     if (!run.value) return
     run.value = await post<WorkflowRunV2>(
-      `/control/api/v3/runs/${run.value.id}/resume`,
+      `/control/api/v4/runs/${run.value.id}/resume`,
       { checkpoint_id: interrupts.value.find((item) => item.interrupt_id === interruptId)?.checkpoint_id, interrupts: { [interruptId]: value } },
       { 'Idempotency-Key': newIdempotencyKey() },
     )
@@ -169,7 +180,7 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
 
   async function cancel(): Promise<void> {
     if (!run.value) return
-    run.value = await post<WorkflowRunV2>(`/control/api/v3/runs/${run.value.id}/cancel`, {}, { 'Idempotency-Key': newIdempotencyKey() })
+    run.value = await post<WorkflowRunV2>(`/control/api/v4/runs/${run.value.id}/cancel`, {}, { 'Idempotency-Key': newIdempotencyKey() })
     source?.close()
   }
 
@@ -187,12 +198,13 @@ export const useRuntimeDebuggerStore = defineStore('runtime-debugger', () => {
     nodeStates.value = {}
     edgeStates.value = {}
     checkpointStates.value = {}
+    stageExecutions.value = []
     selectedCheckpointId.value = null
     selectedNodeKey.value = null
     live.value = true
   }
 
-  return { run, topology, live, connected, selectedCheckpointId, selectedNodeKey, nodeStates, edgeStates, events, checkpoints, interrupts, displayNodeStates, displayEdgeStates, displayInterrupts, selectedCheckpoint, selectedState, stateDiff, error, attach, synchronize, acceptEvent: mergeEvent, selectCheckpoint, returnLive, resume, cancel, dispose }
+  return { run, topology, live, connected, selectedCheckpointId, selectedNodeKey, nodeStates, edgeStates, events, checkpoints, interrupts, stageExecutions, displayNodeStates, displayEdgeStates, displayInterrupts, selectedCheckpoint, selectedState, stateDiff, error, attach, synchronize, acceptEvent: mergeEvent, selectCheckpoint, returnLive, resume, cancel, dispose }
 })
 
 function nodeKey(namespace: string, nodeId: string): string {
@@ -270,6 +282,9 @@ function eventStatus(event: GraphRunEvent): GraphNodeRuntimeStatus {
   if (event.type === 'node.succeeded') return 'SUCCEEDED'
   if (event.type === 'node.failed') return 'FAILED'
   if (event.type === 'node.interrupted') return 'INTERRUPTED'
+  if (event.type === 'stage.provider_selected' || event.type === 'stage.provider_failed') return 'RUNNING'
+  if (event.type === 'stage.delegation_required' || event.type === 'run.waiting_external') return 'INTERRUPTED'
+  if (event.type === 'stage.succeeded') return 'SUCCEEDED'
   return 'IDLE'
 }
 

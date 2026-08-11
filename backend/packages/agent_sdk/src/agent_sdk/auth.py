@@ -8,7 +8,7 @@ from uuid import UUID
 import httpx
 import jwt
 from agent_contracts.base import StrictModel
-from agent_contracts.enums import Role
+from agent_contracts.enums import Permission, Role
 from pydantic import Field
 
 from agent_sdk.settings import Settings
@@ -54,6 +54,7 @@ class ServiceTokenClaims(StrictModel):
     business_task_id: str
     workspace_id: str
     actor_subject: str | None = None
+    actor_user_id: UUID | None = None
     permissions: list[str] = Field(default_factory=list)
 
 
@@ -66,6 +67,37 @@ class Principal(StrictModel):
     def require_any_role(self, *allowed: Role) -> None:
         if not self.roles.intersection(allowed):
             raise AuthorizationError(f"requires one of roles: {', '.join(allowed)}")
+
+    @property
+    def permissions(self) -> frozenset[Permission]:
+        values: set[Permission] = set()
+        if self.roles.intersection(
+            {
+                Role.PLATFORM_ADMIN,
+                Role.CAPABILITY_MAINTAINER,
+                Role.BUSINESS_DESIGNER,
+                Role.REVIEWER,
+                Role.OPERATOR,
+            }
+        ):
+            values.update(
+                {
+                    Permission.HUMAN_TASK_VIEW,
+                    Permission.HUMAN_TASK_CLAIM,
+                    Permission.HUMAN_TASK_SUBMIT,
+                }
+            )
+        if self.roles.intersection({Role.PLATFORM_ADMIN, Role.OPERATOR}):
+            values.add(Permission.HUMAN_TASK_ASSIGN)
+        if Role.PLATFORM_ADMIN in self.roles:
+            values.add(Permission.STAGE_POLICY_OVERRIDE)
+        elif Role.VIEWER in self.roles:
+            values.add(Permission.HUMAN_TASK_VIEW)
+        return frozenset(values)
+
+    def require_permission(self, permission: Permission) -> None:
+        if permission not in self.permissions:
+            raise AuthorizationError(f"requires permission: {permission.value}")
 
 
 _OIDC_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -242,6 +274,7 @@ def issue_service_token(
     workspace_id: str,
     settings: Settings,
     actor_subject: str | None = None,
+    actor_user_id: UUID | None = None,
     permissions: list[str] | None = None,
 ) -> str:
     now = datetime.now(UTC)
@@ -263,6 +296,8 @@ def issue_service_token(
     }
     if actor_subject is not None:
         payload["actor_subject"] = actor_subject
+    if actor_user_id is not None:
+        payload["actor_user_id"] = str(actor_user_id)
     if permissions:
         payload["permissions"] = permissions
     return jwt.encode(payload, key, algorithm=algorithm)

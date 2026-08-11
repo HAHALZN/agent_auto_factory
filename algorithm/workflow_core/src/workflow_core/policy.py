@@ -7,6 +7,7 @@ from agent_contracts import (
     RiskDecision,
     SkillSpec,
     WorkflowGraph,
+    WorkflowGraphV4,
 )
 from agent_contracts.base import StrictModel
 from pydantic import Field
@@ -23,7 +24,7 @@ class ExecutionPolicyEvaluator:
     def evaluate(
         self,
         *,
-        graph: WorkflowGraph,
+        graph: WorkflowGraph | WorkflowGraphV4,
         packages: list[CapabilityPackageSpec],
         risk_decisions: list[RiskDecision],
         actor_permissions: frozenset[str],
@@ -39,16 +40,17 @@ class ExecutionPolicyEvaluator:
                 members[(skill.id, skill.version)] = skill
         decisions = {item.subject_id: item for item in risk_decisions}
         for node in graph.nodes:
-            if node.ref is None:
+            ref = getattr(node, "ref", None)
+            if ref is None:
                 continue
-            member = members.get((node.ref.id, node.ref.version))
+            member = members.get((ref.id, ref.version))
             if member is None:
                 errors.append(
                     f"node {node.id} has no verified package member "
-                    f"{node.ref.id}@{node.ref.version}"
+                    f"{ref.id}@{ref.version}"
                 )
                 continue
-            if node.ref.content_sha256 and member.content_sha256 != node.ref.content_sha256:
+            if ref.content_sha256 and member.content_sha256 != ref.content_sha256:
                 errors.append(f"node {node.id} package member hash does not match its lock")
             missing = sorted(set(member.risk.required_permissions) - actor_permissions)
             if missing:

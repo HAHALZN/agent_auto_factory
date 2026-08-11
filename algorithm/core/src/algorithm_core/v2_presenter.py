@@ -34,9 +34,39 @@ class PlanPresenter:
         visible = list(selected) if selected else list(candidates[:5])
         selected_keys = {_candidate_key(item) for item in selected}
         available = {key.split(".", 1)[1] for key in active if key.startswith("input.")}
-        items: list[AgentPlanItem] = []
+        explicit_steps = _string_list(active, "goal.steps")
+        items = (
+            [
+                AgentPlanItem(
+                    id=f"plan_{index}_{_safe_id(node.id)}",
+                    order=index,
+                    title=node.description,
+                    description="用户明确指定的业务阶段",
+                    status=(
+                        PlanItemStatus.NEEDS_INPUT
+                        if pending_decision is not None and index == len(goal.nodes)
+                        else PlanItemStatus.READY
+                    ),
+                    expected_outputs=sorted(node.required_outputs),
+                    depends_on=[f"plan_{index - 1}_{_safe_id(goal.nodes[index - 2].id)}"]
+                    if index > 1
+                    else [],
+                    blocking_reason=(
+                        pending_decision.question
+                        if pending_decision is not None and index == len(goal.nodes)
+                        else None
+                    ),
+                )
+                for index, node in enumerate(goal.nodes, start=1)
+            ]
+            if explicit_steps
+            else []
+        )
         previous_ids: list[str] = []
-        for index, item in enumerate(visible, start=1):
+        for index, item in enumerate(
+            [] if explicit_steps else visible,
+            start=len(items) + 1,
+        ):
             capability = item.capability
             selected_for_graph = _candidate_key(item) in selected_keys
             missing = sorted(set(capability.requires) - available)

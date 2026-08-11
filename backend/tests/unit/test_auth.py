@@ -7,9 +7,12 @@ from uuid import uuid4
 
 import jwt
 import pytest
+from agent_contracts import Permission, Role
 from agent_sdk.auth import (
     _OIDC_CACHE,
     AuthenticationError,
+    AuthorizationError,
+    Principal,
     decode_internal_token,
     decode_local_token,
     decode_oidc_token,
@@ -37,6 +40,22 @@ def test_local_token_round_trip() -> None:
     claims = decode_local_token(token, settings())
     assert claims.sub == "designer@example.test"
     assert claims.active_workspace_id == workspace_id
+
+
+def test_human_task_permissions_are_role_derived() -> None:
+    member = Principal(
+        subject="maintainer@example.test",
+        user_id=uuid4(),
+        workspace_id=uuid4(),
+        roles=frozenset({Role.CAPABILITY_MAINTAINER}),
+    )
+    member.require_permission(Permission.HUMAN_TASK_CLAIM)
+    member.require_permission(Permission.HUMAN_TASK_SUBMIT)
+
+    viewer = member.model_copy(update={"roles": frozenset({Role.VIEWER})})
+    viewer.require_permission(Permission.HUMAN_TASK_VIEW)
+    with pytest.raises(AuthorizationError, match=r"human_task\.claim"):
+        viewer.require_permission(Permission.HUMAN_TASK_CLAIM)
 
 
 def test_local_token_issuance_is_disabled_in_production() -> None:

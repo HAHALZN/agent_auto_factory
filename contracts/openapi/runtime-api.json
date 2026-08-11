@@ -1,6 +1,130 @@
 {
   "components": {
     "schemas": {
+      "AssignHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assigned_to": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Assigned To",
+            "type": "string"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version",
+          "assigned_to"
+        ],
+        "title": "AssignHumanTaskRequest",
+        "type": "object"
+      },
+      "BusinessStageNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "BUSINESS_STAGE",
+            "default": "BUSINESS_STAGE",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/BusinessStageSpec"
+          }
+        },
+        "required": [
+          "id",
+          "stage"
+        ],
+        "title": "BusinessStageNodeV4",
+        "type": "object"
+      },
+      "BusinessStageSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_policy": {
+            "$ref": "#/components/schemas/StageAcceptancePolicy"
+          },
+          "execution_policy": {
+            "$ref": "#/components/schemas/StageExecutionPolicy"
+          },
+          "human_task_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HumanTaskTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Objective",
+            "type": "string"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "provider_requirements": {
+            "$ref": "#/components/schemas/StageProviderRequirements"
+          },
+          "requirement_revision": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Requirement Revision",
+            "type": "integer"
+          },
+          "source_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Source Message Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "objective"
+        ],
+        "title": "BusinessStageSpec",
+        "type": "object"
+      },
       "CapabilityPackageLock": {
         "additionalProperties": false,
         "properties": {
@@ -373,6 +497,52 @@
         "title": "CapabilitySpec",
         "type": "object"
       },
+      "ClaimHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ClaimHumanTaskRequest",
+        "type": "object"
+      },
+      "EndNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "kind": {
+            "const": "END",
+            "default": "END",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "EndNodeV4",
+        "type": "object"
+      },
       "ExecuteWorkflowRunRequest": {
         "additionalProperties": false,
         "properties": {
@@ -389,7 +559,15 @@
             "type": "string"
           },
           "graph": {
-            "$ref": "#/components/schemas/WorkflowGraph"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraph"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowGraphV4"
+              }
+            ],
+            "title": "Graph"
           },
           "input": {
             "additionalProperties": true,
@@ -894,7 +1072,13 @@
               "checkpoint.created",
               "run.succeeded",
               "run.failed",
-              "run.cancelled"
+              "run.cancelled",
+              "run.waiting_external",
+              "stage.providers_resolved",
+              "stage.provider_selected",
+              "stage.provider_failed",
+              "stage.delegation_required",
+              "stage.succeeded"
             ],
             "title": "Type",
             "type": "string"
@@ -1016,7 +1200,15 @@
         "additionalProperties": false,
         "properties": {
           "graph": {
-            "$ref": "#/components/schemas/WorkflowGraph"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraph"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowGraphV4"
+              }
+            ],
+            "title": "Graph"
           },
           "graph_sha256": {
             "title": "Graph Sha256",
@@ -1046,6 +1238,388 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HumanGateNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "kind": {
+            "const": "HUMAN_GATE",
+            "default": "HUMAN_GATE",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "HumanGateNodeV4",
+        "type": "object"
+      },
+      "HumanTaskListView": {
+        "additionalProperties": false,
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/HumanTaskView"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "title": "HumanTaskListView",
+        "type": "object"
+      },
+      "HumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_policy": {
+            "$ref": "#/components/schemas/StageAcceptancePolicy"
+          },
+          "deadline_seconds": {
+            "anyOf": [
+              {
+                "maximum": 2592000.0,
+                "minimum": 60.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Seconds"
+          },
+          "delegation_depth": {
+            "default": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Delegation Depth",
+            "type": "integer"
+          },
+          "input": {
+            "additionalProperties": true,
+            "title": "Input",
+            "type": "object"
+          },
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "objective": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Objective",
+            "type": "string"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "partial_result": {
+            "additionalProperties": true,
+            "title": "Partial Result",
+            "type": "object"
+          },
+          "resume_context": {
+            "additionalProperties": true,
+            "title": "Resume Context",
+            "type": "object"
+          }
+        },
+        "required": [
+          "objective"
+        ],
+        "title": "HumanTaskRequest",
+        "type": "object"
+      },
+      "HumanTaskStatus": {
+        "enum": [
+          "OPEN",
+          "ASSIGNED",
+          "CLAIMED",
+          "SUBMITTED",
+          "NEEDS_REVISION",
+          "COMPLETED",
+          "EXPIRED",
+          "CANCELLED"
+        ],
+        "title": "HumanTaskStatus",
+        "type": "string"
+      },
+      "HumanTaskSubmissionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Attachment Ids",
+            "type": "array"
+          },
+          "output": {
+            "additionalProperties": true,
+            "title": "Output",
+            "type": "object"
+          },
+          "submission_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id"
+        ],
+        "title": "HumanTaskSubmissionRequest",
+        "type": "object"
+      },
+      "HumanTaskTemplate": {
+        "additionalProperties": false,
+        "properties": {
+          "deadline_seconds": {
+            "anyOf": [
+              {
+                "maximum": 2592000.0,
+                "minimum": 60.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Seconds"
+          },
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "HumanTaskTemplate",
+        "type": "object"
+      },
+      "HumanTaskView": {
+        "additionalProperties": false,
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assigned_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned By"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At"
+          },
+          "claimed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed By"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline At"
+          },
+          "delegation_sequence": {
+            "minimum": 0.0,
+            "title": "Delegation Sequence",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/HumanTaskRequest"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stage_id": {
+            "title": "Stage Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HumanTaskStatus"
+          },
+          "submitted_output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted Output"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Errors",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "run_id",
+          "stage_id",
+          "node_id",
+          "delegation_sequence",
+          "status",
+          "version",
+          "request",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "HumanTaskView",
+        "type": "object"
+      },
+      "JoinNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "JOIN",
+            "default": "JOIN",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "mode": {
+            "const": "AND",
+            "default": "AND",
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "JoinNodeV4",
         "type": "object"
       },
       "PendingDecision": {
@@ -1180,6 +1754,105 @@
           "label"
         ],
         "title": "PendingDecisionOption",
+        "type": "object"
+      },
+      "ProviderResolutionCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_spec": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Spec"
+          },
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "capability_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Capability Sha256",
+            "type": "string"
+          },
+          "capability_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Capability Version",
+            "type": "string"
+          },
+          "package_id": {
+            "title": "Package Id",
+            "type": "string"
+          },
+          "package_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Package Sha256",
+            "type": "string"
+          },
+          "package_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Package Version",
+            "type": "string"
+          },
+          "provider_type": {
+            "enum": [
+              "function",
+              "http",
+              "mcp",
+              "container",
+              "agent"
+            ],
+            "title": "Provider Type",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "risk": {
+            "additionalProperties": true,
+            "title": "Risk",
+            "type": "object"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "capability_id",
+          "capability_version",
+          "capability_sha256",
+          "package_id",
+          "package_version",
+          "package_sha256",
+          "provider_type",
+          "score"
+        ],
+        "title": "ProviderResolutionCandidate",
+        "type": "object"
+      },
+      "ReleaseHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ReleaseHumanTaskRequest",
         "type": "object"
       },
       "RequirementBinding": {
@@ -1371,6 +2044,32 @@
         "title": "RiskDecision",
         "type": "object"
       },
+      "RouterNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "ROUTER",
+            "default": "ROUTER",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RouterNodeV4",
+        "type": "object"
+      },
       "SkillSpec": {
         "additionalProperties": false,
         "properties": {
@@ -1500,6 +2199,441 @@
         "title": "SkillSpec",
         "type": "object"
       },
+      "StageAcceptancePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_field": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Field"
+          },
+          "min_confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Confidence"
+          }
+        },
+        "title": "StageAcceptancePolicy",
+        "type": "object"
+      },
+      "StageExecutionAttempt": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt": {
+            "minimum": 1.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "failure_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageFailureCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderResolutionCandidate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw_output": {
+            "additionalProperties": true,
+            "title": "Raw Output",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "DELEGATION_REQUIRED",
+              "WAITING_EXTERNAL"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attempt",
+          "status"
+        ],
+        "title": "StageExecutionAttempt",
+        "type": "object"
+      },
+      "StageExecutionListView": {
+        "additionalProperties": false,
+        "properties": {
+          "executions": {
+            "items": {
+              "$ref": "#/components/schemas/StageExecutionView"
+            },
+            "title": "Executions",
+            "type": "array"
+          }
+        },
+        "title": "StageExecutionListView",
+        "type": "object"
+      },
+      "StageExecutionMode": {
+        "enum": [
+          "AUTO",
+          "HUMAN",
+          "ASSISTED",
+          "AUTO_WITH_HUMAN_FALLBACK"
+        ],
+        "title": "StageExecutionMode",
+        "type": "string"
+      },
+      "StageExecutionPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptable_package_statuses": {
+            "items": {
+              "enum": [
+                "verified",
+                "stable"
+              ],
+              "type": "string"
+            },
+            "title": "Acceptable Package Statuses",
+            "type": "array"
+          },
+          "allow_agent_delegation": {
+            "default": true,
+            "title": "Allow Agent Delegation",
+            "type": "boolean"
+          },
+          "allow_approval_required": {
+            "default": false,
+            "title": "Allow Approval Required",
+            "type": "boolean"
+          },
+          "allow_external_transfer": {
+            "default": false,
+            "title": "Allow External Transfer",
+            "type": "boolean"
+          },
+          "allowed_data_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Data Classes"
+          },
+          "allowed_provider_types": {
+            "items": {
+              "enum": [
+                "function",
+                "http",
+                "mcp",
+                "container",
+                "agent"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Provider Types",
+            "type": "array"
+          },
+          "allowed_side_effects": {
+            "items": {
+              "enum": [
+                "none",
+                "read",
+                "external_read",
+                "notify",
+                "write",
+                "destructive"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Side Effects",
+            "type": "array"
+          },
+          "failure_actions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageFailureAction"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/StageFailureCategory"
+            },
+            "title": "Failure Actions",
+            "type": "object"
+          },
+          "max_automation_attempts": {
+            "default": 3,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Max Automation Attempts",
+            "type": "integer"
+          },
+          "max_delegation_depth": {
+            "default": 2,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Max Delegation Depth",
+            "type": "integer"
+          },
+          "max_failure_impact": {
+            "default": "medium",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Max Failure Impact",
+            "type": "string"
+          },
+          "max_total_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Total Cost"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StageExecutionMode",
+            "default": "AUTO_WITH_HUMAN_FALLBACK"
+          },
+          "provider_timeout_seconds": {
+            "default": 300,
+            "maximum": 3600.0,
+            "minimum": 1.0,
+            "title": "Provider Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "title": "StageExecutionPolicy",
+        "type": "object"
+      },
+      "StageExecutionView": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/StageExecutionAttempt"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "human_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Task Id"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "rejected_candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rejected Candidates",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stage_id": {
+            "title": "Stage Id",
+            "type": "string"
+          },
+          "standard_output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Standard Output"
+          },
+          "status": {
+            "enum": [
+              "IDLE",
+              "RUNNING",
+              "WAITING_EXTERNAL",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "stage_id",
+          "node_id",
+          "status"
+        ],
+        "title": "StageExecutionView",
+        "type": "object"
+      },
+      "StageFailureAction": {
+        "enum": [
+          "RETRY_SAME_PROVIDER",
+          "TRY_NEXT_PROVIDER",
+          "DISPATCH_HUMAN_TASK",
+          "FAIL_STAGE"
+        ],
+        "title": "StageFailureAction",
+        "type": "string"
+      },
+      "StageFailureCategory": {
+        "enum": [
+          "TRANSIENT_FAILURE",
+          "CAPABILITY_FAILURE",
+          "QUALITY_FAILURE",
+          "NO_CAPABILITY",
+          "POLICY_FAILURE"
+        ],
+        "title": "StageFailureCategory",
+        "type": "string"
+      },
+      "StageProviderRequirements": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_risk_level": {
+            "default": "medium",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Allowed Risk Level",
+            "type": "string"
+          },
+          "max_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Cost"
+          },
+          "preferred_reliability": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "high"
+            ],
+            "title": "Preferred Reliability",
+            "type": "string"
+          },
+          "required_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Permissions",
+            "type": "array"
+          }
+        },
+        "title": "StageProviderRequirements",
+        "type": "object"
+      },
+      "StartNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "START",
+            "default": "START",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "StartNodeV4",
+        "type": "object"
+      },
+      "UnassignHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "UnassignHumanTaskRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1590,6 +2724,51 @@
         "title": "WorkflowControl",
         "type": "object"
       },
+      "WorkflowControlV4": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "default": false,
+            "title": "Default",
+            "type": "boolean"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expression"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "type": {
+            "default": "SUCCESS",
+            "enum": [
+              "SUCCESS",
+              "CONDITION",
+              "HUMAN_DECISION"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "WorkflowControlV4",
+        "type": "object"
+      },
       "WorkflowDataMapping": {
         "additionalProperties": false,
         "properties": {
@@ -1634,7 +2813,15 @@
             "type": "array"
           },
           "graph": {
-            "$ref": "#/components/schemas/WorkflowGraph"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraph"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowGraphV4"
+              }
+            ],
+            "title": "Graph"
           },
           "id": {
             "title": "Id",
@@ -1719,6 +2906,34 @@
         "title": "WorkflowEdge",
         "type": "object"
       },
+      "WorkflowEdgeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/WorkflowControlV4"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target"
+        ],
+        "title": "WorkflowEdgeV4",
+        "type": "object"
+      },
       "WorkflowEntrypoint": {
         "additionalProperties": false,
         "properties": {
@@ -1747,6 +2962,36 @@
           "start_node"
         ],
         "title": "WorkflowEntrypoint",
+        "type": "object"
+      },
+      "WorkflowEntrypointV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "start_node": {
+            "title": "Start Node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "start_node"
+        ],
+        "title": "WorkflowEntrypointV4",
         "type": "object"
       },
       "WorkflowGraph": {
@@ -1800,8 +3045,11 @@
             "type": "integer"
           },
           "schema_version": {
-            "const": "workflow.graph.v2",
             "default": "workflow.graph.v2",
+            "enum": [
+              "workflow.graph.v2",
+              "workflow.graph.v3"
+            ],
             "title": "Schema Version",
             "type": "string"
           }
@@ -1813,6 +3061,104 @@
           "nodes"
         ],
         "title": "WorkflowGraph",
+        "type": "object"
+      },
+      "WorkflowGraphV4": {
+        "additionalProperties": false,
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEdgeV4"
+            },
+            "maxItems": 300,
+            "minItems": 2,
+            "title": "Edges",
+            "type": "array"
+          },
+          "entrypoints": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEntrypointV4"
+            },
+            "minItems": 1,
+            "title": "Entrypoints",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "BUSINESS_STAGE": "#/components/schemas/BusinessStageNodeV4",
+                  "END": "#/components/schemas/EndNodeV4",
+                  "HUMAN_GATE": "#/components/schemas/HumanGateNodeV4",
+                  "JOIN": "#/components/schemas/JoinNodeV4",
+                  "ROUTER": "#/components/schemas/RouterNodeV4",
+                  "START": "#/components/schemas/StartNodeV4"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StartNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/EndNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/BusinessStageNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/RouterNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/JoinNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/HumanGateNodeV4"
+                }
+              ]
+            },
+            "maxItems": 100,
+            "minItems": 3,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schema_version": {
+            "const": "workflow.graph.v4",
+            "default": "workflow.graph.v4",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "name",
+          "entrypoints",
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkflowGraphV4",
         "type": "object"
       },
       "WorkflowNode": {
@@ -1862,6 +3208,16 @@
                 "type": "null"
               }
             ]
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusinessStageSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1882,7 +3238,8 @@
           "join",
           "validator",
           "human_task",
-          "adapter"
+          "adapter",
+          "business_stage"
         ],
         "title": "WorkflowNodeKind",
         "type": "string"
@@ -2119,6 +3476,7 @@
           "QUEUED",
           "RUNNING",
           "WAITING_USER",
+          "WAITING_EXTERNAL",
           "SUCCEEDED",
           "FAILED",
           "CANCELLED"
@@ -2213,6 +3571,17 @@
               }
             ],
             "title": "Waiting Node Id"
+          },
+          "waiting_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Task Id"
           },
           "workspace_id": {
             "title": "Workspace Id",
@@ -2864,6 +4233,411 @@
         "summary": "Execute Published Workflow"
       }
     },
+    "/internal/v3/human-tasks": {
+      "get": {
+        "operationId": "list_human_tasks_internal_v3_human_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "available",
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Human Tasks"
+      }
+    },
+    "/internal/v3/human-tasks/{task_id}": {
+      "get": {
+        "operationId": "get_human_task_internal_v3_human_tasks__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Human Task"
+      }
+    },
+    "/internal/v3/human-tasks/{task_id}/claim": {
+      "post": {
+        "operationId": "claim_human_task_internal_v3_human_tasks__task_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim Human Task"
+      }
+    },
+    "/internal/v3/human-tasks/{task_id}/release": {
+      "post": {
+        "operationId": "release_human_task_internal_v3_human_tasks__task_id__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Release Human Task"
+      }
+    },
+    "/internal/v3/human-tasks/{task_id}/submissions": {
+      "post": {
+        "operationId": "submit_human_task_internal_v3_human_tasks__task_id__submissions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HumanTaskSubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Human Task"
+      }
+    },
     "/internal/v3/runs/{run_id}": {
       "get": {
         "operationId": "get_workflow_run_internal_v3_runs__run_id__get",
@@ -3493,6 +5267,81 @@
         "summary": "Get Graph Snapshot"
       }
     },
+    "/internal/v3/runs/{run_id}/stage-executions": {
+      "get": {
+        "operationId": "get_stage_executions_internal_v3_runs__run_id__stage_executions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageExecutionListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Stage Executions"
+      }
+    },
     "/internal/v3/workflow-releases/{release_id}/runs": {
       "post": {
         "operationId": "execute_published_workflow_internal_v3_workflow_releases__release_id__runs_post",
@@ -3565,6 +5414,176 @@
           }
         },
         "summary": "Execute Published Workflow"
+      }
+    },
+    "/internal/v4/human-tasks/{task_id}/assign": {
+      "post": {
+        "operationId": "assign_human_task_internal_v4_human_tasks__task_id__assign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assign Human Task"
+      }
+    },
+    "/internal/v4/human-tasks/{task_id}/unassign": {
+      "post": {
+        "operationId": "unassign_human_task_internal_v4_human_tasks__task_id__unassign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnassignHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unassign Human Task"
       }
     },
     "/ready": {

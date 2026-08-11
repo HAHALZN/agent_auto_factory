@@ -7,6 +7,12 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from agent_contracts.base import JsonObject, SemanticVersion, Sha256, StrictModel
+from agent_contracts.execution import (
+    BusinessStageSpec,
+    HumanTaskRequest,
+    StageFailureCategory,
+)
+from agent_contracts.v4 import GraphCandidateView, WorkflowGraphV4
 
 
 class AgentSessionPhase(StrEnum):
@@ -219,6 +225,7 @@ class WorkflowNodeKind(StrEnum):
     VALIDATOR = "validator"
     HUMAN_TASK = "human_task"
     ADAPTER = "adapter"
+    BUSINESS_STAGE = "business_stage"
 
 
 class WorkflowNodeRef(StrictModel):
@@ -242,6 +249,7 @@ class WorkflowNode(StrictModel):
     output_schema: JsonObject = Field(default_factory=dict)
     config: JsonObject = Field(default_factory=dict)
     metadata: JsonObject = Field(default_factory=dict)
+    stage: BusinessStageSpec | None = None
 
     @model_validator(mode="after")
     def executable_nodes_require_reference(self) -> WorkflowNode:
@@ -259,6 +267,10 @@ class WorkflowNode(StrictModel):
             raise ValueError(f"{self.kind} nodes require a versioned ref")
         if self.kind is WorkflowNodeKind.JOIN and self.config.get("mode") != "AND":
             raise ValueError("join nodes currently require config.mode=AND")
+        if self.kind is WorkflowNodeKind.BUSINESS_STAGE and self.stage is None:
+            raise ValueError("business_stage nodes require a stage contract")
+        if self.kind is not WorkflowNodeKind.BUSINESS_STAGE and self.stage is not None:
+            raise ValueError("only business_stage nodes may define a stage contract")
         return self
 
 
@@ -299,7 +311,7 @@ class WorkflowEntrypoint(StrictModel):
 
 
 class WorkflowGraph(StrictModel):
-    schema_version: Literal["workflow.graph.v2"] = "workflow.graph.v2"
+    schema_version: Literal["workflow.graph.v2", "workflow.graph.v3"] = "workflow.graph.v2"
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")
     revision: int = Field(default=1, ge=1)
     name: str = Field(min_length=1, max_length=300)
@@ -323,6 +335,10 @@ class WorkflowGraph(StrictModel):
         for entrypoint in self.entrypoints:
             if entrypoint.start_node not in known:
                 raise ValueError(f"entrypoint {entrypoint.id} references an unknown node")
+        if self.schema_version == "workflow.graph.v3" and not any(
+            node.kind is WorkflowNodeKind.BUSINESS_STAGE for node in self.nodes
+        ):
+            raise ValueError("workflow.graph.v3 requires at least one business_stage node")
         return self
 
 
@@ -530,7 +546,7 @@ class AgentSolution(StrictModel):
 class WorkflowDraft(StrictModel):
     id: str
     session_id: str
-    graph: WorkflowGraph
+    graph: WorkflowGraph | WorkflowGraphV4
     capability_refs: list[WorkflowNodeRef] = Field(default_factory=list)
     requirement_bindings: dict[str, str] = Field(default_factory=dict)
     explanations: list[str] = Field(default_factory=list)
@@ -579,6 +595,7 @@ class AgentSessionView(StrictModel):
     draft: WorkflowDraft | None = None
     sandbox_run: JsonObject | None = None
     release: JsonObject | None = None
+    graph_candidate: GraphCandidateView | None = None
     last_intent: TurnIntentDecision | None = None
     events: list[JsonObject] = Field(default_factory=list)
 
@@ -705,6 +722,7 @@ class WorkflowRunStatus(StrEnum):
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"
     WAITING_USER = "WAITING_USER"
+    WAITING_EXTERNAL = "WAITING_EXTERNAL"
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
     CANCELLED = "CANCELLED"
@@ -723,7 +741,7 @@ class ResumeWorkflowRunRequest(StrictModel):
 class ExecuteWorkflowRunRequest(CreateWorkflowRunRequest):
     workspace_id: str
     release: WorkflowReleaseView
-    graph: WorkflowGraph
+    graph: WorkflowGraph | WorkflowGraphV4
     packages: list[CapabilityPackageSpec] = Field(default_factory=list)
     actor_permissions: list[str] = Field(default_factory=list)
 
@@ -752,6 +770,7 @@ class WorkflowRunView(StrictModel):
     output: JsonObject | None = None
     error: JsonObject | None = None
     waiting_node_id: str | None = None
+    waiting_task_id: str | None = None
     trace_id: str
     events: list[WorkflowRunEventView] = Field(default_factory=list)
     created_at: datetime
@@ -775,11 +794,14 @@ class InvokePackagedCapabilityRequest(StrictModel):
     capability_ref: WorkflowNodeRef
     input: JsonObject = Field(default_factory=dict)
     sandbox: bool = False
+    attempt: int = Field(default=1, ge=1)
 
 
 class PackagedCapabilityResult(StrictModel):
     invocation_id: str
-    status: Literal["SUCCEEDED", "FAILED"]
+    status: Literal["SUCCEEDED", "FAILED", "DELEGATION_REQUIRED"]
     output: JsonObject = Field(default_factory=dict)
     error: str | None = None
     metrics: dict[str, float] = Field(default_factory=dict)
+    failure_category: StageFailureCategory | None = None
+    delegation_request: HumanTaskRequest | None = None

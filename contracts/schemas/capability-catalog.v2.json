@@ -1,5 +1,78 @@
 {
   "$defs": {
+    "BusinessStageSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_policy": {
+          "$ref": "#/$defs/StageAcceptancePolicy"
+        },
+        "execution_policy": {
+          "$ref": "#/$defs/StageExecutionPolicy"
+        },
+        "human_task_template": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HumanTaskTemplate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        },
+        "provider_requirements": {
+          "$ref": "#/$defs/StageProviderRequirements"
+        },
+        "requirement_revision": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Requirement Revision",
+          "type": "integer"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "objective"
+      ],
+      "title": "BusinessStageSpec",
+      "type": "object"
+    },
     "CapabilityPackageSpec": {
       "additionalProperties": false,
       "properties": {
@@ -350,6 +423,42 @@
       "title": "CapabilitySpec",
       "type": "object"
     },
+    "HumanTaskTemplate": {
+      "additionalProperties": false,
+      "properties": {
+        "deadline_seconds": {
+          "anyOf": [
+            {
+              "maximum": 2592000,
+              "minimum": 60,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline Seconds"
+        },
+        "instructions": {
+          "default": "",
+          "maxLength": 8000,
+          "title": "Instructions",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "HumanTaskTemplate",
+      "type": "object"
+    },
     "RequirementBinding": {
       "additionalProperties": false,
       "properties": {
@@ -566,6 +675,253 @@
       "title": "SkillSpec",
       "type": "object"
     },
+    "StageAcceptancePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_field": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Field"
+        },
+        "min_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Confidence"
+        }
+      },
+      "title": "StageAcceptancePolicy",
+      "type": "object"
+    },
+    "StageExecutionMode": {
+      "enum": [
+        "AUTO",
+        "HUMAN",
+        "ASSISTED",
+        "AUTO_WITH_HUMAN_FALLBACK"
+      ],
+      "title": "StageExecutionMode",
+      "type": "string"
+    },
+    "StageExecutionPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptable_package_statuses": {
+          "items": {
+            "enum": [
+              "verified",
+              "stable"
+            ],
+            "type": "string"
+          },
+          "title": "Acceptable Package Statuses",
+          "type": "array"
+        },
+        "allow_agent_delegation": {
+          "default": true,
+          "title": "Allow Agent Delegation",
+          "type": "boolean"
+        },
+        "allow_approval_required": {
+          "default": false,
+          "title": "Allow Approval Required",
+          "type": "boolean"
+        },
+        "allow_external_transfer": {
+          "default": false,
+          "title": "Allow External Transfer",
+          "type": "boolean"
+        },
+        "allowed_data_classes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowed Data Classes"
+        },
+        "allowed_provider_types": {
+          "items": {
+            "enum": [
+              "function",
+              "http",
+              "mcp",
+              "container",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "title": "Allowed Provider Types",
+          "type": "array"
+        },
+        "allowed_side_effects": {
+          "items": {
+            "enum": [
+              "none",
+              "read",
+              "external_read",
+              "notify",
+              "write",
+              "destructive"
+            ],
+            "type": "string"
+          },
+          "title": "Allowed Side Effects",
+          "type": "array"
+        },
+        "failure_actions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StageFailureAction"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/StageFailureCategory"
+          },
+          "title": "Failure Actions",
+          "type": "object"
+        },
+        "max_automation_attempts": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Max Automation Attempts",
+          "type": "integer"
+        },
+        "max_delegation_depth": {
+          "default": 2,
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Max Delegation Depth",
+          "type": "integer"
+        },
+        "max_failure_impact": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Max Failure Impact",
+          "type": "string"
+        },
+        "max_total_cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Total Cost"
+        },
+        "mode": {
+          "$ref": "#/$defs/StageExecutionMode",
+          "default": "AUTO_WITH_HUMAN_FALLBACK"
+        },
+        "provider_timeout_seconds": {
+          "default": 300,
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Provider Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "StageExecutionPolicy",
+      "type": "object"
+    },
+    "StageFailureAction": {
+      "enum": [
+        "RETRY_SAME_PROVIDER",
+        "TRY_NEXT_PROVIDER",
+        "DISPATCH_HUMAN_TASK",
+        "FAIL_STAGE"
+      ],
+      "title": "StageFailureAction",
+      "type": "string"
+    },
+    "StageFailureCategory": {
+      "enum": [
+        "TRANSIENT_FAILURE",
+        "CAPABILITY_FAILURE",
+        "QUALITY_FAILURE",
+        "NO_CAPABILITY",
+        "POLICY_FAILURE"
+      ],
+      "title": "StageFailureCategory",
+      "type": "string"
+    },
+    "StageProviderRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_risk_level": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Allowed Risk Level",
+          "type": "string"
+        },
+        "max_cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost"
+        },
+        "preferred_reliability": {
+          "default": "standard",
+          "enum": [
+            "standard",
+            "high"
+          ],
+          "title": "Preferred Reliability",
+          "type": "string"
+        },
+        "required_permissions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Permissions",
+          "type": "array"
+        }
+      },
+      "title": "StageProviderRequirements",
+      "type": "object"
+    },
     "WorkflowControl": {
       "additionalProperties": false,
       "properties": {
@@ -760,8 +1116,11 @@
           "type": "integer"
         },
         "schema_version": {
-          "const": "workflow.graph.v2",
           "default": "workflow.graph.v2",
+          "enum": [
+            "workflow.graph.v2",
+            "workflow.graph.v3"
+          ],
           "title": "Schema Version",
           "type": "string"
         }
@@ -823,6 +1182,17 @@
             }
           ],
           "default": null
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BusinessStageSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -843,7 +1213,8 @@
         "join",
         "validator",
         "human_task",
-        "adapter"
+        "adapter",
+        "business_stage"
       ],
       "title": "WorkflowNodeKind",
       "type": "string"

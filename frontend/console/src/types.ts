@@ -167,6 +167,45 @@ export type WorkflowNodeKindV2 =
   | 'validator'
   | 'human_task'
   | 'adapter'
+  | 'business_stage'
+  | 'START'
+  | 'END'
+  | 'BUSINESS_STAGE'
+  | 'ROUTER'
+  | 'JOIN'
+  | 'HUMAN_GATE'
+
+export interface BusinessStageSpec {
+  id: string
+  name: string
+  objective: string
+  input_schema: JsonObject
+  output_schema: JsonObject
+  acceptance_policy: {
+    min_confidence: number | null
+    evidence_field: string | null
+  }
+  execution_policy: {
+    mode: 'AUTO' | 'HUMAN' | 'ASSISTED' | 'AUTO_WITH_HUMAN_FALLBACK'
+    allowed_provider_types: Array<'function' | 'http' | 'mcp' | 'container' | 'agent'>
+    acceptable_package_statuses: Array<'verified' | 'stable'>
+    max_automation_attempts: number
+    provider_timeout_seconds: number
+    max_total_cost: number | null
+    allowed_side_effects: Array<'none' | 'read' | 'external_read' | 'notify' | 'write' | 'destructive'>
+    allowed_data_classes: string[] | null
+    allow_external_transfer: boolean
+    allow_approval_required: boolean
+    max_failure_impact: 'low' | 'medium' | 'high'
+    allow_agent_delegation: boolean
+    max_delegation_depth: number
+    failure_actions: Record<string, 'RETRY_SAME_PROVIDER' | 'TRY_NEXT_PROVIDER' | 'DISPATCH_HUMAN_TASK' | 'FAIL_STAGE'>
+  }
+  human_task_template: { title: string; instructions: string; deadline_seconds: number | null } | null
+  provider_requirements?: JsonObject
+  source_message_ids?: string[]
+  requirement_revision?: number
+}
 
 export interface WorkflowNodeRefV2 {
   id: string
@@ -183,6 +222,7 @@ export interface WorkflowNodeV2 {
   output_schema: JsonObject
   config: JsonObject
   metadata: JsonObject
+  stage?: BusinessStageSpec | null
 }
 
 export interface WorkflowEdgeV2 {
@@ -190,12 +230,12 @@ export interface WorkflowEdgeV2 {
   source: string
   target: string
   control: {
-    type: 'success' | 'condition' | 'failure' | 'timeout' | 'fallback' | 'human_decision'
+    type: 'success' | 'condition' | 'failure' | 'timeout' | 'fallback' | 'human_decision' | 'SUCCESS' | 'CONDITION' | 'HUMAN_DECISION'
     route: string | null
     default: boolean
     expression: JsonObject | null
   }
-  data_mapping: Array<{
+  data_mapping?: Array<{
     source_path: string
     target_path: string
     required: boolean
@@ -208,7 +248,7 @@ export interface WorkflowDraftV2 {
   capability_refs: WorkflowNodeRefV2[]
   requirement_bindings: Record<string, string>
   graph: {
-    schema_version: 'workflow.graph.v2'
+    schema_version: 'workflow.graph.v2' | 'workflow.graph.v3' | 'workflow.graph.v4'
     id: string
     revision: number
     name: string
@@ -226,6 +266,25 @@ export interface WorkflowDraftV2 {
   risk_decisions: RiskDecisionV2[]
   pending_decision: PendingDecisionV2 | null
   validation_errors: string[]
+}
+
+export interface GraphPatchV4 {
+  id: string
+  session_id: string
+  base_revision: number
+  patch_sha256: string
+  status: 'PROPOSED' | 'VALIDATING' | 'VALIDATED' | 'INVALID' | 'APPLIED' | 'REJECTED' | 'SUPERSEDED'
+  operations: JsonObject[]
+  validation_errors: string[]
+}
+
+export interface GraphCandidateViewV4 {
+  session_id: string
+  committed_revision: number
+  committed_graph: WorkflowDraftV2['graph'] | null
+  candidate_graph: WorkflowDraftV2['graph']
+  pending_patch: GraphPatchV4
+  node_changes: Array<{ node_id: string; change: 'ADDED' | 'MODIFIED' | 'DELETED' }>
 }
 
 export interface WorkflowSandboxRunV2 {
@@ -269,6 +328,7 @@ export type WorkflowRunStatusV2 =
   | 'QUEUED'
   | 'RUNNING'
   | 'WAITING_USER'
+  | 'WAITING_EXTERNAL'
   | 'SUCCEEDED'
   | 'FAILED'
   | 'CANCELLED'
@@ -297,6 +357,7 @@ export interface WorkflowRunV2 {
   output: JsonObject | null
   error: JsonObject | null
   waiting_node_id: string | null
+  waiting_task_id?: string | null
   trace_id: string
   events: WorkflowRunEventV2[]
   created_at: string
@@ -321,7 +382,7 @@ export interface GraphRunEvent {
   checkpoint_id: string | null
   namespace: string
   step: number | null
-  type: 'run.queued' | 'run.started' | 'node.started' | 'node.succeeded' | 'node.failed' | 'node.interrupted' | 'edge.traversed' | 'checkpoint.created' | 'run.succeeded' | 'run.failed' | 'run.cancelled'
+  type: 'run.queued' | 'run.started' | 'node.started' | 'node.succeeded' | 'node.failed' | 'node.interrupted' | 'edge.traversed' | 'checkpoint.created' | 'run.succeeded' | 'run.failed' | 'run.cancelled' | 'run.waiting_external' | 'stage.providers_resolved' | 'stage.provider_selected' | 'stage.provider_failed' | 'stage.delegation_required' | 'stage.succeeded'
   node_id: string | null
   edge_id: string | null
   task_id: string | null
@@ -400,6 +461,73 @@ export interface GraphCheckpointState {
   redacted: boolean
 }
 
+export type HumanTaskStatus = 'OPEN' | 'ASSIGNED' | 'CLAIMED' | 'SUBMITTED' | 'NEEDS_REVISION' | 'COMPLETED' | 'EXPIRED' | 'CANCELLED'
+
+export interface HumanTask {
+  id: string
+  workspace_id: string
+  run_id: string
+  stage_id: string
+  node_id: string
+  delegation_sequence: number
+  status: HumanTaskStatus
+  version: number
+  request: {
+    objective: string
+    instructions: string
+    input: JsonObject
+    partial_result: JsonObject
+    output_schema: JsonObject
+    acceptance_policy: JsonObject
+    deadline_seconds: number | null
+    delegation_depth: number
+    resume_context: JsonObject
+  }
+  assigned_to?: string | null
+  assigned_by?: string | null
+  assigned_at?: string | null
+  claimed_by: string | null
+  claimed_at: string | null
+  submitted_output: JsonObject | null
+  validation_errors: string[]
+  deadline_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ProviderResolutionCandidate {
+  capability_id: string
+  capability_version: string
+  capability_sha256: string
+  package_id: string
+  package_version: string
+  package_sha256: string
+  provider_type: 'function' | 'http' | 'mcp' | 'container'
+  score: number
+  reasons: string[]
+  risk: JsonObject
+}
+
+export interface StageExecutionAttempt {
+  attempt: number
+  provider: ProviderResolutionCandidate | null
+  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'DELEGATION_REQUIRED' | 'WAITING_EXTERNAL'
+  failure_category: string | null
+  raw_output: JsonObject
+  validation_errors: string[]
+}
+
+export interface StageExecution {
+  run_id: string
+  stage_id: string
+  node_id: string
+  status: 'IDLE' | 'RUNNING' | 'WAITING_EXTERNAL' | 'SUCCEEDED' | 'FAILED'
+  attempts: StageExecutionAttempt[]
+  standard_output: JsonObject | null
+  human_task_id: string | null
+  rejected_candidates: JsonObject[]
+}
+
 export interface AgentSessionViewV2 {
   id: string
   workspace_id: string
@@ -416,6 +544,7 @@ export interface AgentSessionViewV2 {
   draft: WorkflowDraftV2 | null
   sandbox_run: WorkflowSandboxRunV2 | null
   release: WorkflowReleaseV2 | null
+  graph_candidate?: GraphCandidateViewV4 | null
   last_intent?: TurnIntentDecisionV2 | null
   events: JsonObject[]
 }

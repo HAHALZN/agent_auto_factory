@@ -147,6 +147,50 @@ async def test_function_capability_package_executes_registered_entrypoint() -> N
 
 
 @pytest.mark.asyncio
+async def test_agent_capability_can_request_unassigned_human_task() -> None:
+    registry = ExecutorRegistry()
+
+    async def delegate(_: JsonObject) -> JsonObject:
+        return {
+            "candidate": "C-1",
+            "_execution": {
+                "type": "DELEGATION_REQUIRED",
+                "human_task": {
+                    "objective": "确认候选结果",
+                    "output_schema": {
+                        "type": "object",
+                        "properties": {"approved": {"type": "boolean"}},
+                        "required": ["approved"],
+                    },
+                },
+            },
+        }
+
+    registry.register("test.echo.executor", delegate)
+    result = await PackagedCapabilityExecutor(registry).invoke(
+        InvokePackagedCapabilityRequest(
+            workspace_id="00000000-0000-0000-0000-000000000001",
+            run_id="run-1",
+            node_id="echo",
+            invocation_id="00000000-0000-0000-0000-000000000002",
+            package=_package(),
+            capability_ref=WorkflowNodeRef(
+                id="test.echo",
+                version="1.0.0",
+                content_sha256="a" * 64,
+            ),
+            input={},
+        )
+    )
+
+    assert result.status == "DELEGATION_REQUIRED"
+    assert result.output == {"candidate": "C-1"}
+    assert result.delegation_request is not None
+    assert result.delegation_request.objective == "确认候选结果"
+    assert "assignee" not in result.delegation_request.model_dump()
+
+
+@pytest.mark.asyncio
 async def test_production_run_uses_release_and_package_locks() -> None:
     graph = _graph()
     package = _package()

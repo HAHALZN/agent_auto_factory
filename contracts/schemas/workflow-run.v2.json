@@ -74,6 +74,7 @@
         "QUEUED",
         "RUNNING",
         "WAITING_USER",
+        "WAITING_EXTERNAL",
         "SUCCEEDED",
         "FAILED",
         "CANCELLED"
@@ -171,6 +172,18 @@
       ],
       "default": null,
       "title": "Waiting Node Id"
+    },
+    "waiting_task_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Waiting Task Id"
     },
     "workspace_id": {
       "title": "Workspace Id",

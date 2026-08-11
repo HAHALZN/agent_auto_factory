@@ -55,8 +55,11 @@ def build_agent_execution_request(
     expected_packages = sorted(
         (item.id, item.version, item.content_sha256) for item in package_locks
     )
-    if actual_packages != expected_packages:
-        raise ValueError("resolved packages do not match AgentVersion dependency locks")
+    if graph.schema_version == "workflow.graph.v2":
+        if actual_packages != expected_packages:
+            raise ValueError("resolved packages do not match AgentVersion dependency locks")
+    elif not set(expected_packages).issubset(set(actual_packages)):
+        raise ValueError("runtime Catalog Snapshot is missing AgentVersion dependency locks")
     capability_locks = [
         WorkflowNodeRef(
             id=node.ref.id,

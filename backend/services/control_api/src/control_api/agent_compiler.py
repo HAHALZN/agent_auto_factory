@@ -4,6 +4,7 @@ import hashlib
 import io
 import zipfile
 from dataclasses import dataclass
+from typing import Any
 
 from agent_contracts import (
     AgentDraftRevision,
@@ -70,7 +71,8 @@ def build_agent_release_package(
         if draft.pending_decision is not None or draft.validation_errors:
             raise ValueError(f"workflow {draft.id} is not ready for compilation")
         execution_plans[draft.id] = {}
-        for graph_entrypoint in sorted(draft.graph.entrypoints, key=lambda item: item.id):
+        graph_entrypoints: list[Any] = list(draft.graph.entrypoints)
+        for graph_entrypoint in sorted(graph_entrypoints, key=lambda item: item.id):
             available = frozenset(
                 f"input.{field}"
                 for field in (graph_entrypoint.input_schema.get("required") or [])

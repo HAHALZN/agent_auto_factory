@@ -37,6 +37,15 @@ class Workspace(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
 
 
+class WorkspaceStagePolicyRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "workspace_stage_policies"
+    __table_args__ = (UniqueConstraint("workspace_id"), {"schema": "control"})
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    policy: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+
+
 class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "users"
     __table_args__ = (UniqueConstraint("issuer", "subject"), {"schema": "platform"})
@@ -346,7 +355,89 @@ class WorkflowRunRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     execution_request: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     checkpoint: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     waiting_node_id: Mapped[str | None] = mapped_column(String(200))
+    waiting_task_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("runtime.human_tasks.id", ondelete="SET NULL"),
+        index=True,
+    )
     created_by: Mapped[str] = mapped_column(String(500), nullable=False)
+
+
+class HumanTaskRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "human_tasks"
+    __table_args__ = (
+        UniqueConstraint(
+            "run_id",
+            "stage_id",
+            "delegation_sequence",
+            name="uq_runtime_human_tasks_run_stage_delegation",
+        ),
+        {"schema": "runtime"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    run_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("runtime.workflow_runs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    stage_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    node_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    delegation_sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    request: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    assigned_to: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), index=True)
+    assigned_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claimed_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), index=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_output: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    validation_errors: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class ConstrainedAgentProviderRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "constrained_agent_providers"
+    __table_args__ = ({"schema": "control"},)
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    stage_id: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    specification: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    tool_allowlist: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    side_effect_class: Mapped[str] = mapped_column(String(30), nullable=False)
+    approved_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class HumanTaskEventRecord(Base, UUIDPrimaryKeyMixin):
+    __tablename__ = "human_task_events"
+    __table_args__ = (
+        UniqueConstraint(
+            "task_id",
+            "sequence",
+            name="uq_runtime_human_task_events_task_sequence",
+        ),
+        UniqueConstraint(
+            "task_id",
+            "source_event_id",
+            name="uq_runtime_human_task_events_source",
+        ),
+        {"schema": "runtime"},
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, index=True)
+    task_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("runtime.human_tasks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_event_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    actor_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class WorkflowRunQueueRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):

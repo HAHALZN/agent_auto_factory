@@ -19,6 +19,25 @@
         "title": "AcceptEvolutionProposalRequest",
         "type": "object"
       },
+      "AddStageOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "ADD_STAGE",
+            "default": "ADD_STAGE",
+            "title": "Op",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/BusinessStageNodeV4"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "AddStageOperation",
+        "type": "object"
+      },
       "AgentAssetIntelligenceReport": {
         "additionalProperties": false,
         "properties": {
@@ -918,6 +937,16 @@
             "title": "Events",
             "type": "array"
           },
+          "graph_candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphCandidateView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1402,6 +1431,28 @@
         "title": "ApproveAgentDraftRevisionRequest",
         "type": "object"
       },
+      "AssignHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assigned_to": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Assigned To",
+            "type": "string"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version",
+          "assigned_to"
+        ],
+        "title": "AssignHumanTaskRequest",
+        "type": "object"
+      },
       "BusinessCapabilityNode": {
         "additionalProperties": false,
         "properties": {
@@ -1477,6 +1528,108 @@
           "root_name"
         ],
         "title": "BusinessCapabilityTree",
+        "type": "object"
+      },
+      "BusinessStageNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "BUSINESS_STAGE",
+            "default": "BUSINESS_STAGE",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/BusinessStageSpec"
+          }
+        },
+        "required": [
+          "id",
+          "stage"
+        ],
+        "title": "BusinessStageNodeV4",
+        "type": "object"
+      },
+      "BusinessStageSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_policy": {
+            "$ref": "#/components/schemas/StageAcceptancePolicy"
+          },
+          "execution_policy": {
+            "$ref": "#/components/schemas/StageExecutionPolicy"
+          },
+          "human_task_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HumanTaskTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Objective",
+            "type": "string"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "provider_requirements": {
+            "$ref": "#/components/schemas/StageProviderRequirements"
+          },
+          "requirement_revision": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Requirement Revision",
+            "type": "integer"
+          },
+          "source_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Source Message Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "objective"
+        ],
+        "title": "BusinessStageSpec",
         "type": "object"
       },
       "CapabilityCatalogView": {
@@ -1901,6 +2054,21 @@
         "title": "CapabilitySpec",
         "type": "object"
       },
+      "ClaimHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ClaimHumanTaskRequest",
+        "type": "object"
+      },
       "CompileAgentDraftRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1975,6 +2143,27 @@
         "title": "ConfirmAgentSolutionRequest",
         "type": "object"
       },
+      "ConfirmGraphPatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 0.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "patch_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Patch Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_revision",
+          "patch_sha256"
+        ],
+        "title": "ConfirmGraphPatchRequest",
+        "type": "object"
+      },
       "ConfirmProjectSolutionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1994,6 +2183,25 @@
           "content_hash"
         ],
         "title": "ConfirmProjectSolutionRequest",
+        "type": "object"
+      },
+      "ConnectOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "edge": {
+            "$ref": "#/components/schemas/WorkflowEdgeV4"
+          },
+          "op": {
+            "const": "CONNECT",
+            "default": "CONNECT",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "edge"
+        ],
+        "title": "ConnectOperation",
         "type": "object"
       },
       "CreateAgentDraftRequest": {
@@ -2204,6 +2412,57 @@
         "title": "DependencyLock",
         "type": "object"
       },
+      "DisconnectOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "edge_id": {
+            "title": "Edge Id",
+            "type": "string"
+          },
+          "op": {
+            "const": "DISCONNECT",
+            "default": "DISCONNECT",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "edge_id"
+        ],
+        "title": "DisconnectOperation",
+        "type": "object"
+      },
+      "EndNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "kind": {
+            "const": "END",
+            "default": "END",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "EndNodeV4",
+        "type": "object"
+      },
       "EvaluationCheck": {
         "additionalProperties": false,
         "properties": {
@@ -2373,6 +2632,51 @@
           "label"
         ],
         "title": "FieldDisplay",
+        "type": "object"
+      },
+      "GraphCandidateView": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_graph": {
+            "$ref": "#/components/schemas/WorkflowGraphV4"
+          },
+          "committed_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraphV4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "committed_revision": {
+            "minimum": 0.0,
+            "title": "Committed Revision",
+            "type": "integer"
+          },
+          "node_changes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNodeChangeMarker"
+            },
+            "title": "Node Changes",
+            "type": "array"
+          },
+          "pending_patch": {
+            "$ref": "#/components/schemas/GraphPatch"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "committed_revision",
+          "candidate_graph",
+          "pending_patch"
+        ],
+        "title": "GraphCandidateView",
         "type": "object"
       },
       "GraphCheckpointListView": {
@@ -2551,6 +2855,30 @@
         "title": "GraphInterrupt",
         "type": "object"
       },
+      "GraphNodeChangeMarker": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "enum": [
+              "ADDED",
+              "MODIFIED",
+              "DELETED"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "change"
+        ],
+        "title": "GraphNodeChangeMarker",
+        "type": "object"
+      },
       "GraphNodeRuntime": {
         "additionalProperties": false,
         "properties": {
@@ -2686,6 +3014,141 @@
         "title": "GraphNodeTask",
         "type": "object"
       },
+      "GraphPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 0.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_message_id": {
+            "title": "Created By Message Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "ADD_STAGE": "#/components/schemas/AddStageOperation",
+                  "CONNECT": "#/components/schemas/ConnectOperation",
+                  "DISCONNECT": "#/components/schemas/DisconnectOperation",
+                  "INITIALIZE_GRAPH": "#/components/schemas/InitializeGraphOperation",
+                  "REMOVE_STAGE": "#/components/schemas/RemoveStageOperation",
+                  "SET_CONDITIONAL_ROUTE": "#/components/schemas/SetConditionalRouteOperation",
+                  "SET_ENTRYPOINT": "#/components/schemas/SetEntrypointOperation",
+                  "SET_STAGE_POLICY_OVERRIDE": "#/components/schemas/SetStagePolicyOverrideOperation",
+                  "UPDATE_STAGE": "#/components/schemas/UpdateStageOperation"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/InitializeGraphOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/AddStageOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveStageOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateStageOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/DisconnectOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/SetConditionalRouteOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEntrypointOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/SetStagePolicyOverrideOperation"
+                }
+              ]
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Operations",
+            "type": "array"
+          },
+          "patch_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Patch Sha256",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GraphPatchStatus",
+            "default": "PROPOSED"
+          },
+          "supersedes_patch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Patch Id"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "base_revision",
+          "operations",
+          "patch_sha256",
+          "created_by_message_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "GraphPatch",
+        "type": "object"
+      },
+      "GraphPatchStatus": {
+        "enum": [
+          "PROPOSED",
+          "VALIDATING",
+          "VALIDATED",
+          "INVALID",
+          "APPLIED",
+          "REJECTED",
+          "SUPERSEDED"
+        ],
+        "title": "GraphPatchStatus",
+        "type": "string"
+      },
       "GraphRunSnapshotView": {
         "additionalProperties": false,
         "properties": {
@@ -2752,7 +3215,15 @@
         "additionalProperties": false,
         "properties": {
           "graph": {
-            "$ref": "#/components/schemas/WorkflowGraph"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraph"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowGraphV4"
+              }
+            ],
+            "title": "Graph"
           },
           "graph_sha256": {
             "title": "Graph Sha256",
@@ -2782,6 +3253,407 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HumanGateNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "kind": {
+            "const": "HUMAN_GATE",
+            "default": "HUMAN_GATE",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "HumanGateNodeV4",
+        "type": "object"
+      },
+      "HumanTaskListView": {
+        "additionalProperties": false,
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/HumanTaskView"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "title": "HumanTaskListView",
+        "type": "object"
+      },
+      "HumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_policy": {
+            "$ref": "#/components/schemas/StageAcceptancePolicy"
+          },
+          "deadline_seconds": {
+            "anyOf": [
+              {
+                "maximum": 2592000.0,
+                "minimum": 60.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Seconds"
+          },
+          "delegation_depth": {
+            "default": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Delegation Depth",
+            "type": "integer"
+          },
+          "input": {
+            "additionalProperties": true,
+            "title": "Input",
+            "type": "object"
+          },
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "objective": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Objective",
+            "type": "string"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "partial_result": {
+            "additionalProperties": true,
+            "title": "Partial Result",
+            "type": "object"
+          },
+          "resume_context": {
+            "additionalProperties": true,
+            "title": "Resume Context",
+            "type": "object"
+          }
+        },
+        "required": [
+          "objective"
+        ],
+        "title": "HumanTaskRequest",
+        "type": "object"
+      },
+      "HumanTaskStatus": {
+        "enum": [
+          "OPEN",
+          "ASSIGNED",
+          "CLAIMED",
+          "SUBMITTED",
+          "NEEDS_REVISION",
+          "COMPLETED",
+          "EXPIRED",
+          "CANCELLED"
+        ],
+        "title": "HumanTaskStatus",
+        "type": "string"
+      },
+      "HumanTaskSubmissionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Attachment Ids",
+            "type": "array"
+          },
+          "output": {
+            "additionalProperties": true,
+            "title": "Output",
+            "type": "object"
+          },
+          "submission_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id"
+        ],
+        "title": "HumanTaskSubmissionRequest",
+        "type": "object"
+      },
+      "HumanTaskTemplate": {
+        "additionalProperties": false,
+        "properties": {
+          "deadline_seconds": {
+            "anyOf": [
+              {
+                "maximum": 2592000.0,
+                "minimum": 60.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Seconds"
+          },
+          "instructions": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "HumanTaskTemplate",
+        "type": "object"
+      },
+      "HumanTaskView": {
+        "additionalProperties": false,
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assigned_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned By"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At"
+          },
+          "claimed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed By"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline At"
+          },
+          "delegation_sequence": {
+            "minimum": 0.0,
+            "title": "Delegation Sequence",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/HumanTaskRequest"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stage_id": {
+            "title": "Stage Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HumanTaskStatus"
+          },
+          "submitted_output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted Output"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Errors",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "run_id",
+          "stage_id",
+          "node_id",
+          "delegation_sequence",
+          "status",
+          "version",
+          "request",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "HumanTaskView",
+        "type": "object"
+      },
+      "InitializeGraphOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/WorkflowGraphV4"
+          },
+          "op": {
+            "const": "INITIALIZE_GRAPH",
+            "default": "INITIALIZE_GRAPH",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "graph"
+        ],
+        "title": "InitializeGraphOperation",
+        "type": "object"
+      },
+      "JoinNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "JOIN",
+            "default": "JOIN",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "mode": {
+            "const": "AND",
+            "default": "AND",
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "JoinNodeV4",
         "type": "object"
       },
       "LocalTokenRequest": {
@@ -3451,6 +4323,158 @@
         "title": "ProjectSolutionView",
         "type": "object"
       },
+      "ProposeGraphPatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Message Id",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "ADD_STAGE": "#/components/schemas/AddStageOperation",
+                  "CONNECT": "#/components/schemas/ConnectOperation",
+                  "DISCONNECT": "#/components/schemas/DisconnectOperation",
+                  "INITIALIZE_GRAPH": "#/components/schemas/InitializeGraphOperation",
+                  "REMOVE_STAGE": "#/components/schemas/RemoveStageOperation",
+                  "SET_CONDITIONAL_ROUTE": "#/components/schemas/SetConditionalRouteOperation",
+                  "SET_ENTRYPOINT": "#/components/schemas/SetEntrypointOperation",
+                  "SET_STAGE_POLICY_OVERRIDE": "#/components/schemas/SetStagePolicyOverrideOperation",
+                  "UPDATE_STAGE": "#/components/schemas/UpdateStageOperation"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/InitializeGraphOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/AddStageOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveStageOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateStageOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/DisconnectOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/SetConditionalRouteOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEntrypointOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/SetStagePolicyOverrideOperation"
+                }
+              ]
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Operations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operations",
+          "message_id"
+        ],
+        "title": "ProposeGraphPatchRequest",
+        "type": "object"
+      },
+      "ProviderResolutionCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_spec": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Spec"
+          },
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "capability_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Capability Sha256",
+            "type": "string"
+          },
+          "capability_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Capability Version",
+            "type": "string"
+          },
+          "package_id": {
+            "title": "Package Id",
+            "type": "string"
+          },
+          "package_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Package Sha256",
+            "type": "string"
+          },
+          "package_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+            "title": "Package Version",
+            "type": "string"
+          },
+          "provider_type": {
+            "enum": [
+              "function",
+              "http",
+              "mcp",
+              "container",
+              "agent"
+            ],
+            "title": "Provider Type",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "risk": {
+            "additionalProperties": true,
+            "title": "Risk",
+            "type": "object"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "capability_id",
+          "capability_version",
+          "capability_sha256",
+          "package_id",
+          "package_version",
+          "package_sha256",
+          "provider_type",
+          "score"
+        ],
+        "title": "ProviderResolutionCandidate",
+        "type": "object"
+      },
       "RegisterCapabilityPackageRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3462,6 +4486,41 @@
           "package"
         ],
         "title": "RegisterCapabilityPackageRequest",
+        "type": "object"
+      },
+      "ReleaseHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ReleaseHumanTaskRequest",
+        "type": "object"
+      },
+      "RemoveStageOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "REMOVE_STAGE",
+            "default": "REMOVE_STAGE",
+            "title": "Op",
+            "type": "string"
+          },
+          "stage_id": {
+            "title": "Stage Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage_id"
+        ],
+        "title": "RemoveStageOperation",
         "type": "object"
       },
       "RequirementBinding": {
@@ -3859,6 +4918,21 @@
         "title": "ResumeWorkflowRunRequest",
         "type": "object"
       },
+      "RevertWorkflowRevisionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "RevertWorkflowRevisionRequest",
+        "type": "object"
+      },
       "RiskDecision": {
         "additionalProperties": false,
         "properties": {
@@ -3920,6 +4994,32 @@
           "score"
         ],
         "title": "RiskDecision",
+        "type": "object"
+      },
+      "RouterNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "ROUTER",
+            "default": "ROUTER",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RouterNodeV4",
         "type": "object"
       },
       "ScenarioCoverageAssessment": {
@@ -4016,6 +5116,68 @@
           "workflow_draft_ids"
         ],
         "title": "ScenarioDesign",
+        "type": "object"
+      },
+      "SetConditionalRouteOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/WorkflowControlV4"
+          },
+          "edge_id": {
+            "title": "Edge Id",
+            "type": "string"
+          },
+          "op": {
+            "const": "SET_CONDITIONAL_ROUTE",
+            "default": "SET_CONDITIONAL_ROUTE",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "edge_id",
+          "control"
+        ],
+        "title": "SetConditionalRouteOperation",
+        "type": "object"
+      },
+      "SetEntrypointOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "entrypoint": {
+            "$ref": "#/components/schemas/WorkflowEntrypointV4"
+          },
+          "op": {
+            "const": "SET_ENTRYPOINT",
+            "default": "SET_ENTRYPOINT",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entrypoint"
+        ],
+        "title": "SetEntrypointOperation",
+        "type": "object"
+      },
+      "SetStagePolicyOverrideOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "SET_STAGE_POLICY_OVERRIDE",
+            "default": "SET_STAGE_POLICY_OVERRIDE",
+            "title": "Op",
+            "type": "string"
+          },
+          "override": {
+            "$ref": "#/components/schemas/StagePolicyOverride"
+          }
+        },
+        "required": [
+          "override"
+        ],
+        "title": "SetStagePolicyOverrideOperation",
         "type": "object"
       },
       "SkillSpec": {
@@ -4147,6 +5309,456 @@
         "title": "SkillSpec",
         "type": "object"
       },
+      "StageAcceptancePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_field": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Field"
+          },
+          "min_confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Confidence"
+          }
+        },
+        "title": "StageAcceptancePolicy",
+        "type": "object"
+      },
+      "StageExecutionAttempt": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt": {
+            "minimum": 1.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "failure_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageFailureCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderResolutionCandidate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw_output": {
+            "additionalProperties": true,
+            "title": "Raw Output",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "DELEGATION_REQUIRED",
+              "WAITING_EXTERNAL"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attempt",
+          "status"
+        ],
+        "title": "StageExecutionAttempt",
+        "type": "object"
+      },
+      "StageExecutionListView": {
+        "additionalProperties": false,
+        "properties": {
+          "executions": {
+            "items": {
+              "$ref": "#/components/schemas/StageExecutionView"
+            },
+            "title": "Executions",
+            "type": "array"
+          }
+        },
+        "title": "StageExecutionListView",
+        "type": "object"
+      },
+      "StageExecutionMode": {
+        "enum": [
+          "AUTO",
+          "HUMAN",
+          "ASSISTED",
+          "AUTO_WITH_HUMAN_FALLBACK"
+        ],
+        "title": "StageExecutionMode",
+        "type": "string"
+      },
+      "StageExecutionPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptable_package_statuses": {
+            "items": {
+              "enum": [
+                "verified",
+                "stable"
+              ],
+              "type": "string"
+            },
+            "title": "Acceptable Package Statuses",
+            "type": "array"
+          },
+          "allow_agent_delegation": {
+            "default": true,
+            "title": "Allow Agent Delegation",
+            "type": "boolean"
+          },
+          "allow_approval_required": {
+            "default": false,
+            "title": "Allow Approval Required",
+            "type": "boolean"
+          },
+          "allow_external_transfer": {
+            "default": false,
+            "title": "Allow External Transfer",
+            "type": "boolean"
+          },
+          "allowed_data_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Data Classes"
+          },
+          "allowed_provider_types": {
+            "items": {
+              "enum": [
+                "function",
+                "http",
+                "mcp",
+                "container",
+                "agent"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Provider Types",
+            "type": "array"
+          },
+          "allowed_side_effects": {
+            "items": {
+              "enum": [
+                "none",
+                "read",
+                "external_read",
+                "notify",
+                "write",
+                "destructive"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Side Effects",
+            "type": "array"
+          },
+          "failure_actions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageFailureAction"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/StageFailureCategory"
+            },
+            "title": "Failure Actions",
+            "type": "object"
+          },
+          "max_automation_attempts": {
+            "default": 3,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Max Automation Attempts",
+            "type": "integer"
+          },
+          "max_delegation_depth": {
+            "default": 2,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Max Delegation Depth",
+            "type": "integer"
+          },
+          "max_failure_impact": {
+            "default": "medium",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Max Failure Impact",
+            "type": "string"
+          },
+          "max_total_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Total Cost"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StageExecutionMode",
+            "default": "AUTO_WITH_HUMAN_FALLBACK"
+          },
+          "provider_timeout_seconds": {
+            "default": 300,
+            "maximum": 3600.0,
+            "minimum": 1.0,
+            "title": "Provider Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "title": "StageExecutionPolicy",
+        "type": "object"
+      },
+      "StageExecutionView": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/StageExecutionAttempt"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "human_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Task Id"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "rejected_candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rejected Candidates",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stage_id": {
+            "title": "Stage Id",
+            "type": "string"
+          },
+          "standard_output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Standard Output"
+          },
+          "status": {
+            "enum": [
+              "IDLE",
+              "RUNNING",
+              "WAITING_EXTERNAL",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "stage_id",
+          "node_id",
+          "status"
+        ],
+        "title": "StageExecutionView",
+        "type": "object"
+      },
+      "StageFailureAction": {
+        "enum": [
+          "RETRY_SAME_PROVIDER",
+          "TRY_NEXT_PROVIDER",
+          "DISPATCH_HUMAN_TASK",
+          "FAIL_STAGE"
+        ],
+        "title": "StageFailureAction",
+        "type": "string"
+      },
+      "StageFailureCategory": {
+        "enum": [
+          "TRANSIENT_FAILURE",
+          "CAPABILITY_FAILURE",
+          "QUALITY_FAILURE",
+          "NO_CAPABILITY",
+          "POLICY_FAILURE"
+        ],
+        "title": "StageFailureCategory",
+        "type": "string"
+      },
+      "StagePolicyOverride": {
+        "additionalProperties": false,
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/StageExecutionPolicy"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "set_by": {
+            "title": "Set By",
+            "type": "string"
+          },
+          "stage_id": {
+            "title": "Stage Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage_id",
+          "policy",
+          "reason",
+          "set_by"
+        ],
+        "title": "StagePolicyOverride",
+        "type": "object"
+      },
+      "StageProviderRequirements": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_risk_level": {
+            "default": "medium",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Allowed Risk Level",
+            "type": "string"
+          },
+          "max_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Cost"
+          },
+          "preferred_reliability": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "high"
+            ],
+            "title": "Preferred Reliability",
+            "type": "string"
+          },
+          "required_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Permissions",
+            "type": "array"
+          }
+        },
+        "title": "StageProviderRequirements",
+        "type": "object"
+      },
+      "StartNodeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "START",
+            "default": "START",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "StartNodeV4",
+        "type": "object"
+      },
       "TurnIntentDecision": {
         "additionalProperties": false,
         "properties": {
@@ -4214,6 +5826,70 @@
         ],
         "title": "TurnIntentType",
         "type": "string"
+      },
+      "UnassignHumanTaskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "UnassignHumanTaskRequest",
+        "type": "object"
+      },
+      "UpdateStageOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "UPDATE_STAGE",
+            "default": "UPDATE_STAGE",
+            "title": "Op",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/BusinessStageSpec"
+          },
+          "stage_id": {
+            "title": "Stage Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage_id",
+          "stage"
+        ],
+        "title": "UpdateStageOperation",
+        "type": "object"
+      },
+      "UpdateWorkspaceStagePolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/StageExecutionPolicy"
+          }
+        },
+        "required": [
+          "policy"
+        ],
+        "title": "UpdateWorkspaceStagePolicyRequest",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {
@@ -4305,6 +5981,51 @@
         "title": "WorkflowControl",
         "type": "object"
       },
+      "WorkflowControlV4": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "default": false,
+            "title": "Default",
+            "type": "boolean"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expression"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "type": {
+            "default": "SUCCESS",
+            "enum": [
+              "SUCCESS",
+              "CONDITION",
+              "HUMAN_DECISION"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "WorkflowControlV4",
+        "type": "object"
+      },
       "WorkflowDataMapping": {
         "additionalProperties": false,
         "properties": {
@@ -4349,7 +6070,15 @@
             "type": "array"
           },
           "graph": {
-            "$ref": "#/components/schemas/WorkflowGraph"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraph"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowGraphV4"
+              }
+            ],
+            "title": "Graph"
           },
           "id": {
             "title": "Id",
@@ -4399,6 +6128,75 @@
         "title": "WorkflowDraft",
         "type": "object"
       },
+      "WorkflowDraftRevision": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "created_from_patch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created From Patch Id"
+          },
+          "graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraphV4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graph_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graph Sha256"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "revision",
+          "created_by",
+          "created_at"
+        ],
+        "title": "WorkflowDraftRevision",
+        "type": "object"
+      },
       "WorkflowEdge": {
         "additionalProperties": false,
         "properties": {
@@ -4434,6 +6232,34 @@
         "title": "WorkflowEdge",
         "type": "object"
       },
+      "WorkflowEdgeV4": {
+        "additionalProperties": false,
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/WorkflowControlV4"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target"
+        ],
+        "title": "WorkflowEdgeV4",
+        "type": "object"
+      },
       "WorkflowEntrypoint": {
         "additionalProperties": false,
         "properties": {
@@ -4462,6 +6288,36 @@
           "start_node"
         ],
         "title": "WorkflowEntrypoint",
+        "type": "object"
+      },
+      "WorkflowEntrypointV4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "output_schema": {
+            "additionalProperties": true,
+            "title": "Output Schema",
+            "type": "object"
+          },
+          "start_node": {
+            "title": "Start Node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "start_node"
+        ],
+        "title": "WorkflowEntrypointV4",
         "type": "object"
       },
       "WorkflowGraph": {
@@ -4515,8 +6371,11 @@
             "type": "integer"
           },
           "schema_version": {
-            "const": "workflow.graph.v2",
             "default": "workflow.graph.v2",
+            "enum": [
+              "workflow.graph.v2",
+              "workflow.graph.v3"
+            ],
             "title": "Schema Version",
             "type": "string"
           }
@@ -4528,6 +6387,104 @@
           "nodes"
         ],
         "title": "WorkflowGraph",
+        "type": "object"
+      },
+      "WorkflowGraphV4": {
+        "additionalProperties": false,
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEdgeV4"
+            },
+            "maxItems": 300,
+            "minItems": 2,
+            "title": "Edges",
+            "type": "array"
+          },
+          "entrypoints": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEntrypointV4"
+            },
+            "minItems": 1,
+            "title": "Entrypoints",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "BUSINESS_STAGE": "#/components/schemas/BusinessStageNodeV4",
+                  "END": "#/components/schemas/EndNodeV4",
+                  "HUMAN_GATE": "#/components/schemas/HumanGateNodeV4",
+                  "JOIN": "#/components/schemas/JoinNodeV4",
+                  "ROUTER": "#/components/schemas/RouterNodeV4",
+                  "START": "#/components/schemas/StartNodeV4"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StartNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/EndNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/BusinessStageNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/RouterNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/JoinNodeV4"
+                },
+                {
+                  "$ref": "#/components/schemas/HumanGateNodeV4"
+                }
+              ]
+            },
+            "maxItems": 100,
+            "minItems": 3,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schema_version": {
+            "const": "workflow.graph.v4",
+            "default": "workflow.graph.v4",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "name",
+          "entrypoints",
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkflowGraphV4",
         "type": "object"
       },
       "WorkflowNode": {
@@ -4577,6 +6534,16 @@
                 "type": "null"
               }
             ]
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusinessStageSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4597,7 +6564,8 @@
           "join",
           "validator",
           "human_task",
-          "adapter"
+          "adapter",
+          "business_stage"
         ],
         "title": "WorkflowNodeKind",
         "type": "string"
@@ -4734,6 +6702,7 @@
           "QUEUED",
           "RUNNING",
           "WAITING_USER",
+          "WAITING_EXTERNAL",
           "SUCCEEDED",
           "FAILED",
           "CANCELLED"
@@ -4829,6 +6798,17 @@
             ],
             "title": "Waiting Node Id"
           },
+          "waiting_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Task Id"
+          },
           "workspace_id": {
             "title": "Workspace Id",
             "type": "string"
@@ -4905,6 +6885,52 @@
           "graph"
         ],
         "title": "WorkflowTemplateSpec",
+        "type": "object"
+      },
+      "WorkspaceStagePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/StageExecutionPolicy"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "version": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id"
+        ],
+        "title": "WorkspaceStagePolicy",
         "type": "object"
       }
     }
@@ -8165,8 +10191,564 @@
         "summary": "Run Workflow Release"
       }
     },
+    "/api/v3/human-tasks": {
+      "get": {
+        "deprecated": true,
+        "operationId": "list_human_tasks_api_v3_human_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "available",
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Human Tasks"
+      }
+    },
+    "/api/v3/human-tasks/{task_id}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_human_task_api_v3_human_tasks__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Human Task"
+      }
+    },
+    "/api/v3/human-tasks/{task_id}/claim": {
+      "post": {
+        "deprecated": true,
+        "operationId": "claim_human_task_api_v3_human_tasks__task_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim Human Task"
+      }
+    },
+    "/api/v3/human-tasks/{task_id}/release": {
+      "post": {
+        "deprecated": true,
+        "operationId": "release_human_task_api_v3_human_tasks__task_id__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Release Human Task"
+      }
+    },
+    "/api/v3/human-tasks/{task_id}/submissions": {
+      "post": {
+        "deprecated": true,
+        "operationId": "submit_human_task_api_v3_human_tasks__task_id__submissions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HumanTaskSubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Human Task"
+      }
+    },
     "/api/v3/runs/{run_id}": {
       "get": {
+        "deprecated": true,
         "operationId": "get_graph_run_api_v3_runs__run_id__get",
         "parameters": [
           {
@@ -8271,6 +10853,7 @@
     },
     "/api/v3/runs/{run_id}/cancel": {
       "post": {
+        "deprecated": true,
         "operationId": "cancel_graph_runtime_api_v3_runs__run_id__cancel_post",
         "parameters": [
           {
@@ -8375,6 +10958,7 @@
     },
     "/api/v3/runs/{run_id}/checkpoints": {
       "get": {
+        "deprecated": true,
         "operationId": "get_graph_run_checkpoints_api_v3_runs__run_id__checkpoints_get",
         "parameters": [
           {
@@ -8479,6 +11063,7 @@
     },
     "/api/v3/runs/{run_id}/checkpoints/{checkpoint_id}/state": {
       "get": {
+        "deprecated": true,
         "operationId": "get_graph_run_checkpoint_state_api_v3_runs__run_id__checkpoints__checkpoint_id__state_get",
         "parameters": [
           {
@@ -8592,6 +11177,7 @@
     },
     "/api/v3/runs/{run_id}/events": {
       "get": {
+        "deprecated": true,
         "operationId": "stream_graph_run_events_api_v3_runs__run_id__events_get",
         "parameters": [
           {
@@ -8720,6 +11306,7 @@
     },
     "/api/v3/runs/{run_id}/graph": {
       "get": {
+        "deprecated": true,
         "operationId": "get_graph_run_topology_api_v3_runs__run_id__graph_get",
         "parameters": [
           {
@@ -8824,6 +11411,7 @@
     },
     "/api/v3/runs/{run_id}/resume": {
       "post": {
+        "deprecated": true,
         "operationId": "resume_graph_runtime_api_v3_runs__run_id__resume_post",
         "parameters": [
           {
@@ -8938,6 +11526,7 @@
     },
     "/api/v3/runs/{run_id}/snapshot": {
       "get": {
+        "deprecated": true,
         "operationId": "get_graph_run_snapshot_api_v3_runs__run_id__snapshot_get",
         "parameters": [
           {
@@ -9038,6 +11627,111 @@
           }
         },
         "summary": "Get Graph Run Snapshot"
+      }
+    },
+    "/api/v3/runs/{run_id}/stage-executions": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_stage_executions_api_v3_runs__run_id__stage_executions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageExecutionListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Stage Executions"
       }
     },
     "/api/v3/workflow-releases/{release_id}/runs": {
@@ -9152,6 +11846,2663 @@
           }
         },
         "summary": "Run Graph Release"
+      }
+    },
+    "/api/v4/agent-sessions/{session_id}/graph-candidate": {
+      "get": {
+        "operationId": "get_graph_candidate_api_v4_agent_sessions__session_id__graph_candidate_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphCandidateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Candidate"
+      }
+    },
+    "/api/v4/agent-sessions/{session_id}/graph-patches": {
+      "post": {
+        "operationId": "propose_graph_patch_api_v4_agent_sessions__session_id__graph_patches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeGraphPatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphCandidateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Graph Patch"
+      }
+    },
+    "/api/v4/agent-sessions/{session_id}/graph-patches/{patch_id}/confirm": {
+      "post": {
+        "operationId": "confirm_graph_patch_api_v4_agent_sessions__session_id__graph_patches__patch_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Patch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmGraphPatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDraftRevision"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Graph Patch"
+      }
+    },
+    "/api/v4/agent-sessions/{session_id}/graph-patches/{patch_id}/reject": {
+      "post": {
+        "operationId": "reject_graph_patch_api_v4_agent_sessions__session_id__graph_patches__patch_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Patch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphPatch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Graph Patch"
+      }
+    },
+    "/api/v4/agent-sessions/{session_id}/revisions/revert": {
+      "post": {
+        "operationId": "revert_workflow_revision_api_v4_agent_sessions__session_id__revisions_revert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevertWorkflowRevisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDraftRevision"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revert Workflow Revision"
+      }
+    },
+    "/api/v4/human-tasks": {
+      "get": {
+        "operationId": "list_human_tasks_api_v4_human_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "available",
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Human Tasks"
+      }
+    },
+    "/api/v4/human-tasks/{task_id}": {
+      "get": {
+        "operationId": "get_human_task_api_v4_human_tasks__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Human Task"
+      }
+    },
+    "/api/v4/human-tasks/{task_id}/assign": {
+      "post": {
+        "operationId": "assign_human_task_api_v4_human_tasks__task_id__assign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assign Human Task"
+      }
+    },
+    "/api/v4/human-tasks/{task_id}/claim": {
+      "post": {
+        "operationId": "claim_human_task_api_v4_human_tasks__task_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim Human Task"
+      }
+    },
+    "/api/v4/human-tasks/{task_id}/release": {
+      "post": {
+        "operationId": "release_human_task_api_v4_human_tasks__task_id__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Release Human Task"
+      }
+    },
+    "/api/v4/human-tasks/{task_id}/submissions": {
+      "post": {
+        "operationId": "submit_human_task_api_v4_human_tasks__task_id__submissions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HumanTaskSubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Human Task"
+      }
+    },
+    "/api/v4/human-tasks/{task_id}/unassign": {
+      "post": {
+        "operationId": "unassign_human_task_api_v4_human_tasks__task_id__unassign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnassignHumanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanTaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unassign Human Task"
+      }
+    },
+    "/api/v4/runs/{run_id}": {
+      "get": {
+        "operationId": "get_graph_run_api_v4_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Run"
+      }
+    },
+    "/api/v4/runs/{run_id}/cancel": {
+      "post": {
+        "operationId": "cancel_graph_runtime_api_v4_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Graph Runtime"
+      }
+    },
+    "/api/v4/runs/{run_id}/checkpoints": {
+      "get": {
+        "operationId": "get_graph_run_checkpoints_api_v4_runs__run_id__checkpoints_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphCheckpointListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Run Checkpoints"
+      }
+    },
+    "/api/v4/runs/{run_id}/checkpoints/{checkpoint_id}/state": {
+      "get": {
+        "operationId": "get_graph_run_checkpoint_state_api_v4_runs__run_id__checkpoints__checkpoint_id__state_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "checkpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Checkpoint Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphCheckpointStateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Run Checkpoint State"
+      }
+    },
+    "/api/v4/runs/{run_id}/events": {
+      "get": {
+        "operationId": "stream_graph_run_events_api_v4_runs__run_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_sequence",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "After Sequence",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Graph Run Events"
+      }
+    },
+    "/api/v4/runs/{run_id}/graph": {
+      "get": {
+        "operationId": "get_graph_run_topology_api_v4_runs__run_id__graph_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphTopologyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Run Topology"
+      }
+    },
+    "/api/v4/runs/{run_id}/resume": {
+      "post": {
+        "operationId": "resume_graph_runtime_api_v4_runs__run_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeGraphRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Graph Runtime"
+      }
+    },
+    "/api/v4/runs/{run_id}/snapshot": {
+      "get": {
+        "operationId": "get_graph_run_snapshot_api_v4_runs__run_id__snapshot_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRunSnapshotView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Run Snapshot"
+      }
+    },
+    "/api/v4/runs/{run_id}/stage-executions": {
+      "get": {
+        "operationId": "get_stage_executions_api_v4_runs__run_id__stage_executions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageExecutionListView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Stage Executions"
+      }
+    },
+    "/api/v4/workflow-releases/{release_id}/runs": {
+      "post": {
+        "operationId": "run_v4_graph_release_api_v4_workflow_releases__release_id__runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Release Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkflowRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run V4 Graph Release"
+      }
+    },
+    "/api/v4/workspaces/{workspace_id}/stage-policy": {
+      "get": {
+        "operationId": "get_workspace_stage_policy_api_v4_workspaces__workspace_id__stage_policy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceStagePolicy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Workspace Stage Policy"
+      },
+      "put": {
+        "operationId": "update_workspace_stage_policy_api_v4_workspaces__workspace_id__stage_policy_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceStagePolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceStagePolicy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Workspace Stage Policy"
       }
     },
     "/health": {

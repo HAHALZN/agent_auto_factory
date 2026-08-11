@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     minio_secret_key: SecretStr = SecretStr("change-me-minio")
     minio_bucket: str = "agent-factory"
     capability_worker_base_url: str = "http://localhost:18003"
+    agent_runtime_base_url: str = "http://localhost:18005"
     auth_mode: Literal["local", "oidc"] = "local"
     jwt_issuer: str = "agent-auto-factory-local"
     jwt_audience: str = "agent-auto-factory"

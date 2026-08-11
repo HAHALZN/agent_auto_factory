@@ -56,3 +56,8 @@ control semantics and explicit data mappings. Release locks pin graph hash,
 package hash, versioned capability references, and risk decisions. Sandbox and
 production use the same validator, execution-plan compiler, LangGraph adapter,
 policy evaluator, and Capability Package resolver.
+
+Graph V3 preserves this execution path and adds a Business Stage abstraction.
+The stage keeps business input/output and acceptance stable while the runtime
+chooses automation or an unassigned Human Task Provider. See
+[Business Stage execution](business-stage-execution.md).

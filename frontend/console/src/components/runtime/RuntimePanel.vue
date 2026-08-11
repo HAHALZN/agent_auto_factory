@@ -9,7 +9,7 @@ const decision = defineModel<string>('decision', { default: '{}' })
 defineEmits<{ close: []; start: [input: string]; resume: [decision: string] }>()
 
 function statusLabel(status: WorkflowRunV2['status']): string {
-  return { QUEUED: '等待调度', RUNNING: '正在运行', WAITING_USER: '等待人工确认', SUCCEEDED: '运行成功', FAILED: '运行失败', CANCELLED: '已取消' }[status]
+  return { QUEUED: '等待调度', RUNNING: '正在运行', WAITING_USER: '等待人工确认', WAITING_EXTERNAL: '等待人工任务', SUCCEEDED: '运行成功', FAILED: '运行失败', CANCELLED: '已取消' }[status]
 }
 </script>
 
@@ -40,6 +40,10 @@ function statusLabel(status: WorkflowRunV2['status']): string {
         <div><strong>等待人工确认</strong><p>当前节点：{{ run.waiting_node_id }}</p></div>
         <textarea v-model="decision" rows="3" spellcheck="false" />
         <button class="primary-button full" data-testid="resume-run" :disabled="busy" @click="$emit('resume', decision)"><Send :size="14" />提交决定并继续</button>
+      </section>
+      <section v-if="run?.status === 'WAITING_EXTERNAL'" class="runtime-decision">
+        <CircleAlert :size="18" />
+        <div><strong>等待任务池结果</strong><p>任务：{{ run.waiting_task_id }}；请前往人工任务池领取并提交。</p></div>
       </section>
 
       <div v-if="run" class="run-flow">

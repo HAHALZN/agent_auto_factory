@@ -2,6 +2,7 @@
 
 from algorithm_core.agent_design import AgentDesignOrchestrator
 from algorithm_core.asset_intelligence import AgentAssetIntelligence
+from algorithm_core.execution import StageProviderResolver
 from algorithm_core.project_planning import ProjectSolutionOrchestrator
 from algorithm_core.v2_catalog import (
     CapabilityCatalogProjection,
@@ -61,4 +62,5 @@ __all__ = [
     "RetrievedCandidate",
     "RiskEvaluator",
     "SessionDefaultIntentRouter",
+    "StageProviderResolver",
 ]

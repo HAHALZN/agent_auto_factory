@@ -14,10 +14,10 @@ import { useI18n } from 'vue-i18n'
 
 import type { AgentPlanItemV2, AgentSessionViewV2 } from '../../types'
 
-const props = defineProps<{ session: AgentSessionViewV2 }>()
+const props = defineProps<{ session?: AgentSessionViewV2 | null }>()
 const { t } = useI18n()
 
-const solution = computed(() => props.session.solution)
+const solution = computed(() => props.session?.solution)
 const review = computed(() => solution.value?.plan_review ?? null)
 const visibleItems = computed(() =>
   (review.value?.items ?? []).filter((item) => item.status !== 'excluded'),
@@ -47,7 +47,7 @@ const stages = computed(() => [
 ])
 
 function factText(key: string): string {
-  const value = props.session.requirement_context.facts.find((fact) => fact.key === key)?.value
+  const value = props.session?.requirement_context.facts.find((fact) => fact.key === key)?.value
   if (typeof value === 'string') return value
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string').join('、')
   return ''
@@ -120,11 +120,11 @@ function itemState(item: AgentPlanItemV2): string {
         </div>
       </section>
 
-      <section v-if="review?.pending_decision || session.pending_decision" class="design-decision-callout">
+      <section v-if="review?.pending_decision || session?.pending_decision" class="design-decision-callout">
         <MessageCircleQuestion :size="16" />
         <div>
           <strong>{{ t('creation.design.decisionTitle') }}</strong>
-          <p>{{ (review?.pending_decision ?? session.pending_decision)?.question }}</p>
+          <p>{{ (review?.pending_decision ?? session?.pending_decision)?.question }}</p>
         </div>
       </section>
     </div>

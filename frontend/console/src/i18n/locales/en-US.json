@@ -13,6 +13,7 @@
     "myAgents": "My Agents",
     "templates": "Agent Templates",
     "capabilities": "Capabilities",
+    "humanTasks": "Human Tasks",
     "projects": "Projects",
     "projectMore": "More project actions",
     "createInProject": "Create Agent in project",

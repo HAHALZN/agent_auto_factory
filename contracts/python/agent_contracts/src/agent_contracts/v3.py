@@ -4,10 +4,11 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from agent_contracts.base import JsonObject, StrictModel
-from agent_contracts.v2 import WorkflowGraph, WorkflowRunStatus
+from agent_contracts.v2 import WorkflowGraph, WorkflowNodeKind, WorkflowRunStatus
+from agent_contracts.v4 import WorkflowGraphV4
 
 GraphRunEventType = Literal[
     "run.queued",
@@ -21,7 +22,23 @@ GraphRunEventType = Literal[
     "run.succeeded",
     "run.failed",
     "run.cancelled",
+    "run.waiting_external",
+    "stage.providers_resolved",
+    "stage.provider_selected",
+    "stage.provider_failed",
+    "stage.delegation_required",
+    "stage.succeeded",
 ]
+
+
+class WorkflowGraphV3(WorkflowGraph):
+    schema_version: Literal["workflow.graph.v3"] = "workflow.graph.v3"
+
+    @model_validator(mode="after")
+    def contains_business_stage(self) -> WorkflowGraphV3:
+        if not any(node.kind is WorkflowNodeKind.BUSINESS_STAGE for node in self.nodes):
+            raise ValueError("workflow.graph.v3 requires at least one business_stage node")
+        return self
 
 
 class GraphNodeRuntimeStatus(StrEnum):
@@ -99,7 +116,7 @@ class GraphInterrupt(StrictModel):
 class GraphTopologyView(StrictModel):
     run_id: str
     graph_sha256: str
-    graph: WorkflowGraph
+    graph: WorkflowGraph | WorkflowGraphV4
 
 
 class GraphRunSnapshotView(StrictModel):

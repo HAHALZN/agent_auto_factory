@@ -8,10 +8,12 @@ from agent_contracts import (
     CapabilityPackageSpec,
     InvokePackagedCapabilityRequest,
     PackagedCapabilityResult,
+    content_sha256,
 )
 from agent_contracts.base import JsonObject
 from builtin_capabilities.executors import ExecutorRegistry
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
+from pydantic import ValidationError as PydanticValidationError
 
 
 class PackagedCapabilityExecutor:
@@ -34,6 +36,19 @@ class PackagedCapabilityExecutor:
                 invocation_id=request.invocation_id,
                 value=request.input,
             )
+            directive = output.get("_execution")
+            if isinstance(directive, dict) and directive.get("type") == "DELEGATION_REQUIRED":
+                delegation_request = directive.get("human_task")
+                if not isinstance(delegation_request, dict):
+                    raise ValueError("delegation directive requires a human_task object")
+                partial = {key: value for key, value in output.items() if key != "_execution"}
+                return PackagedCapabilityResult(
+                    invocation_id=request.invocation_id,
+                    status="DELEGATION_REQUIRED",
+                    output=partial,
+                    delegation_request=delegation_request,
+                    metrics={"latency_seconds": monotonic() - started},
+                )
             Draft202012Validator(output_schema).validate(output)
             return PackagedCapabilityResult(
                 invocation_id=request.invocation_id,
@@ -47,6 +62,7 @@ class PackagedCapabilityExecutor:
                 status="FAILED",
                 error=str(exc)[:2_000] or type(exc).__name__,
                 metrics={"latency_seconds": monotonic() - started},
+                failure_category=_failure_category(exc),
             )
 
     async def _dispatch(
@@ -104,7 +120,8 @@ def _resolve_member(
         None,
     )
     if capability is not None:
-        if reference.content_sha256 and capability.content_sha256 != reference.content_sha256:
+        actual_sha256 = capability.content_sha256 or content_sha256(capability)
+        if reference.content_sha256 and actual_sha256 != reference.content_sha256:
             raise PermissionError("capability content hash does not match the release lock")
         if not capability.runtime_entrypoint:
             raise ValueError("capability package member has no runtime entrypoint")
@@ -123,6 +140,9 @@ def _resolve_member(
     )
     if skill is None:
         raise KeyError(f"package does not contain {reference.id}@{reference.version}")
+    actual_sha256 = skill.content_sha256 or content_sha256(skill)
+    if reference.content_sha256 and actual_sha256 != reference.content_sha256:
+        raise PermissionError("skill content hash does not match the release lock")
     if not skill.runtime_entrypoint:
         raise ValueError("skill package member has no runtime entrypoint")
     return skill.runtime_entrypoint, skill.input_schema, skill.output_schema
@@ -158,3 +178,19 @@ def _mcp_output(raw: object) -> JsonObject:
                 if isinstance(parsed, dict):
                     return parsed
     raise TypeError("MCP tool result has no structured object output")
+
+
+def _failure_category(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        if exc.response.status_code in {401, 403}:
+            return "POLICY_FAILURE"
+        if exc.response.status_code >= 500 or exc.response.status_code == 429:
+            return "TRANSIENT_FAILURE"
+        return "CAPABILITY_FAILURE"
+    if isinstance(exc, (httpx.TimeoutException, httpx.NetworkError)):
+        return "TRANSIENT_FAILURE"
+    if isinstance(exc, (ValidationError, PydanticValidationError)):
+        return "QUALITY_FAILURE"
+    if isinstance(exc, PermissionError):
+        return "POLICY_FAILURE"
+    return "CAPABILITY_FAILURE"

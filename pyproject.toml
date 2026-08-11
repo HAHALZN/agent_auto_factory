@@ -18,6 +18,7 @@ dependencies = [
   "runtime-api",
   "capability-worker",
   "agent-compiler",
+  "agent-runtime",
 ]
 
 [project.optional-dependencies]
@@ -63,6 +64,7 @@ control-api = { workspace = true }
 runtime-api = { workspace = true }
 capability-worker = { workspace = true }
 agent-compiler = { workspace = true }
+agent-runtime = { workspace = true }
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
@@ -86,6 +88,7 @@ pythonpath = [
   "backend/services/control_api/src",
   "backend/services/runtime_api/src",
   "backend/services/capability_worker/src",
+  "backend/services/agent_runtime/src",
   "backend/workers/agent_compiler/src",
 ]
 markers = [

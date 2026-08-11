@@ -216,6 +216,7 @@
         "QUEUED",
         "RUNNING",
         "WAITING_USER",
+        "WAITING_EXTERNAL",
         "SUCCEEDED",
         "FAILED",
         "CANCELLED"

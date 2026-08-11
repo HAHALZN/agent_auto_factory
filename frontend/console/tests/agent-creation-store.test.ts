@@ -78,4 +78,56 @@ describe('V2 agent creation store', () => {
 
     expect(store.composerDraft).toBe('补充：每周运行')
   })
+
+  it('confirms an initial graph candidate through the atomic solution command', async () => {
+    const initial = {
+      ...readySession,
+      solution: { id: 'solution-1', status: 'READY' },
+      graph_candidate: {
+        pending_patch: {
+          id: 'patch-1',
+          base_revision: 0,
+          patch_sha256: 'sha256',
+        },
+      },
+    } as AgentSessionViewV2
+    const confirmed = {
+      ...initial,
+      solution: { ...initial.solution, status: 'CONFIRMED' },
+      graph_candidate: null,
+      draft: { id: 'draft-1' },
+    } as AgentSessionViewV2
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(confirmed), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const store = useAgentCreationStore()
+    store.session = initial
+
+    await store.confirmPlan()
+
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/solution/confirm')
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain('/graph-patches/')
+    expect(store.session).toEqual(confirmed)
+  })
+
+  it('keeps the retryable session when atomic confirmation fails', async () => {
+    const initial = {
+      ...readySession,
+      solution: { id: 'solution-1', status: 'READY' },
+    } as AgentSessionViewV2
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ detail: 'graph patch revision conflict' }),
+      { status: 409, headers: { 'content-type': 'application/json' } },
+    )))
+    const store = useAgentCreationStore()
+    store.session = initial
+
+    await store.confirmPlan()
+
+    expect(store.session).toEqual(initial)
+    expect(store.error).toBe('graph patch revision conflict')
+  })
 })

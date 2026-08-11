@@ -50,10 +50,37 @@ contracts/                        V2 schemas and active OpenAPI documents
 
 ## Start locally
 
+The default Compose stack is a local development environment. It runs the Vue
+console with the Vite development server, source mounts, hot reload, and local
+authentication. It is not a production deployment.
+
+For the first start, copy the environment template and run the reproducible
+build, migration, seed, and startup sequence:
+
 ```bash
 cp .env.example .env
-docker compose up -d --build
+make compose-up
 docker compose ps
+```
+
+For an ordinary restart that preserves PostgreSQL, Redis, and MinIO data and
+does not run the seed or V4 reset jobs:
+
+```bash
+docker compose up -d --wait
+```
+
+Only the Vite frontend source is bind-mounted. Python source is copied into the
+shared runtime image, so backend or algorithm changes require `docker compose
+build` before restart; `make compose-up` always performs that build first.
+
+The base stack starts without external LLM credentials and supports the UI,
+APIs, deterministic planning, and non-Agent features. To execute Agent Stages,
+set `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` in `.env`, then start the LLM
+profile:
+
+```bash
+docker compose --profile llm up -d --wait
 ```
 
 Endpoints:
@@ -65,6 +92,12 @@ Capability Runtime http://127.0.0.1:18003/internal/health
 Web Console       http://127.0.0.1:17700
 MinIO Console     http://127.0.0.1:19001
 ```
+
+Host ports bind to `127.0.0.1` by default because the console uses local-token
+authentication. Production static hosting, OIDC/TLS, and a reverse proxy are
+outside this Compose setup. See
+[operations](docs/operations.md) for one-shot jobs, logs, maintenance migration,
+and destructive cleanup.
 
 ## Verify
 

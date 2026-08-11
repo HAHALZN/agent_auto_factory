@@ -134,11 +134,12 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
   async function confirmPlan(): Promise<void> {
     const current = session.value
     if (!current?.solution || busy.value) return
+    const solution = current.solution
     await withBusy('方案确认失败', async () => {
       session.value = await post<AgentSessionViewV2>(
         `/control/api/v2/agent-sessions/${current.id}/solution/confirm`,
         {
-          solution_id: current.solution?.id,
+          solution_id: solution.id,
           requirement_revision: current.requirement_context.revision,
         },
         { 'Idempotency-Key': newIdempotencyKey() },
@@ -188,7 +189,7 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     await withBusy('运行启动失败', async () => {
       const parsed = parseJsonObject(input, '运行输入必须是 JSON 对象')
       productionRun.value = await post<WorkflowRunV2>(
-        `/control/api/v3/workflow-releases/${current.release?.id}/runs`,
+        `/control/api/v4/workflow-releases/${current.release?.id}/runs`,
         { input: parsed, entrypoint_id: 'main' },
         { 'Idempotency-Key': newIdempotencyKey() },
       )
@@ -202,7 +203,7 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     await withBusy('恢复运行失败', async () => {
       const decision = parseJsonObject(payload, '人工确认内容必须是 JSON 对象')
       productionRun.value = await post<WorkflowRunV2>(
-        `/control/api/v3/runs/${run.id}/resume`,
+        `/control/api/v4/runs/${run.id}/resume`,
         { interrupts: { [interruptId]: decision } },
         { 'Idempotency-Key': newIdempotencyKey() },
       )
@@ -211,7 +212,7 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
 
   async function refreshProductionRun(runId: string): Promise<void> {
     try {
-      productionRun.value = await api<WorkflowRunV2>(`/control/api/v3/runs/${runId}`)
+      productionRun.value = await api<WorkflowRunV2>(`/control/api/v4/runs/${runId}`)
     } catch (cause) {
       error.value = errorMessage(cause, '读取运行结果失败')
     }

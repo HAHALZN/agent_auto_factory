@@ -11,6 +11,7 @@ import AgentCreationPage from './pages/AgentCreationPage.vue'
 import CapabilitiesPage from './pages/CapabilitiesPage.vue'
 import MyAgentsPage from './pages/MyAgentsPage.vue'
 import ProjectsPage from './pages/ProjectsPage.vue'
+import HumanTasksPage from './pages/HumanTasksPage.vue'
 import RunRecordsPage from './pages/RunRecordsPage.vue'
 import TemplatesPage from './pages/TemplatesPage.vue'
 import VersionsPage from './pages/VersionsPage.vue'
@@ -19,7 +20,7 @@ import { useMockAssetsStore } from './stores/mock-assets'
 import { useRuntimeDebuggerStore } from './stores/runtime-debugger'
 import { useSessionStore } from './stores/session'
 
-type Section = 'chat' | 'my-agents' | 'templates' | 'capabilities' | 'projects' | 'versions' | 'records' | 'settings'
+type Section = 'chat' | 'my-agents' | 'templates' | 'capabilities' | 'human-tasks' | 'projects' | 'versions' | 'records' | 'settings'
 
 const auth = useSessionStore()
 const creation = useAgentCreationStore()
@@ -155,8 +156,9 @@ async function publishDraft(): Promise<void> {
     <AgentCreationPage v-if="activeSection === 'chat'">
       <template #workflow>
         <GraphWorkspace
-          v-if="session?.draft"
+          v-if="session?.draft || session?.graph_candidate"
           :draft="session.draft"
+          :candidate="session.graph_candidate"
           :busy="busy"
           :can-release="session.phase === 'READY_TO_RELEASE'"
           :released="Boolean(session.release)"
@@ -171,6 +173,7 @@ async function publishDraft(): Promise<void> {
     <MyAgentsPage v-else-if="activeSection === 'my-agents'" :agents="agents" @chat="openAgent" @edit="editAgent" @copy="copyAgent" @versions="viewVersions" @records="viewRunRecords" />
     <TemplatesPage v-else-if="activeSection === 'templates'" :templates="templates" @create="createFromTemplate" />
     <CapabilitiesPage v-else-if="activeSection === 'capabilities'" />
+    <HumanTasksPage v-else-if="activeSection === 'human-tasks'" />
     <ProjectsPage v-else-if="activeSection === 'projects'" :projects="projects" :agents="agents" />
     <VersionsPage v-else-if="activeSection === 'versions'" :agent="selectedVersionAgent" @back="navigate('my-agents')" @chat="openAgent" />
     <RunRecordsPage v-else-if="activeSection === 'records'" :app="selectedRecordApp" :initial-run-id="selectedRunId" @back="navigate('my-agents')" @chat="chatFromRecord" />

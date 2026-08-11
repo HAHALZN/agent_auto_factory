@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from agent_contracts import WorkflowGraph
+from agent_contracts import WorkflowGraph, WorkflowGraphV4
 from agent_contracts.base import StrictModel
 from pydantic import Field
 
@@ -25,7 +25,7 @@ class ExecutionPlanCompiler:
 
     def compile(
         self,
-        graph: WorkflowGraph,
+        graph: WorkflowGraph | WorkflowGraphV4,
         *,
         entrypoint_id: str,
         available_fact_keys: frozenset[str] = frozenset(),

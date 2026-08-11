@@ -110,6 +110,13 @@ function session(status: 'READY' | 'CONFIRMED', workflowDraft: WorkflowDraftV2 |
 describe('Agent creation progressive design surface', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
+  it('keeps the planning welcome state visible before a session exists', () => {
+    const wrapper = mount(AgentCreationPage)
+
+    expect(wrapper.classes()).toContain('is-split')
+    expect(wrapper.get('[data-testid="agent-design-panel"]').text()).toContain('正在形成业务流程')
+  })
+
   it('shows a read-only parent-flow preview before the plan is confirmed', () => {
     useAgentCreationStore().session = session('READY', null)
 

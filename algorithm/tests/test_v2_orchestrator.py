@@ -23,7 +23,10 @@ from agent_contracts import (
 )
 from algorithm_core.v2_catalog import CapabilityCatalogProjection
 from algorithm_core.v2_ledger import RequirementLedger
-from algorithm_core.v2_orchestrator import AgentCreationOrchestrator
+from algorithm_core.v2_orchestrator import (
+    AgentCreationOrchestrator,
+    DeterministicRequirementExtractor,
+)
 from algorithm_core.v2_planning import GraphPlanner
 from algorithm_core.v2_risk import RiskEvaluator
 
@@ -51,6 +54,28 @@ class FollowupIntentRouter:
             should_plan=mutates,
             should_mutate_requirement=mutates,
         )
+
+
+@pytest.mark.asyncio
+async def test_deterministic_extractor_preserves_explicit_business_steps() -> None:
+    extraction = await DeterministicRequirementExtractor().extract(
+        message="你好，我想创建一个论文分析的流程，包括论文爬取，论文理解，论文存储",
+        context=None,
+    )
+
+    facts = {fact.key: fact.value for fact in extraction.facts}
+    assert facts["goal.steps"] == ["论文爬取", "论文理解", "论文存储"]
+    assert facts["goal.business_outcome"] == "论文分析的流程"
+
+
+@pytest.mark.asyncio
+async def test_deterministic_extractor_does_not_infer_implicit_steps() -> None:
+    extraction = await DeterministicRequirementExtractor().extract(
+        message="创建一个论文分析流程",
+        context=None,
+    )
+
+    assert all(fact.key != "goal.steps" for fact in extraction.facts)
 
 
 def capability(*, approval: bool = False) -> CapabilitySpec:
@@ -106,7 +131,7 @@ async def test_v2_orchestrator_creates_solution_then_draft() -> None:
     assert confirmed.draft is not None
     assert [node.id for node in confirmed.draft.graph.nodes] == [
         "start",
-        "step_1_document-analyze",
+        "stage_1_business-step-1",
         "end",
     ]
 
@@ -250,27 +275,12 @@ async def test_candidate_risk_is_confirmed_only_after_the_capability_enters_the_
         permissions=frozenset(),
     )
 
-    assert building.phase is AgentSessionPhase.BUILDING
-    assert building.pending_decision is not None
-    assert building.pending_decision.fact_key == "authorization.approval_document_analyze"
-
-    testing = await orchestrator.decide(
-        building,
-        AgentSessionDecisionRequest(
-            decision_id=building.pending_decision.id,
-            fact_key=building.pending_decision.fact_key,
-            value=True,
-            value_type="boolean",
-        ),
-        message_id="message-2",
-        permissions=frozenset(),
-    )
-
-    assert testing.phase is AgentSessionPhase.TESTING
-    assert testing.pending_decision is None
-    assert testing.solution is not None
-    assert testing.solution.status == "CONFIRMED"
-    assert testing.draft is not None
+    assert building.phase is AgentSessionPhase.TESTING
+    assert building.pending_decision is None
+    assert building.draft is not None
+    assert building.draft.graph.metadata["provider_catalog_used_for_topology"] is False
+    assert building.solution is not None
+    assert building.solution.status == "CONFIRMED"
 
 
 @pytest.mark.asyncio
@@ -448,7 +458,9 @@ async def test_v2_planner_can_select_a_skill() -> None:
     )
 
     assert confirmed.draft is not None
-    assert confirmed.draft.graph.nodes[1].kind is WorkflowNodeKind.SKILL
+    assert confirmed.draft.graph.schema_version == "workflow.graph.v4"
+    assert confirmed.draft.graph.nodes[1].kind == "BUSINESS_STAGE"
+    assert "design_provider_hint" not in confirmed.draft.graph.nodes[1].metadata
 
 
 @pytest.mark.asyncio
@@ -499,4 +511,6 @@ async def test_v2_planner_reuses_a_verified_workflow_template() -> None:
     )
 
     assert confirmed.draft is not None
-    assert confirmed.draft.graph.metadata["source_template"] == ("document-analysis-template@1.0.0")
+    assert confirmed.draft.graph.schema_version == "workflow.graph.v4"
+    assert "source_template" not in confirmed.draft.graph.metadata
+    assert confirmed.draft.graph.nodes[1].kind == "BUSINESS_STAGE"

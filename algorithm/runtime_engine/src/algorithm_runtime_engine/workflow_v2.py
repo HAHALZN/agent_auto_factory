@@ -5,13 +5,13 @@ from collections.abc import Awaitable, Callable
 from operator import add
 from typing import Annotated, Any, TypedDict
 
-from agent_contracts import WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind
+from agent_contracts import WorkflowGraph, WorkflowGraphV4
 from agent_contracts.base import JsonObject
 from langgraph.graph import END, START, StateGraph
 from workflow_core import ExecutionPlanCompiler
 
-WorkflowNodeInvoker = Callable[[WorkflowNode, JsonObject], Awaitable[JsonObject]]
-WorkflowEdgeObserver = Callable[[WorkflowEdge, JsonObject], Awaitable[None]]
+WorkflowNodeInvoker = Callable[[Any, JsonObject], Awaitable[JsonObject]]
+WorkflowEdgeObserver = Callable[[Any, JsonObject], Awaitable[None]]
 
 
 def _merge_state(current: JsonObject, update: JsonObject) -> JsonObject:
@@ -51,7 +51,7 @@ class LangGraphWorkflowCompiler:
     def compile(
         self,
         *,
-        workflow: WorkflowGraph,
+        workflow: WorkflowGraph | WorkflowGraphV4,
         entrypoint: str,
         invoker: WorkflowNodeInvoker,
         edge_observer: WorkflowEdgeObserver | None = None,
@@ -65,10 +65,10 @@ class LangGraphWorkflowCompiler:
         )
         node_by_id = {node.id: node for node in workflow.nodes}
         edge_by_id = {edge.id: edge for edge in workflow.edges}
-        incoming_edges: dict[str, list[WorkflowEdge]] = defaultdict(list)
+        incoming_edges: dict[str, list[Any]] = defaultdict(list)
         for edge in workflow.edges:
             incoming_edges[edge.target].append(edge)
-        outgoing_edges: dict[str, list[WorkflowEdge]] = defaultdict(list)
+        outgoing_edges: dict[str, list[Any]] = defaultdict(list)
         for edge in workflow.edges:
             outgoing_edges[edge.source].append(edge)
         graph: Any = StateGraph(_WorkflowState)
@@ -76,7 +76,7 @@ class LangGraphWorkflowCompiler:
         executable_ids = [
             node_id
             for node_id in plan.ordered_node_ids
-            if node_by_id[node_id].kind not in {WorkflowNodeKind.START, WorkflowNodeKind.END}
+            if _kind(node_by_id[node_id]) not in {"START", "END"}
         ]
         for node_id in executable_ids:
             node = node_by_id[node_id]
@@ -84,7 +84,7 @@ class LangGraphWorkflowCompiler:
             async def execute(
                 wrapped: _WorkflowState,
                 *,
-                selected_node: WorkflowNode = node,
+                selected_node: Any = node,
             ) -> _WorkflowState:
                 current = wrapped["value"]
                 prepared = _prepare_node_input(
@@ -102,7 +102,8 @@ class LangGraphWorkflowCompiler:
                 }
                 selected_outgoing = outgoing_edges[selected_node.id]
                 if edge_observer is not None and not any(
-                    edge.control.type == "condition" for edge in selected_outgoing
+                    str(edge.control.type).upper() == "CONDITION"
+                    for edge in selected_outgoing
                 ):
                     observed_state = {**current, **changed}
                     for observed_edge in selected_outgoing:
@@ -118,17 +119,19 @@ class LangGraphWorkflowCompiler:
         for source_id in plan.ordered_node_ids:
             source = node_by_id[source_id]
             edges = [edge_by_id[item] for item in plan.outgoing_edge_ids.get(source_id, [])]
-            if source.kind is WorkflowNodeKind.START:
+            if _kind(source) == "START":
                 for edge in edges:
                     target = node_by_id[edge.target]
-                    graph.add_edge(START, END if target.kind is WorkflowNodeKind.END else target.id)
+                    graph.add_edge(START, END if _kind(target) == "END" else target.id)
                 continue
-            if source.kind is WorkflowNodeKind.END:
+            if _kind(source) == "END":
                 continue
             if not edges:
                 graph.add_edge(source.id, END)
                 continue
-            conditional = [edge for edge in edges if edge.control.type == "condition"]
+            conditional = [
+                edge for edge in edges if str(edge.control.type).upper() == "CONDITION"
+            ]
             if conditional:
                 if len(conditional) != len(edges):
                     raise ValueError(
@@ -137,7 +140,7 @@ class LangGraphWorkflowCompiler:
                 route_map = {
                     edge.control.route or edge.id: (
                         END
-                        if node_by_id[edge.target].kind is WorkflowNodeKind.END
+                        if _kind(node_by_id[edge.target]) == "END"
                         else edge.target
                     )
                     for edge in conditional
@@ -150,7 +153,7 @@ class LangGraphWorkflowCompiler:
                 continue
             for edge in edges:
                 target = node_by_id[edge.target]
-                if target.kind is WorkflowNodeKind.END:
+                if _kind(target) == "END":
                     graph.add_edge(source.id, END)
                 else:
                     incoming_unconditional[target.id].append(source.id)
@@ -162,7 +165,7 @@ class LangGraphWorkflowCompiler:
 
 
 def _conditional_router(
-    edges: list[WorkflowEdge],
+    edges: list[Any],
     observer: WorkflowEdgeObserver | None = None,
 ) -> Callable[[_WorkflowState], Awaitable[str]]:
     ordered = sorted(edges, key=lambda edge: edge.control.default)
@@ -173,7 +176,7 @@ def _conditional_router(
             if edge.control.default or _evaluate_expression(edge.control.expression or {}, state):
                 if observer is not None:
                     await observer(edge, state)
-                return edge.control.route or edge.id
+                return str(edge.control.route or edge.id)
         raise ValueError("conditional route group has no matching or default route")
 
     return route
@@ -203,22 +206,22 @@ def _evaluate_expression(expression: JsonObject, state: JsonObject) -> bool:
 
 
 def _prepare_node_input(
-    node: WorkflowNode,
+    node: Any,
     state: JsonObject,
-    incoming: list[WorkflowEdge],
+    incoming: list[Any],
     *,
     executed: frozenset[str],
-    node_by_id: dict[str, WorkflowNode],
+    node_by_id: dict[str, Any],
 ) -> JsonObject:
     prepared = dict(state)
-    for name, binding in node.bindings.items():
+    for name, binding in getattr(node, "bindings", {}).items():
         if name not in prepared and binding.default is not None:
             prepared[name] = binding.default
     for edge in incoming:
         source = node_by_id[edge.source]
-        if source.kind is not WorkflowNodeKind.START and edge.source not in executed:
+        if _kind(source) != "START" and edge.source not in executed:
             continue
-        for mapping in edge.data_mapping:
+        for mapping in getattr(edge, "data_mapping", []):
             present, value = _read_path(state, mapping.source_path)
             if present:
                 _write_path(prepared, mapping.target_path, value)
@@ -248,3 +251,7 @@ def _write_path(value: JsonObject, path: str, mapped: object) -> None:
             current[part] = child
         current = child
     current[parts[-1]] = mapped
+
+
+def _kind(node: Any) -> str:
+    return str(node.kind).upper()

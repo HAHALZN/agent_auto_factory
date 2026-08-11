@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from agent_contracts import (
     AgentPlanReview,
+    BusinessStageSpec,
     CapabilitySpec,
     FieldDisplay,
     PendingDecision,
@@ -14,24 +15,31 @@ from agent_contracts import (
     RequirementContextRevision,
     RiskDecision,
     SkillSpec,
+    StageAcceptancePolicy,
+    StageExecutionMode,
+    StageExecutionPolicy,
     WorkflowControl,
     WorkflowDraft,
     WorkflowEdge,
     WorkflowEntrypoint,
     WorkflowGraph,
+    WorkflowGraphV3,
     WorkflowNode,
     WorkflowNodeKind,
-    WorkflowNodeRef,
     WorkflowTemplateSpec,
 )
+from agent_contracts.base import JsonObject
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 from workflow_core import GraphValidator
 
+from algorithm_core.stage_planning import StageFirstPlanner, StageGraphCompiler
 from algorithm_core.v2_catalog import CapabilityCatalogSearch
 from algorithm_core.v2_field_display import field_display, input_role, output_role
 from algorithm_core.v2_presenter import PlanPresenter
 from algorithm_core.v2_risk import RiskEvaluator
+
+_AUTO_RELIABILITY_THRESHOLD = 0.9
 
 
 @dataclass(frozen=True)
@@ -507,6 +515,26 @@ class GraphPlanner:
         goal = self.goal_compiler.compile(context)
         if not goal.description:
             raise ValueError("goal.business_outcome is required before graph planning")
+        # V4 topology is derived exclusively from user-described business steps.
+        # Catalog search is deliberately deferred to runtime provider resolution.
+        proposals = StageFirstPlanner().propose(context)
+        graph_v4 = StageGraphCompiler().compile(
+            graph_id=goal.description,
+            name=goal.description,
+            requirement_revision=context.revision,
+            proposals=proposals,
+        )
+        return WorkflowDraft(
+            id=f"draft-{session_id}-{context.revision}",
+            session_id=session_id,
+            graph=graph_v4,
+            explanations=[
+                "业务步骤已按 Stage-first 规则编译；能力目录仅在运行时匹配 Provider"
+            ],
+        )
+
+        # The V2/V3 capability-composition implementation remains below solely
+        # for migration readability and is unreachable for new plans.
         active = context.active_facts()
         template_draft = await self._plan_template(
             session_id=session_id,
@@ -540,7 +568,20 @@ class GraphPlanner:
         if not selected:
             if template_draft is not None:
                 return template_draft
-            raise ValueError("no eligible capability composition covers the current goal")
+            graph = _build_human_stage_graph(goal, context, initial_fields=initial_fields)
+            report = self.validator.validate(
+                graph,
+                available_fact_keys=frozenset(active),
+            )
+            return WorkflowDraft(
+                id=f"draft-{session_id}-{context.revision}",
+                session_id=session_id,
+                graph=graph,
+                explanations=[
+                    "当前 Catalog 没有可覆盖目标的自动能力，已生成共享人工任务 Stage"
+                ],
+                validation_errors=report.errors,
+            )
         pending = _pending_decision(selected, active_fact_keys=frozenset(active))
         graph = _build_graph(goal, context, selected, initial_fields=initial_fields)
         active_keys = frozenset(active)
@@ -549,14 +590,7 @@ class GraphPlanner:
             id=f"draft-{session_id}-{context.revision}",
             session_id=session_id,
             graph=graph,
-            capability_refs=[
-                WorkflowNodeRef(
-                    id=item.capability.id,
-                    version=item.capability.version,
-                    content_sha256=item.capability.content_sha256,
-                )
-                for item in selected
-            ],
+            capability_refs=[],
             requirement_bindings={
                 f"{_node_id(index, item.capability.id)}.{field}": f"input.{field}"
                 for index, item in enumerate(selected, start=1)
@@ -564,7 +598,7 @@ class GraphPlanner:
                 if f"input.{field}" in active
             },
             explanations=[reason for item in selected for reason in item.reasons],
-            risk_decisions=[item.risk for item in selected],
+            risk_decisions=[],
             pending_decision=pending,
             validation_errors=report.errors,
         )
@@ -575,6 +609,7 @@ class GraphPlanner:
         return max(
             pool,
             key=lambda draft: (
+                draft.graph.schema_version == "workflow.graph.v3",
                 float(draft.graph.metadata.get("planning_score") or 0),
                 "source_template" in draft.graph.metadata,
                 draft.graph.id,
@@ -736,16 +771,16 @@ class GraphPlanner:
                 continue
             if _selection_exceeds_limits(selected, context.active_facts()):
                 continue
-            graph = template.graph.model_copy(
-                update={
-                    "revision": context.revision,
-                    "metadata": {
-                        **template.graph.metadata,
-                        "source_template": f"{template.id}@{template.version}",
-                        "requirement_revision": context.revision,
-                        "planning_score": _template_plan_score(template, goal, selected),
-                    },
-                }
+            graph = _template_business_stage_graph(
+                template.graph,
+                revision=context.revision,
+                artifact_by_ref=artifact_by_ref,
+                metadata={
+                    **template.graph.metadata,
+                    "source_template": f"{template.id}@{template.version}",
+                    "requirement_revision": context.revision,
+                    "planning_score": _template_plan_score(template, goal, selected),
+                },
             )
             report = self.validator.validate(
                 graph,
@@ -761,13 +796,74 @@ class GraphPlanner:
                 id=f"draft-{session_id}-{context.revision}",
                 session_id=session_id,
                 graph=graph,
-                capability_refs=[node.ref for node in graph.nodes if node.ref is not None],
+                capability_refs=[],
                 explanations=[f"复用高质量 WorkflowTemplate {template.id}@{template.version}"],
-                risk_decisions=[item.risk for item in selected],
+                risk_decisions=[],
                 pending_decision=pending,
                 validation_errors=report.errors,
             )
         return None
+
+
+def _template_business_stage_graph(
+    graph: WorkflowGraph,
+    *,
+    revision: int,
+    artifact_by_ref: dict[
+        tuple[str, str],
+        tuple[CapabilitySpec, WorkflowNodeKind],
+    ],
+    metadata: JsonObject,
+) -> WorkflowGraphV3:
+    nodes: list[WorkflowNode] = []
+    for index, node in enumerate(graph.nodes, start=1):
+        if node.ref is None:
+            nodes.append(node)
+            continue
+        capability, _ = artifact_by_ref[(node.ref.id, node.ref.version)]
+        input_schema = node.input_schema or capability.input_schema
+        output_schema = node.output_schema or capability.output_schema
+        output_properties = set((output_schema.get("properties") or {}).keys())
+        stage_id = f"stage_{index}_{_slug(node.id)}"
+        nodes.append(
+            node.model_copy(
+                update={
+                    "kind": WorkflowNodeKind.BUSINESS_STAGE,
+                    "ref": None,
+                    "input_schema": input_schema,
+                    "output_schema": output_schema,
+                    "stage": BusinessStageSpec(
+                        id=stage_id,
+                        name=capability.planning.stage or capability.id,
+                        objective="、".join(capability.planning.intents) or capability.id,
+                        input_schema=input_schema,
+                        output_schema=output_schema,
+                        acceptance_policy=StageAcceptancePolicy(
+                            evidence_field=(
+                                "evidence" if "evidence" in output_properties else None
+                            ),
+                        ),
+                        execution_policy=_execution_policy_for(capability),
+                    ),
+                    "metadata": {
+                        **node.metadata,
+                        "planning_artifact": "business_stage",
+                        "design_provider_hint": (
+                            f"{capability.id}@{capability.version}"
+                        ),
+                    },
+                }
+            )
+        )
+    return WorkflowGraphV3(
+        **graph.model_dump(
+            exclude={"schema_version", "revision", "nodes", "metadata"}
+        ),
+        schema_version="workflow.graph.v3",
+        revision=revision,
+        nodes=nodes,
+        metadata=metadata,
+    )
 
 
 def _build_graph(
@@ -796,29 +892,12 @@ def _build_graph(
         capability_node_id = _node_id(index, capability.id)
         capability_node_by_index[index] = capability_node_id
         entry_node_by_index[index] = capability_node_id
-        if capability.risk.approval_required:
-            approval_node_id = f"approval_{index}_{_slug(capability.id)}"
-            entry_node_by_index[index] = approval_node_id
-            nodes.append(
-                WorkflowNode(
-                    id=approval_node_id,
-                    kind=WorkflowNodeKind.HUMAN_TASK,
-                    config={
-                        "subject_id": capability.id,
-                        "reason": "运行前需要人工确认该能力的副作用",
-                    },
-                    metadata={"stage": "approval", "generated_by": "risk_evaluator"},
-                )
-            )
+        output_properties = set((capability.output_schema.get("properties") or {}).keys())
+        evidence_field = "evidence" if "evidence" in output_properties else None
         nodes.append(
             WorkflowNode(
                 id=capability_node_id,
-                kind=item.node_kind,
-                ref=WorkflowNodeRef(
-                    id=capability.id,
-                    version=capability.version,
-                    content_sha256=capability.content_sha256,
-                ),
+                kind=WorkflowNodeKind.BUSINESS_STAGE,
                 bindings={
                     field: RequirementBinding(fact_key=f"input.{field}")
                     for field in capability.requires
@@ -826,9 +905,21 @@ def _build_graph(
                 },
                 input_schema=capability.input_schema,
                 output_schema=capability.output_schema,
+                stage=BusinessStageSpec(
+                    id=capability_node_id,
+                    name=capability.planning.stage or capability.id,
+                    objective="、".join(capability.planning.intents) or capability.id,
+                    input_schema=capability.input_schema,
+                    output_schema=capability.output_schema,
+                    acceptance_policy=StageAcceptancePolicy(
+                        evidence_field=evidence_field,
+                    ),
+                    execution_policy=_execution_policy_for(capability),
+                ),
                 metadata={
                     "stage": capability.planning.stage or "general",
-                    "planning_artifact": item.node_kind.value,
+                    "planning_artifact": "business_stage",
+                    "design_provider_hint": f"{capability.id}@{capability.version}",
                 },
             )
         )
@@ -865,8 +956,6 @@ def _build_graph(
             for predecessor in sorted(predecessors):
                 add_edge(capability_node_by_index[predecessor], join_id)
             add_edge(join_id, target)
-        if target != capability_node_by_index[index]:
-            add_edge(target, capability_node_by_index[index])
 
     consumed = {
         predecessor
@@ -877,7 +966,8 @@ def _build_graph(
     for index in sorted(set(capability_node_by_index) - consumed):
         add_edge(capability_node_by_index[index], "end")
     graph_id = _slug(goal.description) or "agent-workflow"
-    return WorkflowGraph(
+    return WorkflowGraphV3(
+        schema_version="workflow.graph.v3",
         id=graph_id,
         revision=context.revision,
         name=goal.description[:300],
@@ -907,6 +997,109 @@ def _build_graph(
                 for node in goal.nodes
             ],
         },
+    )
+
+
+def _build_human_stage_graph(
+    goal: GoalDAG,
+    context: RequirementContextRevision,
+    *,
+    initial_fields: set[str],
+) -> WorkflowGraph:
+    entry_schema = _object_schema(initial_fields, initial_fields)
+    nodes = [WorkflowNode(id="start", kind=WorkflowNodeKind.START, output_schema=entry_schema)]
+    edges: list[WorkflowEdge] = []
+    previous = "start"
+    goal_nodes = goal.nodes or (
+        GoalNode(id="goal_1", description=goal.description, required_outputs=goal.required_outputs),
+    )
+    for index, goal_node in enumerate(goal_nodes, start=1):
+        node_id = f"stage_{index}_{_slug(goal_node.id)}"
+        output_fields = set(goal_node.required_outputs)
+        output_schema = _object_schema(output_fields, output_fields)
+        stage = BusinessStageSpec(
+            id=node_id,
+            name=goal_node.description[:300] or f"业务阶段 {index}",
+            objective=goal_node.description or goal.description,
+            input_schema=entry_schema if index == 1 else {},
+            output_schema=output_schema,
+            execution_policy=StageExecutionPolicy(
+                mode=StageExecutionMode.HUMAN,
+                max_automation_attempts=0,
+            ),
+        )
+        nodes.append(
+            WorkflowNode(
+                id=node_id,
+                kind=WorkflowNodeKind.BUSINESS_STAGE,
+                input_schema=stage.input_schema,
+                output_schema=stage.output_schema,
+                stage=stage,
+                metadata={"planning_artifact": "human_business_stage"},
+            )
+        )
+        edges.append(
+            WorkflowEdge(
+                id=f"edge_{len(edges) + 1}",
+                source=previous,
+                target=node_id,
+                control=WorkflowControl(type="success"),
+            )
+        )
+        previous = node_id
+    nodes.append(WorkflowNode(id="end", kind=WorkflowNodeKind.END))
+    edges.append(
+        WorkflowEdge(
+            id=f"edge_{len(edges) + 1}",
+            source=previous,
+            target="end",
+            control=WorkflowControl(type="success"),
+        )
+    )
+    graph_id = _slug(goal.description) or "agent-workflow"
+    return WorkflowGraphV3(
+        schema_version="workflow.graph.v3",
+        id=graph_id,
+        revision=context.revision,
+        name=goal.description[:300],
+        entrypoints=[
+            WorkflowEntrypoint(
+                id="default",
+                start_node="start",
+                input_schema=entry_schema,
+                output_schema=_object_schema(
+                    set(goal.required_outputs),
+                    set(goal.required_outputs),
+                ),
+            )
+        ],
+        nodes=nodes,
+        edges=edges,
+        metadata={
+            "requirement_revision": context.revision,
+            "planning_score": 0.25,
+            "execution_strategy": "human_task_pool",
+        },
+    )
+
+
+def _execution_policy_for(capability: CapabilitySpec) -> StageExecutionPolicy:
+    mode = (
+        StageExecutionMode.AUTO
+        if capability.risk.reliability >= _AUTO_RELIABILITY_THRESHOLD
+        else StageExecutionMode.AUTO_WITH_HUMAN_FALLBACK
+    )
+    return StageExecutionPolicy.model_validate(
+        {
+            "mode": mode,
+            "allowed_side_effects": sorted(
+                {"none", "read", "external_read", capability.risk.side_effect}
+            ),
+            "allowed_data_classes": capability.risk.data_classes,
+            "allow_external_transfer": capability.risk.external_transfer,
+            "allow_approval_required": capability.risk.approval_required,
+            "max_failure_impact": capability.risk.failure_impact,
+        }
     )
 
 
@@ -1344,17 +1537,17 @@ def _entry_input_schema(
     selected: list[RetrievedCandidate],
 ) -> dict[str, object]:
     properties: dict[str, object] = {}
-    for field in sorted(fields):
+    for field_name in sorted(fields):
         metadata: dict[str, object] = {}
         for item in selected:
             candidate_properties = item.capability.input_schema.get("properties")
             if not isinstance(candidate_properties, dict):
                 continue
-            candidate_metadata = candidate_properties.get(field)
+            candidate_metadata = candidate_properties.get(field_name)
             if isinstance(candidate_metadata, dict):
                 metadata = dict(candidate_metadata)
                 break
-        properties[field] = metadata
+        properties[field_name] = metadata
     return {
         "type": "object",
         "properties": properties,

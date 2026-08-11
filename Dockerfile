@@ -1,4 +1,5 @@
 ARG PYTHON_BASE_IMAGE=python:3.11-slim-bookworm
+ARG BUILD_REVISION=development
 
 FROM ${PYTHON_BASE_IMAGE} AS dependencies
 
@@ -17,9 +18,12 @@ COPY algorithm ./algorithm
 RUN uv sync --all-packages --no-dev
 
 FROM ${PYTHON_BASE_IMAGE} AS runtime
+ARG BUILD_REVISION
+LABEL org.opencontainers.image.revision="${BUILD_REVISION}"
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    BUILD_REVISION="${BUILD_REVISION}"
 WORKDIR /app
 RUN addgroup --system app && adduser --system --ingroup app app
 COPY --from=dependencies --chown=app:app /app/.venv /app/.venv

@@ -6,6 +6,7 @@ x-app: &app
     target: runtime
     args:
       PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.11-slim-bookworm}
+      BUILD_REVISION: ${BUILD_REVISION:-development}
   env_file:
     - path: .env
       required: false
@@ -19,11 +20,12 @@ x-app: &app
     WORKER_DATABASE_URL: postgresql+asyncpg://worker_service:${WORKER_DB_PASSWORD:-change-me-worker}@postgres:5432/${POSTGRES_DB:-agent_factory}
     REDIS_URL: redis://redis:6379/0
     MINIO_ENDPOINT: http://minio:9000
-    MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://127.0.0.1:19000}
+    MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://${PUBLIC_HOST_IP:-127.0.0.1}:19000}
     MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-agent-factory}
     MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change-me-minio}
     MINIO_BUCKET: ${MINIO_BUCKET:-agent-factory}
     CAPABILITY_WORKER_BASE_URL: http://capability-worker:8000
+    AGENT_RUNTIME_BASE_URL: ${AGENT_RUNTIME_BASE_URL:-http://agent-runtime:8000}
     ALGORITHM_SERVICE_BASE_URL: http://algorithm-api:8000
     RUNTIME_SERVICE_BASE_URL: http://runtime-api:8000
     ALGORITHM_SERVICE_AUDIENCE: ${ALGORITHM_SERVICE_AUDIENCE:-algorithm-api}
@@ -33,17 +35,10 @@ x-app: &app
     SERVICE_JWT_PUBLIC_KEY: ${BUSINESS_JWT_PUBLIC_KEY:-}
     SERVICE_JWT_DEVELOPMENT_SECRET: ${SERVICE_JWT_DEVELOPMENT_SECRET:-change-me-development-service-signing-key-at-least-32-bytes}
     JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-development-signing-key-at-least-32-bytes}
-    OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://127.0.0.1:17700/api/v2/auth/oidc/callback}
-    CONSOLE_URL: ${CONSOLE_URL:-http://127.0.0.1:17700}
+    OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://${PUBLIC_HOST_IP:-127.0.0.1}:17700/api/v2/auth/oidc/callback}
+    CONSOLE_URL: ${CONSOLE_URL:-http://${PUBLIC_HOST_IP:-127.0.0.1}:17700}
     AGENT_LIFECYCLE_ENABLED: ${AGENT_LIFECYCLE_ENABLED:-true}
   restart: unless-stopped
-  depends_on:
-    postgres:
-      condition: service_healthy
-    redis:
-      condition: service_healthy
-    minio:
-      condition: service_healthy
 
 x-algorithm: &algorithm
   build:
@@ -51,6 +46,7 @@ x-algorithm: &algorithm
     target: runtime
     args:
       PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.11-slim-bookworm}
+      BUILD_REVISION: ${BUILD_REVISION:-development}
   env_file:
     - path: .env
       required: false
@@ -94,7 +90,6 @@ services:
       ALGORITHM_DB_PASSWORD: ${ALGORITHM_DB_PASSWORD:-change-me-algorithm}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agent_factory_migrator} -d ${POSTGRES_DB:-agent_factory}"]
       interval: 5s
@@ -119,7 +114,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-agent-factory}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-change-me-minio}
     ports:
-      - "127.0.0.1:19000:9000"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:19000:9000"
       - "${MINIO_CONSOLE_BIND_ADDRESS:-127.0.0.1}:19001:9001"
     volumes:
       - minio-data:/data
@@ -168,6 +163,23 @@ services:
       database-init:
         condition: service_completed_successfully
 
+  v4-data-reset:
+    <<: *app
+    profiles: ["maintenance"]
+    command: python -m backend.scripts.reset_hybrid_v4_data
+    environment:
+      <<: *app-environment
+      APP_ENV: ${APP_ENV:-development}
+      MAINTENANCE_WINDOW:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
+      ALGORITHM_DATABASE_URL: postgresql+asyncpg://algorithm_service:${ALGORITHM_DB_PASSWORD:-change-me-algorithm}@postgres:5432/${ALGORITHM_DB:-agent_factory_algorithm}
+    restart: "no"
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+
   algorithm-api:
     <<: *algorithm
     command: uvicorn algorithm_api.main:app --host 0.0.0.0 --port 8000
@@ -182,12 +194,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 30s
     depends_on:
       algorithm-migrate:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
 
   seed:
     <<: *app
+    profiles: ["tools"]
     command: python -m backend.scripts.seed_development
     environment:
       <<: *app-environment
@@ -196,13 +214,17 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      algorithm-migrate:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
 
   control-api:
     <<: *app
     init: true
     command: uvicorn control_api.main:app --host 0.0.0.0 --port 8000
     ports:
-      - "127.0.0.1:18106:8000"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:18106:8000"
     healthcheck:
       test:
         [
@@ -214,9 +236,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 30s
     depends_on:
       migrate:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
       algorithm-api:
         condition: service_healthy
       runtime-api:
@@ -228,7 +257,7 @@ services:
     stop_grace_period: 30s
     command: uvicorn runtime_api.main:app --host 0.0.0.0 --port 8000
     ports:
-      - "127.0.0.1:18002:8000"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:18002:8000"
     healthcheck:
       test:
         [
@@ -240,6 +269,41 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      capability-worker:
+        condition: service_healthy
+
+  agent-runtime:
+    <<: *app
+    profiles: ["llm"]
+    init: true
+    command: uvicorn agent_runtime_service.main:app --host 0.0.0.0 --port 8000
+    environment:
+      <<: *app-environment
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -249,7 +313,7 @@ services:
     init: true
     command: uvicorn capability_worker.main:app --host 0.0.0.0 --port 8000
     ports:
-      - "127.0.0.1:18003:8000"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:18003:8000"
     healthcheck:
       test:
         [
@@ -261,9 +325,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 30s
     depends_on:
       migrate:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
 
   agent-compiler:
     <<: *app
@@ -272,6 +343,10 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
 
   web:
     image: node:22-bookworm-slim
@@ -290,6 +365,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+      start_period: 120s
     depends_on:
       control-api:
         condition: service_healthy
