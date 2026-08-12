@@ -198,6 +198,7 @@ async function publishDraft(): Promise<void> {
       v-model:decision="humanDecision"
       :open="runtimeOpen"
       :release="session.release"
+      :draft="session.draft"
       :run="debugRun || productionRun"
       :busy="busy"
       @close="runtimeOpen = false"

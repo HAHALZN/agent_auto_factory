@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -32,26 +32,64 @@ def test_reset_action_allows_only_expected_previous_heads() -> None:
 
 
 @pytest.mark.parametrize(
-    ("main_versions", "algorithm_versions"),
+    ("main_versions", "algorithm_versions", "expected_main", "expected_algorithm"),
     [
-        ((), ("0007_asset_governance_projections",)),
-        (("0024_business_stage_human_tasks",), ("0008_workflow_graph_v4",)),
-        (("9999_future",), ("0007_asset_governance_projections",)),
+        (
+            (),
+            ("0007_asset_governance_projections",),
+            "<new>",
+            "0007_asset_governance_projections",
+        ),
+        (
+            ("0024_business_stage_human_tasks",),
+            ("0008_workflow_graph_v4",),
+            "0024_business_stage_human_tasks",
+            "0008_workflow_graph_v4",
+        ),
+        (
+            ("9999_future",),
+            ("0007_asset_governance_projections",),
+            "9999_future",
+            "0007_asset_governance_projections",
+        ),
         (
             ("0024_business_stage_human_tasks", "9999_other_head"),
             ("0007_asset_governance_projections",),
+            "0024_business_stage_human_tasks,9999_other_head",
+            "0007_asset_governance_projections",
+        ),
+        (
+            ("0025_hybrid_stage_v4",),
+            ("0007_asset_governance_projections",),
+            "0025_hybrid_stage_v4",
+            "0007_asset_governance_projections",
+        ),
+        (
+            ("0024_business_stage_human_tasks",),
+            ("9999_future",),
+            "0024_business_stage_human_tasks",
+            "9999_future",
+        ),
+        (
+            ("0024_business_stage_human_tasks",),
+            ("0007_asset_governance_projections", "9999_other_head"),
+            "0024_business_stage_human_tasks",
+            "0007_asset_governance_projections,9999_other_head",
         ),
     ],
 )
 def test_reset_action_rejects_mixed_unknown_future_and_multiple_heads(
-    main_versions: tuple[str, ...], algorithm_versions: tuple[str, ...]
+    main_versions: tuple[str, ...],
+    algorithm_versions: tuple[str, ...],
+    expected_main: str,
+    expected_algorithm: str,
 ) -> None:
     with pytest.raises(RuntimeError) as error:
         reset_script._reset_action(main_versions, algorithm_versions)
 
     message = str(error.value)
-    assert reset_script._format_versions(main_versions) in message
-    assert reset_script._format_versions(algorithm_versions) in message
+    assert f"main={expected_main}" in message
+    assert f"algorithm={expected_algorithm}" in message
 
 
 class _Engine:
@@ -97,6 +135,52 @@ async def test_reset_requires_explicit_maintenance_confirmation(
         await reset_script.reset()
 
     object_keys.assert_not_awaited()
+    delete_rows.assert_not_awaited()
+    main.dispose.assert_awaited_once()
+    algorithm.dispose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_reset_rejects_production_before_creating_engines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine_factory = Mock()
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://main")
+    monkeypatch.setattr(reset_script, "create_async_engine", engine_factory)
+
+    with pytest.raises(RuntimeError, match="forbidden when APP_ENV=production"):
+        await reset_script.reset()
+
+    engine_factory.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_reset_skips_current_heads_without_object_store_or_row_deletion(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, algorithm, object_keys, delete_rows = _configure_reset(monkeypatch)
+    store = Mock()
+    monkeypatch.setattr(
+        reset_script,
+        "_versions",
+        AsyncMock(
+            side_effect=[
+                ("0025_hybrid_stage_v4",),
+                ("0008_workflow_graph_v4",),
+            ]
+        ),
+    )
+    monkeypatch.setattr(reset_script, "ArtifactObjectStore", store)
+
+    await reset_script.reset()
+
+    assert capsys.readouterr().out == (
+        "V4 reset no-op: main=0025_hybrid_stage_v4, "
+        "algorithm=0008_workflow_graph_v4\n"
+    )
+    object_keys.assert_not_awaited()
+    store.assert_not_called()
     delete_rows.assert_not_awaited()
     main.dispose.assert_awaited_once()
     algorithm.dispose.assert_awaited_once()

@@ -9,12 +9,14 @@ from agent_contracts import (
     AgentSessionPhase,
     AgentSessionView,
     AgentSolution,
+    DecisionQuestion,
     RequirementContextRevision,
     RequirementDecision,
     RequirementEvidence,
     RequirementFact,
     RequirementFactSource,
     RequirementFactStatus,
+    SubmitDecisionBundleRequest,
     TurnIntentDecision,
     TurnIntentType,
     WorkflowReleaseView,
@@ -23,6 +25,7 @@ from agent_contracts import (
 from agent_contracts.base import JsonObject, StrictModel
 from pydantic import Field
 
+from algorithm_core.decision_bundles import DecisionOptionResolver
 from algorithm_core.v2_conversation import (
     ConversationResponder,
     DeterministicConversationResponder,
@@ -83,11 +86,7 @@ class DeterministicRequirementExtractor:
         steps = _explicit_business_steps(message)
         goal = active.get("goal.business_outcome")
         if goal is not None:
-            facts = (
-                [_steps_fact(steps)]
-                if steps and "goal.steps" not in active
-                else []
-            )
+            facts = [_steps_fact(steps)] if steps and "goal.steps" not in active else []
             return RequirementExtraction(
                 understanding={"business_goal": goal.value},
                 facts=facts,
@@ -159,10 +158,9 @@ class AgentCreationOrchestrator:
         self.planner = planner
         self.extractor = extractor or DeterministicRequirementExtractor()
         self.intent_router = intent_router or LayeredIntentRouter(SessionDefaultIntentRouter())
-        self.conversation_responder = (
-            conversation_responder or DeterministicConversationResponder()
-        )
+        self.conversation_responder = conversation_responder or DeterministicConversationResponder()
         self.ledger = RequirementLedger()
+        self.decision_resolver = DecisionOptionResolver()
 
     async def create(
         self,
@@ -535,6 +533,100 @@ class AgentCreationOrchestrator:
         updated = updated.model_copy(update={"solution": None, "draft": None})
         return self._respond(await self._refresh(updated, permissions=permissions))
 
+    async def decide_bundle(
+        self,
+        session: AgentSessionView,
+        request: SubmitDecisionBundleRequest,
+        *,
+        message_id: str,
+        permissions: frozenset[str],
+    ) -> AgentSessionView:
+        """Atomically apply one independent V4 decision bundle."""
+        bundle = session.decision_bundle
+        if bundle is None:
+            if any(event.get("type") == "decision.bundle_confirmed" for event in session.events):
+                return session
+            raise ValueError("session has no current decision bundle")
+        if (
+            request.requirement_revision != bundle.requirement_revision
+            or request.bundle_sha256 != bundle.content_sha256
+        ):
+            raise ValueError("decision bundle or requirement revision is stale")
+        submitted = {answer.question_id: answer.value for answer in request.answers}
+        questions = {question.id: question for question in bundle.questions}
+        if set(submitted) != set(questions) or len(submitted) != len(request.answers):
+            raise ValueError("answers must contain every current decision question exactly once")
+        facts: list[RequirementFact] = []
+        next_revision = session.requirement_context.revision + 1
+        for question_id, value in submitted.items():
+            question = questions[question_id]
+            self._validate_bundle_answer(question, value)
+            facts.append(
+                RequirementFact(
+                    id=f"answer-{next_revision}-{question.fact_key.replace('.', '-')}",
+                    key=question.fact_key,
+                    namespace=question.fact_key.split(".", 1)[0],
+                    value=value,
+                    value_type="string_list"
+                    if isinstance(value, list)
+                    else _requirement_value_type(value),
+                    status=RequirementFactStatus.CONFIRMED,
+                    source=RequirementFactSource(type="user", message_id=message_id),
+                    confidence=1.0,
+                    revision=next_revision,
+                )
+            )
+        context = self.ledger.merge(session.requirement_context, facts)
+        updated = session.model_copy(
+            update={
+                "requirement_context": context,
+                "decision_bundle": None,
+                "pending_decision": None,
+                "solution": None,
+                "draft": None,
+                "sandbox_run": None,
+                "release": None,
+                "events": [
+                    *session.events,
+                    {
+                        "type": "decision.bundle_confirmed",
+                        "bundle_id": bundle.id,
+                        "question_ids": sorted(submitted),
+                    },
+                ],
+                "messages": [
+                    *session.messages,
+                    AgentSessionMessage(
+                        id=message_id,
+                        role="user",
+                        content="已提交本批偏好选择",
+                        requirement_revision=context.revision,
+                    ),
+                ],
+            }
+        )
+        return self._respond(await self._refresh(updated, permissions=permissions))
+
+    @staticmethod
+    def _validate_bundle_answer(question: DecisionQuestion, value: object) -> None:
+        # Kept local and strict: only enumerated values are accepted unless the
+        # question explicitly exposes the on-demand "Other" escape hatch.
+        options = question.options
+        allowed = [option.value for option in options]
+        min_selections = question.min_selections
+        max_selections = question.max_selections
+        control = question.control.value
+        values = value if control == "multi_select" else [value]
+        if not isinstance(values, list) or not (min_selections <= len(values) <= max_selections):
+            raise ValueError("decision answer has an invalid selection count")
+        for item in values:
+            if item not in allowed and not question.allow_custom:
+                raise ValueError("decision answer contains a value outside the allowed options")
+            if item not in allowed and (
+                not isinstance(item, str) or not item.strip() or len(item) > 500
+            ):
+                raise ValueError("custom decision values must be short non-empty strings")
+
     async def confirm_solution(
         self,
         session: AgentSessionView,
@@ -548,7 +640,11 @@ class AgentCreationOrchestrator:
             raise ValueError("solution is missing or stale")
         if session.requirement_context.revision != requirement_revision:
             raise ValueError("requirement revision is stale")
-        if session.solution.status != "READY" or session.pending_decision is not None:
+        if (
+            session.solution.status != "READY"
+            or session.pending_decision is not None
+            or session.decision_bundle is not None
+        ):
             raise ValueError("solution is not ready for confirmation")
         confirmed_solution = session.solution.model_copy(update={"status": "CONFIRMED"})
         draft = await self.planner.plan(
@@ -768,6 +864,8 @@ class AgentCreationOrchestrator:
         *,
         permissions: frozenset[str],
     ) -> AgentSessionView:
+        resolution = self.decision_resolver.resolve(session.requirement_context)
+        session = session.model_copy(update={"requirement_context": resolution.context})
         goal = self.planner.goal_compiler.compile(session.requirement_context)
         if not goal.description:
             return session.model_copy(update={"phase": AgentSessionPhase.DISCOVERY})
@@ -776,7 +874,7 @@ class AgentCreationOrchestrator:
             workspace_id=session.workspace_id,
             permissions=permissions,
         )
-        pending = plan_review.pending_decision
+        pending = None
         solution = AgentSolution(
             id=f"solution-{session.id}-{session.requirement_context.revision}",
             name=goal.description[:200],
@@ -786,18 +884,19 @@ class AgentCreationOrchestrator:
             risks=[],
             pending_decision=pending,
             plan_review=plan_review,
-            status="READY" if plan_review.confirmable else "DRAFT",
+            status="READY" if plan_review.confirmable and resolution.bundle is None else "DRAFT",
             requirement_revision=session.requirement_context.revision,
         )
         return session.model_copy(
             update={
                 "phase": (
                     AgentSessionPhase.CLARIFICATION
-                    if pending
+                    if resolution.bundle is not None
                     else AgentSessionPhase.SOLUTION_REVIEW
                 ),
                 "solution": solution,
                 "pending_decision": pending,
+                "decision_bundle": resolution.bundle,
             }
         )
 
@@ -816,8 +915,7 @@ class AgentCreationOrchestrator:
                 namespace=item.key.split(".", 1)[0],
                 value=(
                     _normalize_business_goal(item.value)
-                    if item.key == "goal.business_outcome"
-                    and isinstance(item.value, str)
+                    if item.key == "goal.business_outcome" and isinstance(item.value, str)
                     else item.value
                 ),
                 value_type=item.value_type,
@@ -863,7 +961,9 @@ def _parse_pending_answer(fact_key: str, message: str) -> object:
     return value
 
 
-def _requirement_value_type(value: object) -> Literal[
+def _requirement_value_type(
+    value: object,
+) -> Literal[
     "string",
     "number",
     "boolean",

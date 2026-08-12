@@ -33,6 +33,7 @@ from agent_contracts import (
     RecordWorkflowSandboxResultRequest,
     ReplanAgentDesignProposalRequest,
     RevertWorkflowRevisionRequest,
+    SubmitDecisionBundleRequest,
     SyncCapabilityCatalogRequest,
     WorkflowDraft,
     WorkflowDraftRevision,
@@ -111,9 +112,7 @@ async def _attach_initial_graph_candidate(
     graph_repository = GraphRevisionRepository(session)  # type: ignore[arg-type]
     latest = await graph_repository.latest_revision(session_id=UUID(view.id))
     proposals = StageFirstPlanner().propose(view.requirement_context)
-    goal = str(
-        view.requirement_context.active_facts()["goal.business_outcome"].value
-    )
+    goal = str(view.requirement_context.active_facts()["goal.business_outcome"].value)
     graph = StageGraphCompiler().compile(
         graph_id=goal,
         name=goal,
@@ -271,9 +270,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             intent_router=LayeredIntentRouter(semantic_router),
             conversation_responder=responder,
         )
-        application.state.agent_design_orchestrator = AgentDesignOrchestrator(
-            GraphPlanner(catalog)
-        )
+        application.state.agent_design_orchestrator = AgentDesignOrchestrator(GraphPlanner(catalog))
         try:
             yield
         finally:
@@ -295,9 +292,7 @@ async def agent_lifecycle_feature_gate(request: Request, call_next):  # type: ig
         "/internal/v2/evolution-proposals",
         "/internal/v2/project-solution-proposals",
     )
-    if not settings.agent_lifecycle_enabled and request.url.path.startswith(
-        lifecycle_prefixes
-    ):
+    if not settings.agent_lifecycle_enabled and request.url.path.startswith(lifecycle_prefixes):
         return JSONResponse(status_code=404, content={"detail": "Agent lifecycle is disabled"})
     return await call_next(request)
 
@@ -665,10 +660,7 @@ async def create_agent_session_turn(
             permissions=frozenset(claims.permissions),
             intent_hint=request.intent_hint,
         )
-        if (
-            view.last_intent is not None
-            and view.last_intent.type.value == "confirm_plan"
-        ):
+        if view.last_intent is not None and view.last_intent.type.value == "confirm_plan":
             return await _persist_confirmed_solution(
                 session=session,
                 repository=repository,
@@ -699,6 +691,23 @@ async def decide_agent_session(
     request_id: str,
     authorization: Annotated[str | None, Header()] = None,
 ) -> AgentSessionView:
+    raise HTTPException(
+        status_code=410, detail="single-decision API retired; use V4 decision bundles"
+    )
+
+
+@app.post(
+    "/internal/v4/agent-sessions/{session_id}/decision-bundles/{bundle_id}/answers",
+    response_model=AgentSessionView,
+)
+async def decide_agent_session_bundle(
+    session_id: UUID,
+    bundle_id: str,
+    request: SubmitDecisionBundleRequest,
+    workspace_id: str,
+    request_id: str,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentSessionView:
     claims = _authorize(authorization, workspace_id=workspace_id, request_id=request_id)
     async with database.session() as session:
         repository = AgentSessionRepository(session)
@@ -709,14 +718,30 @@ async def decide_agent_session(
             for_update=True,
         )
         try:
-            view = await _orchestrator().decide(
-                repository.view(record),
+            current = repository.view(record)
+            if current.decision_bundle is not None and current.decision_bundle.id != bundle_id:
+                raise ValueError("decision bundle is stale")
+            view = await _orchestrator().decide_bundle(
+                current,
                 request,
                 message_id=request_id,
                 permissions=frozenset(claims.permissions),
             )
         except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+            status_code = (
+                422
+                if "invalid selection" in str(exc)
+                or "outside the allowed" in str(exc)
+                or "custom decision" in str(exc)
+                else 409
+            )
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+        if view.requirement_context.revision != current.requirement_context.revision:
+            view = await _attach_initial_graph_candidate(
+                session=session,
+                view=view,
+                message_id=request_id,
+            )
         await repository.save(record, view)
         return view
 

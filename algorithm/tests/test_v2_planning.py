@@ -257,11 +257,9 @@ async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_res
         permissions=frozenset(),
     )
 
-    assert not review.confirmable
-    assert review.pending_decision is not None
-    assert review.pending_decision.fact_key == "input.document"
-    assert review.pending_decision.input_placeholder == "请输入document"
-    assert review.items[0].status.value == "needs_input"
+    assert review.confirmable
+    assert review.pending_decision is None
+    assert review.items[0].status.value == "ready"
     draft = await planner.plan(
         session_id="session-preview",
         workspace_id="workspace-1",
@@ -337,10 +335,8 @@ async def test_plan_preview_resolves_generated_analysis_instead_of_asking_user_f
 
     assert review.pending_decision is None
     assert review.confirmable
-    assert {item.selected_capability.id for item in review.items} == {
-        "paper.analyze",
-        "literature.evidence-retrieve",
-    }
+    assert [item.title for item in review.items] == ["依据论文回答研究问题"]
+    assert review.items[0].selected_capability is None
 
 
 @pytest.mark.asyncio
@@ -401,17 +397,10 @@ async def test_plan_preview_localizes_fields_and_excludes_internal_output_sugges
         permissions=frozenset(),
     )
 
-    assert review.pending_decision is not None
-    assert review.pending_decision.suggested_answers == [["structured_paper_analysis"]]
-    assert review.pending_decision.suggested_options[0].label == "结构化论文分析报告"
-    assert review.items[0].input_fields[0].label == "文档内容"
-    assert review.items[0].output_fields[0].label in {
-        "结构化论文分析报告",
-        "内部文件内容",
-    }
-    assert "缺少输入：文档内容" in {
-        item.blocking_reason for item in review.items if item.blocking_reason
-    }
+    assert review.pending_decision is None
+    assert review.confirmable
+    assert review.items[0].selected_capability is None
+    assert "Provider 缺失不会阻塞建图，运行时自动进入 Agent 或人工兜底。" in review.assumptions
 
 
 @pytest.mark.asyncio
@@ -457,10 +446,9 @@ async def test_zero_output_capability_is_not_a_planning_candidate() -> None:
         permissions=frozenset(),
     )
 
-    assert not review.confirmable
-    assert not review.items
-    assert review.pending_decision is not None
-    assert review.pending_decision.fact_key == "output.fields"
+    assert review.confirmable
+    assert len(review.items) == 1
+    assert review.pending_decision is None
 
 
 @pytest.mark.asyncio

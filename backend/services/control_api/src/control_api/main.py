@@ -76,6 +76,7 @@ from agent_contracts import (
     Role,
     StageExecutionListView,
     StageExecutionPolicy,
+    SubmitDecisionBundleRequest,
     UnassignHumanTaskRequest,
     UpdateWorkspaceStagePolicyRequest,
     WorkflowDraft,
@@ -163,9 +164,7 @@ async def agent_lifecycle_feature_gate(request: Request, call_next):  # type: ig
         "/api/v2/project-releases",
         "/api/v2/evolution-proposals",
     )
-    if not settings.agent_lifecycle_enabled and request.url.path.startswith(
-        lifecycle_prefixes
-    ):
+    if not settings.agent_lifecycle_enabled and request.url.path.startswith(lifecycle_prefixes):
         return JSONResponse(status_code=404, content={"detail": "Agent lifecycle is disabled"})
     return await call_next(request)
 
@@ -784,10 +783,7 @@ async def accept_evolution_proposal(
         evolution_decision = PendingDecision(
             id=f"accept:{request.proposal.id}",
             fact_key="agent.evolution_change",
-            question=(
-                "请细化并确认演进建议："
-                + request.proposal.proposed_capability_or_change
-            ),
+            question=("请细化并确认演进建议：" + request.proposal.proposed_capability_or_change),
             suggested_answers=[request.proposal.proposed_capability_or_change],
             graph_impact=0.8,
             uncertainty=0.5,
@@ -1548,10 +1544,7 @@ async def confirm_graph_patch(
             principal=principal,
             service="algorithm",
             method="POST",
-            path=(
-                f"/internal/v4/agent-sessions/{session_id}/"
-                f"graph-patches/{patch_id}/confirm"
-            ),
+            path=(f"/internal/v4/agent-sessions/{session_id}/graph-patches/{patch_id}/confirm"),
             payload=request.model_dump(mode="json"),
         )
     )
@@ -1571,10 +1564,7 @@ async def reject_graph_patch(
             principal=principal,
             service="algorithm",
             method="POST",
-            path=(
-                f"/internal/v4/agent-sessions/{session_id}/"
-                f"graph-patches/{patch_id}/reject"
-            ),
+            path=(f"/internal/v4/agent-sessions/{session_id}/graph-patches/{patch_id}/reject"),
             payload={},
         )
     )
@@ -1607,10 +1597,26 @@ async def decide_agent_session(
     principal: Annotated[Principal, Depends(authenticated_principal)],
 ) -> AgentSessionView:
     _require_role(principal, Role.BUSINESS_DESIGNER)
+    raise HTTPException(
+        status_code=410, detail="single-decision API retired; use V4 decision bundles"
+    )
+
+
+@app.post(
+    "/api/v4/agent-sessions/{session_id}/decision-bundles/{bundle_id}/answers",
+    response_model=AgentSessionView,
+)
+async def decide_agent_session_bundle(
+    session_id: UUID,
+    bundle_id: str,
+    request: SubmitDecisionBundleRequest,
+    principal: Annotated[Principal, Depends(authenticated_principal)],
+) -> AgentSessionView:
+    _require_role(principal, Role.BUSINESS_DESIGNER)
     response = await _algorithm_request(
         principal=principal,
         method="POST",
-        path=f"/internal/v2/agent-sessions/{session_id}/decisions",
+        path=f"/internal/v4/agent-sessions/{session_id}/decision-bundles/{bundle_id}/answers",
         payload=request.model_dump(mode="json"),
     )
     return AgentSessionView.model_validate(response)
@@ -2425,10 +2431,8 @@ async def _record_run_feedback(
                 if project_release is not None:
                     agent_record = await session.scalar(
                         select(AgentVersionRecord).where(
-                            AgentVersionRecord.id
-                            == project_release.base_agent_version_id,
-                            AgentVersionRecord.workspace_id
-                            == principal.workspace_id,
+                            AgentVersionRecord.id == project_release.base_agent_version_id,
+                            AgentVersionRecord.workspace_id == principal.workspace_id,
                         )
                     )
             if agent_record is None:
@@ -2436,9 +2440,7 @@ async def _record_run_feedback(
             version = AgentVersion.model_validate(agent_record.manifest)
             draft_id, scenario_id = _agent_graph_context(version, run.graph_id)
             candidate_subject_ids = sorted(
-                lock.subject_id
-                for lock in version.dependency_locks
-                if lock.kind == "capability"
+                lock.subject_id for lock in version.dependency_locks if lock.kind == "capability"
             )
             selected_subject_ids = candidate_subject_ids
             session_id = version.approved_revision_id
@@ -2500,11 +2502,7 @@ def _agent_graph_context(version: AgentVersion, graph_id: str) -> tuple[str, str
         graph_id,
     )
     scenario_id = next(
-        (
-            scenario.id
-            for scenario in version.scenarios
-            if draft_id in scenario.workflow_draft_ids
-        ),
+        (scenario.id for scenario in version.scenarios if draft_id in scenario.workflow_draft_ids),
         graph_id,
     )
     return draft_id, scenario_id

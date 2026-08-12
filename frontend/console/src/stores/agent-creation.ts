@@ -131,6 +131,19 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     })
   }
 
+  async function submitDecisionBundle(answers: { question_id: string; value: unknown }[]): Promise<void> {
+    const current = session.value
+    const bundle = current?.decision_bundle
+    if (!current || !bundle || busy.value) return
+    await withBusy('提交选择失败', async () => {
+      session.value = await post<AgentSessionViewV2>(
+        `/control/api/v4/agent-sessions/${current.id}/decision-bundles/${bundle.id}/answers`,
+        { requirement_revision: bundle.requirement_revision, bundle_sha256: bundle.content_sha256, answers },
+        { 'Idempotency-Key': newIdempotencyKey() },
+      )
+    })
+  }
+
   async function confirmPlan(): Promise<void> {
     const current = session.value
     if (!current?.solution || busy.value) return
@@ -271,6 +284,7 @@ export const useAgentCreationStore = defineStore('agent-creation', () => {
     sendMessage,
     stopTurn,
     submitDecision,
+    submitDecisionBundle,
     confirmPlan,
     refreshSession,
     runSandbox,

@@ -60,7 +60,7 @@ watch(
         <div v-if="pendingUserMessage" class="message-row user"><div class="message-content"><p>{{ pendingUserMessage }}</p></div></div>
         <div v-if="busy && (streamingReply || streamingStage)" class="message-row assistant"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><p v-if="streamingReply">{{ streamingReply }}</p><div v-else class="thinking"><span></span><span></span><span></span>{{ streamingStage }}</div></div></div>
         <div v-if="session?.solution?.plan_review" class="message-row assistant plan-message"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><PlanReviewCard :review="session.solution.plan_review" :status="session.solution.status" :busy="busy" @confirm="creation.confirmPlan" /></div></div>
-        <div v-if="session?.pending_decision" class="message-row assistant decision-message"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><ClarificationCard :decision="session.pending_decision" :busy="busy" @answer="creation.submitDecision" /></div></div>
+        <div v-if="session?.decision_bundle" class="message-row assistant decision-message"><div class="assistant-avatar"><Bot :size="17" /></div><div class="message-content"><ClarificationCard :bundle="session.decision_bundle" :busy="busy" @submit="creation.submitDecisionBundle" /></div></div>
       </div>
       <div v-if="error" class="chat-error" role="alert">{{ error }}</div>
       <PromptComposer v-model="composerDraft" compact :busy="busy" @submit="creation.sendMessage" @stop="creation.stopTurn" />

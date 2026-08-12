@@ -10,9 +10,10 @@ const clarificationSession: AgentSessionViewV2 = {
   id: 'session-1', workspace_id: 'workspace-1', phase: 'CLARIFICATION', messages: [],
   requirement_context: { session_id: 'session-1', revision: 1, facts: [] }, understanding: {},
   solution: null,
-  pending_decision: {
-    id: 'decision-1', fact_key: 'output.fields', question: '最终必须交付哪些结果？',
-    suggested_answers: [['report']], graph_impact: 1, uncertainty: 1, risk: 0.2, user_cost: 0.2,
+  pending_decision: null,
+  decision_bundle: {
+    id: 'bundle-1', requirement_revision: 1, content_sha256: 'a'.repeat(64), assumed: [],
+    questions: [{ id: 'analysis-focus', fact_key: 'analysis.focus', label: '论文分析重点', description: '', parameter_kind: 'design_config', control: 'single_select', options: [{ id: 'report', value: 'report', label: '报告重点', description: '', recommended: true, source: 'template' }], default_value: null, allow_custom: false, min_selections: 1, max_selections: 1, validation_schema: {}, depends_on: [] }],
   },
   draft: null, sandbox_run: null, release: null, events: [],
 }
@@ -20,12 +21,12 @@ const clarificationSession: AgentSessionViewV2 = {
 describe('real conversation workspace', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('renders a pending decision inside the chat flow', () => {
+  it('renders a decision bundle inside the chat flow', () => {
     useAgentCreationStore().session = clarificationSession
     const wrapper = mount(ChatWorkspace, {
       props: { mode: 'builder', featureOpen: false, projectName: '新建 Agent' },
     })
-    expect(wrapper.get('[data-testid="clarification-card"]').text()).toContain('最终必须交付')
+    expect(wrapper.get('[data-testid="clarification-card"]').text()).toContain('论文分析重点')
     expect(wrapper.get('[aria-label="展开设计面板"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.text()).toContain('需求分析中')
   })

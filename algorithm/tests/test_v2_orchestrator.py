@@ -120,7 +120,7 @@ async def test_v2_orchestrator_creates_solution_then_draft() -> None:
     assert session.solution is not None
     assert session.solution.plan_review is not None
     assert session.solution.plan_review.confirmable
-    assert session.solution.plan_review.items[0].title == "document.analyze"
+    assert session.solution.plan_review.items[0].title == "分析文档并生成结果"
     confirmed = await orchestrator.confirm_solution(
         session,
         solution_id=session.solution.id,
@@ -406,7 +406,7 @@ async def test_orchestrator_rejects_unknown_decision() -> None:
         permissions=frozenset(),
     )
 
-    with pytest.raises(ValueError, match="missing or stale"):
+    with pytest.raises(ValueError, match=r"not allowed|missing or stale"):
         await orchestrator.decide(
             session,
             AgentSessionDecisionRequest(

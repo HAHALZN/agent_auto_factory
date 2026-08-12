@@ -919,6 +919,16 @@
       "AgentSessionView": {
         "additionalProperties": false,
         "properties": {
+          "decision_bundle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionBundle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "draft": {
             "anyOf": [
               {
@@ -1451,6 +1461,42 @@
           "assigned_to"
         ],
         "title": "AssignHumanTaskRequest",
+        "type": "object"
+      },
+      "AssumedDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "fact_key": {
+            "title": "Fact Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "system",
+              "policy",
+              "schema",
+              "template"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "fact_key",
+          "value",
+          "source",
+          "reason"
+        ],
+        "title": "AssumedDecision",
         "type": "object"
       },
       "BusinessCapabilityNode": {
@@ -2361,6 +2407,219 @@
           }
         },
         "title": "CreateWorkflowSandboxRunRequest",
+        "type": "object"
+      },
+      "DecisionAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "question_id",
+          "value"
+        ],
+        "title": "DecisionAnswer",
+        "type": "object"
+      },
+      "DecisionBundle": {
+        "additionalProperties": false,
+        "properties": {
+          "assumed": {
+            "items": {
+              "$ref": "#/components/schemas/AssumedDecision"
+            },
+            "title": "Assumed",
+            "type": "array"
+          },
+          "content_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionQuestion"
+            },
+            "maxItems": 5,
+            "title": "Questions",
+            "type": "array"
+          },
+          "requirement_revision": {
+            "minimum": 1.0,
+            "title": "Requirement Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requirement_revision",
+          "content_sha256"
+        ],
+        "title": "DecisionBundle",
+        "type": "object"
+      },
+      "DecisionControlKind": {
+        "enum": [
+          "single_select",
+          "multi_select",
+          "boolean",
+          "resource_picker",
+          "file_upload",
+          "date",
+          "number",
+          "free_text"
+        ],
+        "title": "DecisionControlKind",
+        "type": "string"
+      },
+      "DecisionOption": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "recommended": {
+            "default": false,
+            "title": "Recommended",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "message",
+              "policy",
+              "schema",
+              "template",
+              "resource",
+              "model"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "value",
+          "label",
+          "source"
+        ],
+        "title": "DecisionOption",
+        "type": "object"
+      },
+      "DecisionQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_custom": {
+            "default": false,
+            "title": "Allow Custom",
+            "type": "boolean"
+          },
+          "control": {
+            "$ref": "#/components/schemas/DecisionControlKind"
+          },
+          "default_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Value"
+          },
+          "depends_on": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Depends On",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "fact_key": {
+            "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$",
+            "title": "Fact Key",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "max_selections": {
+            "default": 1,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Max Selections",
+            "type": "integer"
+          },
+          "min_selections": {
+            "default": 1,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Min Selections",
+            "type": "integer"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionOption"
+            },
+            "maxItems": 5,
+            "title": "Options",
+            "type": "array"
+          },
+          "parameter_kind": {
+            "$ref": "#/components/schemas/ParameterSemanticKind"
+          },
+          "validation_schema": {
+            "additionalProperties": true,
+            "title": "Validation Schema",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "fact_key",
+          "label",
+          "parameter_kind",
+          "control"
+        ],
+        "title": "DecisionQuestion",
         "type": "object"
       },
       "DependencyLock": {
@@ -3700,6 +3959,17 @@
         ],
         "title": "LocalTokenResponse",
         "type": "object"
+      },
+      "ParameterSemanticKind": {
+        "enum": [
+          "design_config",
+          "run_input",
+          "derived_input",
+          "stage_output",
+          "approval"
+        ],
+        "title": "ParameterSemanticKind",
+        "type": "string"
       },
       "PendingDecision": {
         "additionalProperties": false,
@@ -5759,6 +6029,37 @@
         "title": "StartNodeV4",
         "type": "object"
       },
+      "SubmitDecisionBundleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionAnswer"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Answers",
+            "type": "array"
+          },
+          "bundle_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Bundle Sha256",
+            "type": "string"
+          },
+          "requirement_revision": {
+            "minimum": 1.0,
+            "title": "Requirement Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requirement_revision",
+          "bundle_sha256",
+          "answers"
+        ],
+        "title": "SubmitDecisionBundleRequest",
+        "type": "object"
+      },
       "TurnIntentDecision": {
         "additionalProperties": false,
         "properties": {
@@ -6301,6 +6602,11 @@
           "input_schema": {
             "additionalProperties": true,
             "title": "Input Schema",
+            "type": "object"
+          },
+          "input_ui_schema": {
+            "additionalProperties": true,
+            "title": "Input Ui Schema",
             "type": "object"
           },
           "output_schema": {
@@ -11846,6 +12152,129 @@
           }
         },
         "summary": "Run Graph Release"
+      }
+    },
+    "/api/v4/agent-sessions/{session_id}/decision-bundles/{bundle_id}/answers": {
+      "post": {
+        "operationId": "decide_agent_session_bundle_api_v4_agent_sessions__session_id__decision_bundles__bundle_id__answers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "bundle_id",
+            "required": true,
+            "schema": {
+              "title": "Bundle Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "agent_factory_workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent Factory Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitDecisionBundleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Agent Session Bundle"
       }
     },
     "/api/v4/agent-sessions/{session_id}/graph-candidate": {

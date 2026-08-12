@@ -76,12 +76,7 @@ class HumanGateNodeV4(StrictModel):
 
 
 WorkflowNodeV4 = Annotated[
-    StartNodeV4
-    | EndNodeV4
-    | BusinessStageNodeV4
-    | RouterNodeV4
-    | JoinNodeV4
-    | HumanGateNodeV4,
+    StartNodeV4 | EndNodeV4 | BusinessStageNodeV4 | RouterNodeV4 | JoinNodeV4 | HumanGateNodeV4,
     Field(discriminator="kind"),
 ]
 
@@ -113,6 +108,102 @@ class WorkflowEntrypointV4(StrictModel):
     start_node: str
     input_schema: JsonObject = Field(default_factory=dict)
     output_schema: JsonObject = Field(default_factory=dict)
+    # The declarative UI is intentionally kept with the entrypoint so sandbox
+    # and production runs render exactly the same inputs.
+    input_ui_schema: JsonObject = Field(default_factory=dict)
+
+
+class ParameterSemanticKind(StrEnum):
+    DESIGN_CONFIG = "design_config"
+    RUN_INPUT = "run_input"
+    DERIVED_INPUT = "derived_input"
+    STAGE_OUTPUT = "stage_output"
+    APPROVAL = "approval"
+
+
+class DecisionControlKind(StrEnum):
+    SINGLE_SELECT = "single_select"
+    MULTI_SELECT = "multi_select"
+    BOOLEAN = "boolean"
+    RESOURCE_PICKER = "resource_picker"
+    FILE_UPLOAD = "file_upload"
+    DATE = "date"
+    NUMBER = "number"
+    FREE_TEXT = "free_text"
+
+
+class DecisionOption(StrictModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    value: object
+    label: str = Field(min_length=1, max_length=300)
+    description: str = Field(default="", max_length=2_000)
+    recommended: bool = False
+    source: Literal["message", "policy", "schema", "template", "resource", "model"]
+
+
+class DecisionQuestion(StrictModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    fact_key: str = Field(pattern=r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$")
+    label: str = Field(min_length=1, max_length=300)
+    description: str = Field(default="", max_length=2_000)
+    parameter_kind: ParameterSemanticKind
+    control: DecisionControlKind
+    options: list[DecisionOption] = Field(default_factory=list, max_length=5)
+    default_value: object | None = None
+    allow_custom: bool = False
+    min_selections: int = Field(default=1, ge=0, le=5)
+    max_selections: int = Field(default=1, ge=1, le=5)
+    validation_schema: JsonObject = Field(default_factory=dict)
+    depends_on: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_question(self) -> DecisionQuestion:
+        if self.min_selections > self.max_selections:
+            raise ValueError("min_selections cannot exceed max_selections")
+        if self.parameter_kind in {
+            ParameterSemanticKind.DERIVED_INPUT,
+            ParameterSemanticKind.STAGE_OUTPUT,
+        }:
+            raise ValueError("derived inputs and stage outputs cannot be decision questions")
+        if self.parameter_kind is ParameterSemanticKind.APPROVAL and self.default_value is not None:
+            raise ValueError("approval decisions cannot have a default")
+        return self
+
+
+class AssumedDecision(StrictModel):
+    fact_key: str
+    value: object
+    source: Literal["system", "policy", "schema", "template"]
+    reason: str = Field(min_length=1, max_length=2_000)
+
+
+class DecisionBundle(StrictModel):
+    id: str
+    requirement_revision: int = Field(ge=1)
+    content_sha256: Sha256
+    questions: list[DecisionQuestion] = Field(default_factory=list, max_length=5)
+    assumed: list[AssumedDecision] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def independent_questions(self) -> DecisionBundle:
+        ids = [question.id for question in self.questions]
+        if len(ids) != len(set(ids)):
+            raise ValueError("decision question ids must be unique")
+        contained = set(ids)
+        if any(set(question.depends_on) & contained for question in self.questions):
+            raise ValueError("dependent questions must be sent in a later bundle")
+        return self
+
+
+class DecisionAnswer(StrictModel):
+    question_id: str
+    value: object
+
+
+class SubmitDecisionBundleRequest(StrictModel):
+    requirement_revision: int = Field(ge=1)
+    bundle_sha256: Sha256
+    answers: list[DecisionAnswer] = Field(min_length=1, max_length=5)
 
 
 class WorkflowGraphV4(StrictModel):
@@ -156,6 +247,7 @@ class WorkspaceStagePolicy(StrictModel):
     version: int = Field(default=1, ge=1)
     updated_by: str | None = None
     updated_at: datetime | None = None
+
 
 class UpdateWorkspaceStagePolicyRequest(StrictModel):
     policy: StageExecutionPolicy

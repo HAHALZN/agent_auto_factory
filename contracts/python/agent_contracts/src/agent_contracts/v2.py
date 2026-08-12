@@ -12,7 +12,7 @@ from agent_contracts.execution import (
     HumanTaskRequest,
     StageFailureCategory,
 )
-from agent_contracts.v4 import GraphCandidateView, WorkflowGraphV4
+from agent_contracts.v4 import DecisionBundle, GraphCandidateView, WorkflowGraphV4
 
 
 class AgentSessionPhase(StrEnum):
@@ -592,6 +592,7 @@ class AgentSessionView(StrictModel):
     understanding: JsonObject = Field(default_factory=dict)
     solution: AgentSolution | None = None
     pending_decision: PendingDecision | None = None
+    decision_bundle: DecisionBundle | None = None
     draft: WorkflowDraft | None = None
     sandbox_run: JsonObject | None = None
     release: JsonObject | None = None

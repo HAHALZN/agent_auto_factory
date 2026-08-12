@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "DecisionAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "question_id": {
+          "title": "Question Id",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "question_id",
+        "value"
+      ],
+      "title": "DecisionAnswer",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "answers": {
+      "items": {
+        "$ref": "#/$defs/DecisionAnswer"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "title": "Answers",
+      "type": "array"
+    },
+    "bundle_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Bundle Sha256",
+      "type": "string"
+    },
+    "requirement_revision": {
+      "minimum": 1,
+      "title": "Requirement Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "requirement_revision",
+    "bundle_sha256",
+    "answers"
+  ],
+  "title": "SubmitDecisionBundleRequest",
+  "type": "object"
+}
