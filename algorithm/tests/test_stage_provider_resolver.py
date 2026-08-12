@@ -136,7 +136,7 @@ def test_resolver_hard_filters_risk_boundaries_before_scoring() -> None:
     }
 
 
-def test_resolver_discovers_skill_and_agent_providers() -> None:
+def test_resolver_rejects_legacy_skill_as_top_level_provider() -> None:
     skill = SkillSpec(
         id="contract.review-agent",
         version="1.0.0",
@@ -171,9 +171,7 @@ def test_resolver_discovers_skill_and_agent_providers() -> None:
         actor_permissions=frozenset(),
     )
 
-    assert [item.capability_id for item in resolution.candidates] == [
-        "contract.review-agent"
-    ]
+    assert resolution.candidates == []
 
 
 def test_catalog_update_changes_new_resolution_without_mutating_old_snapshot() -> None:

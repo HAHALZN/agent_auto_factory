@@ -25,6 +25,7 @@ from agent_contracts.base import JsonObject
 from defusedxml import ElementTree  # type: ignore[import-untyped]
 from pypdf import PdfReader
 
+from builtin_capabilities.bindings import capability_binding
 from builtin_capabilities.runtime import CapabilityExecutionContext, CapabilityExecutionResult
 
 NCBI_EUTILS_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -37,6 +38,7 @@ _SAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 HttpGet = Callable[[str, float], Awaitable[tuple[bytes, str]]]
 
 
+@capability_binding("literature.keyword-plan-build")
 async def literature_keyword_plan_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -66,6 +68,7 @@ async def literature_keyword_plan_build(
     )
 
 
+@capability_binding("literature.pubmed-search")
 async def literature_pubmed_search(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -123,6 +126,7 @@ async def literature_pubmed_search(
     )
 
 
+@capability_binding("literature.pubmed-plan-select")
 async def literature_pubmed_plan_select(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -133,16 +137,21 @@ async def literature_pubmed_plan_select(
     if not isinstance(plans, list) or not plans:
         raise ValueError("pubmed_query_plans must be a non-empty list")
     requested = _optional_text(state.get("pubmed_plan_id"))
-    plan = next(
-        (item for item in plans if isinstance(item, dict) and item.get("id") == requested),
-        None,
-    ) if requested else plans[0]
+    plan = (
+        next(
+            (item for item in plans if isinstance(item, dict) and item.get("id") == requested),
+            None,
+        )
+        if requested
+        else plans[0]
+    )
     if not isinstance(plan, dict):
         raise ValueError("selected PubMed query plan is invalid")
     _required_text(plan, "term", max_length=4_000)
     return CapabilityExecutionResult(output={**state, "pubmed_query": dict(plan)})
 
 
+@capability_binding("literature.pubmed-fetch-metadata")
 async def literature_pubmed_fetch_metadata(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -180,6 +189,7 @@ async def literature_pubmed_fetch_metadata(
     )
 
 
+@capability_binding("literature.catalog-merge")
 async def literature_catalog_merge(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -198,6 +208,7 @@ async def literature_catalog_merge(
     )
 
 
+@capability_binding("literature.oa-resolve")
 async def literature_oa_resolve(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -247,6 +258,7 @@ async def literature_oa_resolve(
     )
 
 
+@capability_binding("literature.oa-download")
 async def literature_oa_download(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -300,6 +312,7 @@ async def literature_oa_download(
     )
 
 
+@capability_binding("literature.oa-select")
 async def literature_oa_select(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -310,15 +323,20 @@ async def literature_oa_select(
     if not isinstance(candidates, list) or not candidates:
         raise ValueError("oa_candidates must be a non-empty list")
     requested = _optional_text(state.get("oa_candidate_id"))
-    candidate = next(
-        (item for item in candidates if isinstance(item, dict) and item.get("id") == requested),
-        None,
-    ) if requested else candidates[0]
+    candidate = (
+        next(
+            (item for item in candidates if isinstance(item, dict) and item.get("id") == requested),
+            None,
+        )
+        if requested
+        else candidates[0]
+    )
     if not isinstance(candidate, dict):
         raise ValueError("oa_candidate_id is not present in the available candidates")
     return CapabilityExecutionResult(output={**state, "oa_candidate": dict(candidate)})
 
 
+@capability_binding("literature.pdf-validate")
 async def literature_pdf_validate(
     context: CapabilityExecutionContext,
     state: JsonObject,

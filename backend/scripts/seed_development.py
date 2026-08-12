@@ -23,7 +23,8 @@ from agent_sdk.db.models import (
 from agent_sdk.db.session import Database
 from agent_sdk.settings import get_settings
 from builtin_capabilities.authoring import BuiltinCapabilityDefinition
-from builtin_capabilities.catalog import builtin_definitions
+from builtin_capabilities.definitions import builtin_definitions
+from builtin_capabilities.provider_specs import provider_for
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,6 +52,7 @@ def _package_capability(manifest: BuiltinCapabilityDefinition) -> CapabilitySpec
         )
         if value
     ]
+    provider = provider_for(manifest)
     return CapabilitySpec(
         id=manifest.id,
         version=manifest.version,
@@ -85,17 +87,14 @@ def _package_capability(manifest: BuiltinCapabilityDefinition) -> CapabilitySpec
             failure_impact="high" if side_effect in {"write", "notify"} else "low",
         ),
         package_id="builtin.capabilities",
-        runtime_entrypoint=manifest.executor_ref,
+        provider=provider,
         content_sha256=manifest.content_sha256,
         display={
             "en": {
                 "display_name": manifest.display_name or manifest.id,
                 "description": manifest.description,
             },
-            **{
-                locale: value.model_dump(mode="json")
-                for locale, value in manifest.i18n.items()
-            },
+            **{locale: value.model_dump(mode="json") for locale, value in manifest.i18n.items()},
         },
     )
 
@@ -114,18 +113,14 @@ async def seed() -> None:
             ]
             package_hash = content_sha256(
                 {
-                    "runtime_kind": "function",
                     "artifact_ref": "builtin://registry",
-                    "capabilities": [
-                        item.model_dump(mode="json") for item in package_capabilities
-                    ],
+                    "capabilities": [item.model_dump(mode="json") for item in package_capabilities],
                 }
             )
             package = CapabilityPackageSpec(
                 id="builtin.capabilities",
                 version="1.0.0",
                 status=CapabilityPackageStatus.STABLE,
-                runtime_kind="function",
                 artifact_ref="builtin://registry",
                 content_sha256=package_hash,
                 capabilities=package_capabilities,

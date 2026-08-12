@@ -12,7 +12,7 @@ from backend.scripts import reset_hybrid_v4_data as reset_script
     ("main_versions", "algorithm_versions"),
     [
         ((), ()),
-        (("0025_hybrid_stage_v4",), ("0008_workflow_graph_v4",)),
+        (("0026_provider_execution_upgrade",), ("0008_workflow_graph_v4",)),
     ],
 )
 def test_reset_action_skips_new_or_current_databases(
@@ -166,7 +166,7 @@ async def test_reset_skips_current_heads_without_object_store_or_row_deletion(
         "_versions",
         AsyncMock(
             side_effect=[
-                ("0025_hybrid_stage_v4",),
+                ("0026_provider_execution_upgrade",),
                 ("0008_workflow_graph_v4",),
             ]
         ),
@@ -176,7 +176,7 @@ async def test_reset_skips_current_heads_without_object_store_or_row_deletion(
     await reset_script.reset()
 
     assert capsys.readouterr().out == (
-        "V4 reset no-op: main=0025_hybrid_stage_v4, "
+        "V4 reset no-op: main=0026_provider_execution_upgrade, "
         "algorithm=0008_workflow_graph_v4\n"
     )
     object_keys.assert_not_awaited()

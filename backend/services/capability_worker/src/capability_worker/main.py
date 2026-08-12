@@ -10,12 +10,14 @@ from agent_sdk.settings import get_settings
 from fastapi import Depends, FastAPI, Header, HTTPException
 from redis.asyncio import Redis
 
-from capability_worker.executor_factory import create_deployment_executor_registry
+from capability_worker.executor_factory import create_deployment_provider_executor_registry
 from capability_worker.v2 import PackagedCapabilityExecutor
 
 settings = get_settings()
 redis = Redis.from_url(settings.redis_url, decode_responses=True)
-packaged_executor = PackagedCapabilityExecutor(create_deployment_executor_registry(settings))
+packaged_executor = PackagedCapabilityExecutor(
+    create_deployment_provider_executor_registry(settings)
+)
 
 
 @asynccontextmanager

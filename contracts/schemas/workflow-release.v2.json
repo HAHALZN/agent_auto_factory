@@ -182,8 +182,11 @@
       "type": "string"
     },
     "status": {
-      "const": "PUBLISHED",
       "default": "PUBLISHED",
+      "enum": [
+        "PUBLISHED",
+        "INCOMPATIBLE"
+      ],
       "title": "Status",
       "type": "string"
     },

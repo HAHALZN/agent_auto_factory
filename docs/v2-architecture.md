@@ -1,63 +1,44 @@
-# V2 thin-client, algorithm-centred architecture
+# V2 薄客户端、算法中心化架构
 
-## Ownership
+> **文档状态：现状 / 历史架构。** 本文记录 V2 的当前状态与历史实现边界，不再作为项目目标架构。面向未来的人工优先领域模型、渐进式自动化、发布快照和运行时治理规范，参见[自顶向下、人工优先的智能体工作流目标架构](architecture/top-down-workflow-architecture.md)。
 
-| Layer | Owns | Must not own |
+## 职责归属
+
+| 层级 | 负责 | 不得负责 |
 |---|---|---|
-| Frontend | input, rendering, SSE, confirmation, graph projection | facts, risk, auto-build loops |
-| Control API | auth, tenant/RLS, packages, artifacts, release/run triggers | goals, candidates, topology |
-| Algorithm | requirement ledger, clarification, retrieval, risk, planning, feedback | capability execution |
-| Runtime | Graph IR validation/compilation, durable execution, pause/resume | natural-language planning |
-| Capability Runtime | package member invocation and idempotent result cache | graph selection |
+| 前端 | 输入、渲染、服务器推送事件（SSE）、确认和图投影 | 事实判断、风险判断和自动构建循环 |
+| 控制 API | 身份认证、租户及行级安全（RLS）、软件包、制品、发布与运行触发 | 目标、候选能力和拓扑决策 |
+| 算法层 | 需求台账、澄清、检索、风险、规划和反馈 | 能力执行 |
+| 运行时 | 图中间表示（Graph IR）验证与编译、持久执行、暂停与恢复 | 自然语言规划 |
+| 能力运行时 | 软件包成员调用和幂等结果缓存 | 工作流图选择 |
 
-## Algorithm path
+## 算法链路
 
 ```text
-message
--> structured RequirementFact candidates
--> ledger deduplication/conflict/source tracking
--> Goal DAG
--> package-only catalog hard filtering
--> PostgreSQL FTS/tag/schema/case recall
--> template + skill + atomic candidate set
--> deterministic risk evaluation
--> Beam Search (width 20)
--> template/composition score competition
--> path-sensitive Graph validation
--> WorkflowDraft
+消息
+→ 结构化 RequirementFact 候选
+→ 台账去重、冲突检测和来源追踪
+→ Goal DAG
+→ 仅软件包目录的强约束过滤
+→ PostgreSQL 全文检索、标签、Schema 和案例召回
+→ 模板、Skill 与原子能力候选集
+→ 确定性风险评估
+→ 束搜索（宽度 20）
+→ 模板方案与组合方案评分竞争
+→ 路径敏感的图验证
+→ WorkflowDraft
 ```
 
-Hard filters cover package status, workspace, runtime compatibility,
-permissions, forbidden data transfer, allowed/forbidden data classes and side
-effects, cumulative budget, latency SLA, and required confirmations. They
-execute before scoring and cannot be overridden by a model or feedback. Scoring uses
-goal coverage, lexical relevance, requirement readiness, historical quality,
-reliability, risk, cost, latency, reuse, and graph size. Equivalent Beam states
-are deduplicated by their versioned selected set.
+强约束过滤涵盖软件包状态、工作区、运行时兼容性、权限、禁止的数据传输、允许或禁止的数据分类与副作用、累计预算、延迟服务等级目标（SLA）以及必要确认。这些过滤在评分之前执行，模型和反馈均不能覆盖其结果。评分考虑目标覆盖率、词法相关度、需求就绪度、历史质量、可靠性、风险、成本、延迟、复用程度和图规模。内容等价的束搜索状态使用带版本的已选集合去重。
 
-The LLM is restricted to fact extraction and user-facing explanations. An
-optional `EmbeddingProvider` interface exists for a future semantic recall
-channel; V2 has no vector-database deployment dependency.
+大语言模型（LLM）仅用于事实提取和面向用户的解释。系统保留可选的 `EmbeddingProvider` 接口，供未来增加语义召回通道；V2 不依赖向量数据库部署。
 
-## Feedback closure
+## 反馈闭环
 
-Plan acceptance, sandbox outcomes, production success/failure and human
-intervention are written as immutable planning feedback events. Capability-level
-aggregates use neutral Bayesian priors so new
-capabilities begin at 0.5 instead of being suppressed. The aggregate affects
-only deterministic candidate ranking. It can never relax permissions, package
-status, approvals, data policy, or the executable allowlist.
+规划接受结果、沙箱结果、生产成功或失败以及人工介入，都会写入不可变的规划反馈事件。能力级聚合使用中性的贝叶斯先验，使新能力从 0.5 开始，而不是因缺少历史记录受到抑制。聚合结果只影响确定性的候选排序，绝不能放宽权限、软件包状态、审批、数据策略或可执行白名单。
 
-## Delivery boundary
+## 交付边界
 
-`workflow.graph.v2` is runtime neutral. Nodes are start/end, capability, skill,
-subgraph, router, AND join, validator, human task, or adapter. Edges carry
-control semantics and explicit data mappings. Release locks pin graph hash,
-package hash, versioned capability references, and risk decisions. Sandbox and
-production use the same validator, execution-plan compiler, LangGraph adapter,
-policy evaluator, and Capability Package resolver.
+`workflow.graph.v2` 与具体运行时实现无关。节点类型包括开始、结束、能力、Skill、子图、路由、AND 汇合、验证器、人工任务和适配器。边携带控制语义和显式数据映射。发布锁定会固定图哈希、软件包哈希、带版本的能力引用和风险决策。沙箱和生产环境使用相同的验证器、执行计划编译器、LangGraph 适配器、策略评估器和能力软件包解析器。
 
-Graph V3 preserves this execution path and adds a Business Stage abstraction.
-The stage keeps business input/output and acceptance stable while the runtime
-chooses automation or an unassigned Human Task Provider. See
-[Business Stage execution](business-stage-execution.md).
+Graph V3 保留这条执行链路，并增加业务阶段（Business Stage）抽象。业务阶段保持业务输入、输出和验收稳定，运行时则选择自动执行方或未分配的人工任务执行方。详见[业务阶段执行设计](business-stage-execution.md)。

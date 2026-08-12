@@ -14,6 +14,7 @@ from agent_contracts import (
 )
 from agent_contracts.base import JsonObject
 
+from builtin_capabilities.bindings import capability_binding
 from builtin_capabilities.runtime import CapabilityExecutionContext, CapabilityExecutionResult
 
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_+.-]{1,}|[\u4e00-\u9fff]{2,}")
@@ -37,6 +38,7 @@ _STOPWORDS = frozenset(
 )
 
 
+@capability_binding("literature.catalog-query")
 async def literature_catalog_query(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -71,6 +73,7 @@ async def literature_catalog_query(
     )
 
 
+@capability_binding("literature.record-select")
 async def literature_record_select(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -84,7 +87,9 @@ async def literature_record_select(
     if not records:
         raise ValueError("literature_page contains no selectable records")
     requested = str(state.get("literature_record_id") or "").strip()
-    record = next((item for item in records if item.id == requested), None) if requested else records[0]
+    record = (
+        next((item for item in records if item.id == requested), None) if requested else records[0]
+    )
     if record is None:
         raise ValueError("literature_record_id is not present in the current page")
     source_id = str(state.get("full_text_source_id") or "").strip() or None
@@ -95,6 +100,7 @@ async def literature_record_select(
     )
 
 
+@capability_binding("literature.fulltext-resolve")
 async def literature_fulltext_resolve(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -131,6 +137,7 @@ async def literature_fulltext_resolve(
     )
 
 
+@capability_binding("literature.evidence-retrieve")
 async def literature_evidence_retrieve(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -246,9 +253,7 @@ def _deduplicate_records(records: Iterable[LiteratureRecord]) -> list[Literature
     result: list[LiteratureRecord] = []
     for record in records:
         identity = (
-            record.doi.casefold()
-            if record.doi
-            else record.pmid or _normalized_title(record.title)
+            record.doi.casefold() if record.doi else record.pmid or _normalized_title(record.title)
         )
         if identity in seen:
             continue

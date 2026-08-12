@@ -33,6 +33,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 
+from builtin_capabilities.bindings import capability_binding
 from builtin_capabilities.paper_resources import (
     PAPER_BLOCK_CLASSIFIER,
     PAPER_RELATION_CLASSIFIER,
@@ -65,6 +66,7 @@ WORD_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}|[\u4e00-\u9fff]{2,}")
 SENTENCE_PATTERN = re.compile(r"(?<=[.!?。！？])\s+|\n+")
 
 
+@capability_binding("paper.normalize")
 async def paper_normalize(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -113,12 +115,8 @@ async def paper_normalize(
             local_offset = page.find(paragraph, page_cursor)
             if local_offset < 0:
                 local_offset = page.find(paragraph)
-            start_offset = (
-                document_offset + local_offset if local_offset >= 0 else None
-            )
-            end_offset = (
-                start_offset + len(paragraph) if start_offset is not None else None
-            )
+            start_offset = document_offset + local_offset if local_offset >= 0 else None
+            end_offset = start_offset + len(paragraph) if start_offset is not None else None
             if local_offset >= 0:
                 page_cursor = local_offset + len(paragraph)
             source = SourceReference(
@@ -165,6 +163,7 @@ async def paper_normalize(
     )
 
 
+@capability_binding("paper.structure-parse")
 async def paper_structure_parse(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -262,9 +261,7 @@ async def paper_structure_parse(
             "chunks": [item.model_dump(mode="json") for item in chunks],
         },
     )
-    warnings = [
-        "paper.structure-parse used deterministic fallback because MinerU is unavailable"
-    ]
+    warnings = ["paper.structure-parse used deterministic fallback because MinerU is unavailable"]
     return CapabilityExecutionResult(
         output={
             **state,
@@ -281,6 +278,7 @@ async def paper_structure_parse(
     )
 
 
+@capability_binding("paper.chunk-understand")
 async def paper_chunk_understand(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -334,6 +332,7 @@ async def paper_chunk_understand(
     )
 
 
+@capability_binding("paper.section-analyze")
 async def paper_section_analyze(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -408,6 +407,7 @@ async def paper_section_analyze(
     )
 
 
+@capability_binding("paper.relation-analyze")
 async def paper_relation_analyze(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -466,6 +466,7 @@ async def paper_relation_analyze(
     )
 
 
+@capability_binding("paper.extraction-build")
 async def paper_extraction_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -532,6 +533,7 @@ async def paper_extraction_build(
     )
 
 
+@capability_binding("paper.knowledge-build")
 async def paper_knowledge_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -598,6 +600,7 @@ async def paper_knowledge_build(
     )
 
 
+@capability_binding("paper.graph-build")
 async def paper_graph_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -645,9 +648,7 @@ async def paper_graph_build(
                 edges.append(LineageEdge(source=unit_id, target=chunk.id, relation="derived_from"))
     evidence_by_target: dict[str, list[EvidenceLink]] = defaultdict(list)
     chunk_by_source_reference = {
-        reference.id: chunk.id
-        for chunk in chunks
-        for reference in chunk.source_references
+        reference.id: chunk.id for chunk in chunks for reference in chunk.source_references
     }
     for link in evidence:
         evidence_by_target[link.target_id].append(link)
@@ -702,6 +703,7 @@ async def paper_graph_build(
     )
 
 
+@capability_binding("paper.synthesize")
 async def paper_synthesize(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -716,9 +718,7 @@ async def paper_synthesize(
     understandings = [
         ChunkUnderstanding.model_validate(item) for item in _list(state, "chunk_understandings")
     ]
-    section_analyses = [
-        item for item in _list(state, "section_analyses") if isinstance(item, dict)
-    ]
+    section_analyses = [item for item in _list(state, "section_analyses") if isinstance(item, dict)]
     relations = [ChunkRelation.model_validate(item) for item in _list(state, "chunk_relations")]
     extractions = [ExtractionUnit.model_validate(item) for item in _list(state, "extraction_units")]
     evidence = [EvidenceLink.model_validate(item) for item in _list(state, "evidence_links")]
@@ -758,9 +758,7 @@ async def paper_synthesize(
                 code="LOW_CONFIDENCE_EXTRACTION",
                 message=f"{low_confidence} extraction(s) require confidence review",
                 severity="warning",
-                related_ids=[
-                    item.id for item in extractions if item.review_required
-                ],
+                related_ids=[item.id for item in extractions if item.review_required],
             )
         )
     if evidence_coverage < 1:
@@ -820,6 +818,7 @@ async def paper_synthesize(
     )
 
 
+@capability_binding("paper.section-synthesize")
 async def paper_section_synthesize(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -834,9 +833,7 @@ async def paper_section_synthesize(
     understandings = [
         ChunkUnderstanding.model_validate(item) for item in _list(state, "chunk_understandings")
     ]
-    section_analyses = [
-        item for item in _list(state, "section_analyses") if isinstance(item, dict)
-    ]
+    section_analyses = [item for item in _list(state, "section_analyses") if isinstance(item, dict)]
     summary_parts: list[str] = []
     for analysis in section_analyses:
         findings = analysis.get("findings")
@@ -915,6 +912,7 @@ async def paper_section_synthesize(
     )
 
 
+@capability_binding("paper.export")
 async def paper_export(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -976,11 +974,7 @@ def _document_content(state: JsonObject) -> JsonObject:
 def _document_pages(document: JsonObject) -> list[str]:
     raw_pages = document.get("pages")
     if isinstance(raw_pages, list):
-        pages = [
-            str(item.get("text") or "")
-            for item in raw_pages
-            if isinstance(item, dict)
-        ]
+        pages = [str(item.get("text") or "") for item in raw_pages if isinstance(item, dict)]
         if pages:
             return pages
     return [str(document.get("text") or "")]
@@ -1113,7 +1107,7 @@ def _lineage_svg(lineage: LineageDag) -> str:
             f'<g><circle cx="250" cy="{45 + index * row_height}" r="7" '
             f'fill="#2563eb"/><text x="270" y="{50 + index * row_height}" '
             f'font-family="sans-serif" font-size="12">{html.escape(node.kind)}: '
-            f'{html.escape((node.label or node.id)[:72])}</text></g>'
+            f"{html.escape((node.label or node.id)[:72])}</text></g>"
         )
         for index, node in enumerate(lineage.nodes)
     ]
@@ -1122,7 +1116,7 @@ def _lineage_svg(lineage: LineageDag) -> str:
         f'viewBox="0 0 {width} {height}"><rect width="100%" height="100%" fill="white"/>'
         '<text x="24" y="24" font-family="sans-serif" font-size="16" '
         'font-weight="bold">Paper lineage</text>'
-        f'{"".join(edge_lines)}{"".join(node_lines)}</svg>'
+        f"{''.join(edge_lines)}{''.join(node_lines)}</svg>"
     )
 
 

@@ -18,6 +18,9 @@ dependencies = [
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
+[project.entry-points."agent_factory.provider_executors"]
+deployment = "capability_worker.entrypoints:provider_executors"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/capability_worker"]
 

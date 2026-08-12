@@ -115,6 +115,7 @@ class WorkflowReleaseRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     graph_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     package_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     object_key: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="PUBLISHED", index=True)
     published_by: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
 
 

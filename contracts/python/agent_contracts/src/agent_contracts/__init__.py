@@ -13,6 +13,18 @@ from agent_contracts.common import (
     SecretRef,
     VersionedResourceRef,
 )
+from agent_contracts.providers import (
+    AgentProviderSpec,
+    AutomatedProviderSpec,
+    FunctionProviderSpec,
+    HumanProviderSpec,
+    HttpProviderSpec,
+    ModelProviderSpec,
+    ProviderBudget,
+    ProviderExecutionRequest,
+    ProviderExecutionResult,
+    ProviderKind,
+)
 from agent_contracts.enums import Permission, Role
 from agent_contracts.execution import (
     AssignHumanTaskRequest,
@@ -250,6 +262,7 @@ from agent_contracts.v4 import (
 )
 
 __all__ = [
+    "AgentProviderSpec",
     "AcceptEvolutionProposalRequest",
     "AddStageOperation",
     "AgentAssetIntelligenceReport",
@@ -279,6 +292,7 @@ __all__ = [
     "AgentVersionDiff",
     "AgentView",
     "AlgorithmArtifactRef",
+    "AutomatedProviderSpec",
     "AnalyzeAgentAssetsRequest",
     "ApproveAgentDraftRevisionRequest",
     "AssignHumanTaskRequest",
@@ -331,6 +345,7 @@ __all__ = [
     "ExecuteWorkflowSandboxRequest",
     "ExtractionUnit",
     "FieldDisplay",
+    "FunctionProviderSpec",
     "GeneratorInfo",
     "GraphCandidateView",
     "GraphChangeOperation",
@@ -352,6 +367,7 @@ __all__ = [
     "GraphRunSnapshotView",
     "GraphTopologyView",
     "HumanGateNodeV4",
+    "HumanProviderSpec",
     "HumanTaskListView",
     "HumanTaskRequest",
     "HumanTaskStatus",
@@ -359,6 +375,7 @@ __all__ = [
     "HumanTaskSubmissionRequest",
     "HumanTaskTemplate",
     "HumanTaskView",
+    "HttpProviderSpec",
     "InitializeGraphOperation",
     "InvokePackagedCapabilityRequest",
     "JoinNodeV4",
@@ -372,6 +389,7 @@ __all__ = [
     "LocalTokenRequest",
     "LocalTokenResponse",
     "MatchProjectSolutionsRequest",
+    "ModelProviderSpec",
     "PackagedCapabilityResult",
     "PaperAnalysisConfig",
     "PaperAnalysisDepth",
@@ -398,6 +416,10 @@ __all__ = [
     "ProposeGraphPatchRequest",
     "ProviderResolution",
     "ProviderResolutionCandidate",
+    "ProviderBudget",
+    "ProviderExecutionRequest",
+    "ProviderExecutionResult",
+    "ProviderKind",
     "RawContentUnit",
     "RecordWorkflowReleaseResultRequest",
     "RecordWorkflowSandboxResultRequest",

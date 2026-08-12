@@ -1806,6 +1806,7 @@ async def release_workflow_draft(
                 graph_sha256=package.graph_sha256,
                 package_sha256=package.package_sha256,
                 object_key=object_key,
+                status="PUBLISHED",
                 published_by=principal.user_id,
             )
             session.add(release_record)
@@ -2522,6 +2523,10 @@ async def _load_release_execution(
         )
         if record is None:
             raise HTTPException(status_code=404, detail="workflow release not found")
+        if record.status != "PUBLISHED":
+            raise HTTPException(
+                status_code=410, detail="workflow release is incompatible; recompile it"
+            )
         graph = (
             WorkflowGraphV4.model_validate(record.graph)
             if record.graph.get("schema_version") == "workflow.graph.v4"
@@ -2534,6 +2539,7 @@ async def _load_release_execution(
             workspace_id=str(record.workspace_id),
             graph_id=record.graph_id,
             version=record.version,
+            status=record.status,
             graph_sha256=record.graph_sha256,
             package_sha256=record.package_sha256,
             object_key=record.object_key,

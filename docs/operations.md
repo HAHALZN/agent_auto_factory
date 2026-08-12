@@ -142,3 +142,29 @@ or multiple revisions fail before object-store access or row deletion.
 `APP_ENV=production` aborts the reset before opening a database or object-store
 connection. Downgrade restores schema shape only and cannot recover deleted
 design or run data.
+
+## Capability Provider execution upgrade
+
+The Provider execution upgrade is a separate, breaking maintenance operation.
+It rewrites persisted Capability Packages to the Provider contract and marks
+every existing `PUBLISHED` Workflow Release `INCOMPATIBLE`. An incompatible
+release returns `410 Gone`: recompile its V4 draft and publish a new release
+after the upgrade. New Workers never execute an old release.
+
+In development or test, wait for active Runs to finish, stop application
+services, run the upgrade, apply migrations, seed/register the new Bundle, then
+compile and publish replacements:
+
+```bash
+docker compose --profile llm stop web control-api runtime-api capability-worker agent-compiler algorithm-api agent-runtime
+MAINTENANCE_WINDOW=1 docker compose --profile maintenance run --rm provider-execution-upgrade
+docker compose run --rm migrate
+docker compose run --rm algorithm-migrate
+docker compose run --rm seed
+# Recompile and publish every Workflow Draft through Control API/Compiler.
+docker compose up -d --wait
+```
+
+The job refuses a missing maintenance window, an active queued/running/external
+Run, and `APP_ENV=production` before opening its database connection. Production
+execution requires the separately approved operations runbook and backups.

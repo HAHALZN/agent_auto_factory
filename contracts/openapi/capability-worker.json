@@ -1,6 +1,62 @@
 {
   "components": {
     "schemas": {
+      "AgentProviderSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedResourceRef"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "title": "Allowed Capabilities",
+            "type": "array"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/ProviderBudget"
+          },
+          "executor_ref": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          },
+          "kind": {
+            "const": "agent",
+            "default": "agent",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_steps": {
+            "default": 8,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Steps",
+            "type": "integer"
+          },
+          "max_tool_calls": {
+            "default": 8,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Max Tool Calls",
+            "type": "integer"
+          },
+          "model_slot": {
+            "minLength": 1,
+            "title": "Model Slot",
+            "type": "string"
+          },
+          "prompt_ref": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          }
+        },
+        "required": [
+          "executor_ref",
+          "prompt_ref",
+          "model_slot",
+          "allowed_capabilities"
+        ],
+        "title": "AgentProviderSpec",
+        "type": "object"
+      },
       "BusinessStageSpec": {
         "additionalProperties": false,
         "properties": {
@@ -97,16 +153,6 @@
             "title": "Id",
             "type": "string"
           },
-          "runtime_kind": {
-            "enum": [
-              "function",
-              "http",
-              "mcp",
-              "container"
-            ],
-            "title": "Runtime Kind",
-            "type": "string"
-          },
           "skills": {
             "items": {
               "$ref": "#/components/schemas/SkillSpec"
@@ -134,7 +180,6 @@
         "required": [
           "id",
           "version",
-          "runtime_kind",
           "artifact_ref",
           "content_sha256"
         ],
@@ -327,12 +372,6 @@
             "title": "Input Schema",
             "type": "object"
           },
-          "kind": {
-            "const": "atomic",
-            "default": "atomic",
-            "title": "Kind",
-            "type": "string"
-          },
           "output_schema": {
             "additionalProperties": true,
             "title": "Output Schema",
@@ -344,6 +383,32 @@
           },
           "planning": {
             "$ref": "#/components/schemas/CapabilityPlanningSpec"
+          },
+          "provider": {
+            "discriminator": {
+              "mapping": {
+                "agent": "#/components/schemas/AgentProviderSpec",
+                "function": "#/components/schemas/FunctionProviderSpec",
+                "http": "#/components/schemas/HttpProviderSpec",
+                "model": "#/components/schemas/ModelProviderSpec"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FunctionProviderSpec"
+              },
+              {
+                "$ref": "#/components/schemas/HttpProviderSpec"
+              },
+              {
+                "$ref": "#/components/schemas/ModelProviderSpec"
+              },
+              {
+                "$ref": "#/components/schemas/AgentProviderSpec"
+              }
+            ],
+            "title": "Provider"
           },
           "provides": {
             "items": {
@@ -361,22 +426,6 @@
           },
           "risk": {
             "$ref": "#/components/schemas/CapabilityRiskProfile"
-          },
-          "runtime_compatibility": {
-            "default": ">=2.0.0,<3.0.0",
-            "title": "Runtime Compatibility",
-            "type": "string"
-          },
-          "runtime_entrypoint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Entrypoint"
           },
           "status": {
             "default": "draft",
@@ -414,9 +463,53 @@
           "output_schema",
           "planning",
           "risk",
-          "package_id"
+          "package_id",
+          "provider"
         ],
         "title": "CapabilitySpec",
+        "type": "object"
+      },
+      "FunctionProviderSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "binding_ref": {
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.:-]*$",
+            "title": "Binding Ref",
+            "type": "string"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/ProviderBudget"
+          },
+          "executor_ref": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          },
+          "idempotency": {
+            "default": "none",
+            "enum": [
+              "none",
+              "keyed",
+              "inherent"
+            ],
+            "title": "Idempotency",
+            "type": "string"
+          },
+          "kind": {
+            "const": "function",
+            "default": "function",
+            "title": "Kind",
+            "type": "string"
+          },
+          "resource_limits": {
+            "additionalProperties": true,
+            "title": "Resource Limits",
+            "type": "object"
+          }
+        },
+        "required": [
+          "executor_ref",
+          "binding_ref"
+        ],
+        "title": "FunctionProviderSpec",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -430,6 +523,80 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HttpProviderSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/ProviderBudget"
+          },
+          "endpoint_ref": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          },
+          "executor_ref": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          },
+          "follow_redirects": {
+            "default": false,
+            "title": "Follow Redirects",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "http",
+            "default": "http",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_request_bytes": {
+            "default": 1048576,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Request Bytes",
+            "type": "integer"
+          },
+          "max_response_bytes": {
+            "default": 5242880,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Response Bytes",
+            "type": "integer"
+          },
+          "method": {
+            "default": "POST",
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "path_template": {
+            "default": "/",
+            "title": "Path Template",
+            "type": "string"
+          },
+          "response_selector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Selector"
+          },
+          "retry": {
+            "$ref": "#/components/schemas/RetryPolicy"
+          }
+        },
+        "required": [
+          "executor_ref",
+          "endpoint_ref"
+        ],
+        "title": "HttpProviderSpec",
         "type": "object"
       },
       "HumanTaskRequest": {
@@ -585,6 +752,57 @@
         "title": "InvokePackagedCapabilityRequest",
         "type": "object"
       },
+      "ModelProviderSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/ProviderBudget"
+          },
+          "executor_ref": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          },
+          "kind": {
+            "const": "model",
+            "default": "model",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_fan_out": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Max Fan Out",
+            "type": "integer"
+          },
+          "max_model_calls": {
+            "default": 1,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Model Calls",
+            "type": "integer"
+          },
+          "model_slot": {
+            "minLength": 1,
+            "title": "Model Slot",
+            "type": "string"
+          },
+          "prompt_ref": {
+            "$ref": "#/components/schemas/VersionedResourceRef"
+          },
+          "structured_output": {
+            "default": true,
+            "title": "Structured Output",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "executor_ref",
+          "prompt_ref",
+          "model_slot"
+        ],
+        "title": "ModelProviderSpec",
+        "type": "object"
+      },
       "PackagedCapabilityResult": {
         "additionalProperties": false,
         "properties": {
@@ -650,6 +868,39 @@
           "status"
         ],
         "title": "PackagedCapabilityResult",
+        "type": "object"
+      },
+      "ProviderBudget": {
+        "additionalProperties": false,
+        "properties": {
+          "max_attempts": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "max_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Cost"
+          },
+          "timeout_seconds": {
+            "default": 120,
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "title": "ProviderBudget",
         "type": "object"
       },
       "RequirementBinding": {
@@ -730,6 +981,43 @@
           "value_type"
         ],
         "title": "RequirementFieldSpec",
+        "type": "object"
+      },
+      "RetryPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "initial_backoff_seconds": {
+            "default": 1.0,
+            "maximum": 300.0,
+            "minimum": 0.0,
+            "title": "Initial Backoff Seconds",
+            "type": "number"
+          },
+          "max_attempts": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "max_backoff_seconds": {
+            "default": 30.0,
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Max Backoff Seconds",
+            "type": "number"
+          },
+          "strategy": {
+            "default": "exponential",
+            "enum": [
+              "fixed",
+              "exponential"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "title": "RetryPolicy",
         "type": "object"
       },
       "SkillSpec": {
@@ -1141,6 +1429,31 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VersionedResourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "content_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "content_sha256"
+        ],
+        "title": "VersionedResourceRef",
         "type": "object"
       },
       "WorkflowControl": {

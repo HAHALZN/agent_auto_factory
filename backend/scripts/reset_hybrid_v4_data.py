@@ -11,7 +11,7 @@ from agent_sdk.settings import Settings
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-_MAIN_TARGET = "0025_hybrid_stage_v4"
+_MAIN_TARGET = "0026_provider_execution_upgrade"
 _ALGORITHM_TARGET = "0008_workflow_graph_v4"
 _MAIN_RESET_SOURCE = "0024_business_stage_human_tasks"
 _ALGORITHM_RESET_SOURCE = "0007_asset_governance_projections"

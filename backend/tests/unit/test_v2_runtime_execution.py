@@ -27,7 +27,7 @@ from agent_contracts import (
     content_sha256,
 )
 from agent_contracts.base import JsonObject
-from builtin_capabilities.executors import ExecutorRegistry
+from builtin_capabilities.runtime_adapters import ExecutorRegistry
 from capability_worker.v2 import PackagedCapabilityExecutor
 from runtime_api.graph import LangGraphWorkflowCompiler
 from runtime_api.v2_runs import (
@@ -277,18 +277,16 @@ async def test_runtime_compiler_applies_data_mapping_before_invocation() -> None
     assert seen["mapped"] == "value"
 
 
-def test_stable_package_requires_explicit_runtime_entrypoint() -> None:
-    capability = _capability().model_copy(update={"runtime_entrypoint": None})
-    with pytest.raises(ValueError, match="runtime_entrypoint"):
-        CapabilityPackageSpec(
-            id="test.package",
-            version="1.0.0",
-            status=CapabilityPackageStatus.STABLE,
-            runtime_kind="function",
-            artifact_ref="builtin://registry",
-            content_sha256="b" * 64,
-            capabilities=[capability],
-        )
+def test_stable_package_uses_capability_provider_contract() -> None:
+    package = CapabilityPackageSpec(
+        id="test.package",
+        version="1.0.0",
+        status=CapabilityPackageStatus.STABLE,
+        artifact_ref="builtin://registry",
+        content_sha256="b" * 64,
+        capabilities=[_capability()],
+    )
+    assert package.capabilities[0].provider.executor_ref.id == "python.async"
 
 
 @pytest.mark.asyncio

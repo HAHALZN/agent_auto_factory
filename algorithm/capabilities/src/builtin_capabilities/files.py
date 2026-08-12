@@ -11,9 +11,12 @@ from agent_contracts.base import JsonObject
 from docx import Document
 from pypdf import PdfReader
 
+from builtin_capabilities.bindings import capability_binding
+
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".json"}
 
 
+@capability_binding("file.inspect")
 async def inspect_file(state: JsonObject) -> JsonObject:
     payload = _payload(state)
     filename = str(payload["filename"])
@@ -36,6 +39,7 @@ async def inspect_file(state: JsonObject) -> JsonObject:
     }
 
 
+@capability_binding("artifact.bind")
 async def bind_artifact(state: JsonObject) -> JsonObject:
     """Create a stable, execution-scoped ArtifactRef from an uploaded payload."""
     payload = _payload(state)
@@ -54,11 +58,14 @@ async def bind_artifact(state: JsonObject) -> JsonObject:
     }
 
 
+@capability_binding("artifact.inspect")
 async def inspect_artifact(state: JsonObject) -> JsonObject:
     inspected = await inspect_file(state)
     return {**state, "artifact_profile": inspected["file_profile"]}
 
 
+@capability_binding("document.extract")
+@capability_binding("document.text-extract")
 async def extract_document_text(state: JsonObject) -> JsonObject:
     payload = _payload(state)
     filename = str(payload["filename"])

@@ -84,7 +84,6 @@ class BuiltinCapabilityDefinition(StrictModel):
     owner: str = Field(min_length=1)
     organization_id: str | None = None
     workspace_id: str | None = None
-    kind: CapabilityKind
     visibility: Visibility = Visibility.PLATFORM
     status: CapabilityStatus = CapabilityStatus.DRAFT
     display_name: str = ""
@@ -111,7 +110,6 @@ class BuiltinCapabilityDefinition(StrictModel):
     side_effects: SideEffectSpec = Field(default_factory=SideEffectSpec)
     permissions: list[str] = Field(default_factory=list)
     secret_refs: list[str] = Field(default_factory=list)
-    runtime_compatibility: str = ">=1.0.0,<2.0.0"
     executor_ref: str = Field(min_length=1)
     image_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
     dependencies: list[str] = Field(default_factory=list)

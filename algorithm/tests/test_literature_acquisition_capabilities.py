@@ -3,17 +3,17 @@ from __future__ import annotations
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from builtin_capabilities.catalog import builtin_definitions
+from builtin_capabilities.definitions import builtin_definitions
+from builtin_capabilities.literature import literature_record_select
 from builtin_capabilities.literature_acquisition import (
     literature_catalog_merge,
     literature_keyword_plan_build,
     literature_oa_resolve,
     literature_oa_select,
-    literature_pubmed_plan_select,
     literature_pubmed_fetch_metadata,
+    literature_pubmed_plan_select,
     literature_pubmed_search,
 )
-from builtin_capabilities.literature import literature_record_select
 from builtin_capabilities.runtime import CapabilityExecutionContext, MemoryWorkspaceArtifactStore
 
 

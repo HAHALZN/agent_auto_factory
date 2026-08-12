@@ -438,7 +438,7 @@ def builtin_definitions() -> list[BuiltinCapabilityDefinition]:
 
 def _manifest(
     capability_id: str,
-    kind: CapabilityKind,
+    _legacy_role: CapabilityKind,
     *,
     version: str = "1.0.0",
     executor_ref: str | None = None,
@@ -456,7 +456,6 @@ def _manifest(
         id=capability_id,
         version=version,
         owner="platform",
-        kind=kind,
         status=CapabilityStatus.STABLE,
         display_name=capability_id.replace(".", " ").title(),
         description=description or f"Built-in {capability_id} capability",

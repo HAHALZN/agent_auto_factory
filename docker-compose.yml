@@ -178,6 +178,20 @@ services:
       minio:
         condition: service_healthy
 
+  provider-execution-upgrade:
+    <<: *app
+    profiles: ["maintenance"]
+    command: python -m backend.scripts.upgrade_provider_execution
+    environment:
+      <<: *app-environment
+      APP_ENV: ${APP_ENV:-development}
+      MAINTENANCE_WINDOW:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
+    restart: "no"
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+
   algorithm-api:
     <<: *algorithm
     command: uvicorn algorithm_api.main:app --host 0.0.0.0 --port 8000

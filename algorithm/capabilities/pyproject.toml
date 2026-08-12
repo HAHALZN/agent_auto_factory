@@ -17,6 +17,9 @@ dependencies = [
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
+[project.entry-points."agent_factory.capability_bundles"]
+builtin = "builtin_capabilities.bundle:load_bundle"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/builtin_capabilities"]
 

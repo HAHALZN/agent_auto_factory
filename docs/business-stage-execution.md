@@ -1,94 +1,62 @@
-# Business Stage execution
+# 业务阶段执行设计
 
-`workflow.graph.v3` introduces a stable business-level node whose contract is
-independent from the way the work is performed. The runtime may satisfy a
-Business Stage with an algorithm, API, tool, Agent, or an unassigned task in the
-workspace Human Task pool. Every path must pass the same output schema and
-acceptance policy before the next stage can run.
+> **设计定位：阶段运行时子设计。** 本文描述[自顶向下、人工优先的智能体工作流目标架构](architecture/top-down-workflow-architecture.md)中的阶段执行、执行方失败路由、人工任务与恢复协议。目标架构中的独立 `ActionContract`、版本化 `HumanProviderTemplate`、统一 `ActionExecution`、构建时能力解析和完整 `ExecutionPlanSnapshot` 尚未全部实现；如有边界差异，以目标架构文档作为演进方向。
+
+`workflow.graph.v3` 引入稳定的业务级节点，其契约独立于工作如何完成。运行时可以通过算法、API、工具、智能体，或工作区人工任务池中尚未分配的任务来完成业务阶段。所有路径在进入下一阶段前，都必须通过相同的输出 Schema 和验收策略。
 
 ```text
-Business Stage
-  -> Provider Resolver
-     -> Automation Provider -> normalize/validate --+
-     -> Human Task Provider -> claim/submit/validate +-> Standard Output
+业务阶段
+  → 执行方解析器
+     → 自动执行方 → 规范化/验证 ─────────+
+     → 人工任务执行方 → 领取/提交/验证 ─+→ 标准输出
 ```
 
-## Contracts and compatibility
+## 契约与兼容性
 
-A Business Stage defines its objective, input/output JSON Schemas, acceptance
-policy, execution policy, and optional Human Task template. It never embeds a
-person assignment or a fixed runtime Provider. `workflow.graph.v2` remains
-executable with immutable capability/package locks. A V3 run locks its graph and
-its initial package references, then stores the complete executable workspace
-catalog in the run's immutable execution request. Provider discovery for every
-attempt is deterministic over that per-run snapshot. Consequently, newly
-published capabilities affect new runs but cannot silently change a resumed run.
+业务阶段定义目标、输入/输出 JSON Schema、验收策略、执行策略和可选的人工任务模板。它不嵌入人员分配，也不固定运行时执行方。`workflow.graph.v2` 继续通过不可变的能力及软件包锁定执行。V3 运行会锁定工作流图和初始软件包引用，并将完整的可执行工作区目录保存在不可变的运行请求中。每次尝试的执行方发现，都基于该单次运行快照以确定性方式完成。因此，新发布的能力只影响新运行，不会静默改变恢复后的既有运行。
 
-The Resolver applies hard constraints before ranking:
+解析器先执行强约束，再进行排序：
 
-- executable package/capability status and runtime compatibility;
-- Provider kind, required input, output contract, and actor permissions;
-- allowed side effects and data classes;
-- external-transfer and approval policy;
-- failure-impact ceiling and cost budget.
+- 可执行软件包及能力状态与运行时兼容性；
+- 执行方类型、必要输入、输出契约和操作者权限；
+- 允许的副作用和数据分类；
+- 外部传输与审批策略；
+- 失败影响上限和成本预算。
 
-Eligible Providers are ranked by reliability, objective overlap, cost, and
-latency. The selected event records capability/package ids, versions, and content
-hashes, risk decision/profile, and rejected candidates so the exact runtime
-dependency is auditable. New plans use `AUTO` for Providers with reliability at
-least 0.9 and retain `AUTO_WITH_HUMAN_FALLBACK` below that threshold.
+合格执行方按可靠性、目标重合度、成本和延迟排序。执行方选择事件记录能力及软件包标识、版本、内容哈希、风险决策与风险画像，以及被拒绝候选，确保运行时依赖可以被完整审计。新规划对可靠性不低于 0.9 的执行方使用 `AUTO`，低于该阈值时保留 `AUTO_WITH_HUMAN_FALLBACK`。
 
-## Failure routing
+## 失败路由
 
-Execution policy maps each failure category to an action:
+执行策略将每类失败映射到处理动作：
 
-| Category | Default action |
+| 失败类别 | 默认动作 |
 |---|---|
-| `TRANSIENT_FAILURE` | retry the same Provider |
-| `CAPABILITY_FAILURE` | try the next Provider |
-| `QUALITY_FAILURE` | dispatch a Human Task |
-| `NO_CAPABILITY` | dispatch a Human Task |
-| `POLICY_FAILURE` | fail the stage |
+| `TRANSIENT_FAILURE` | 重试同一个执行方 |
+| `CAPABILITY_FAILURE` | 尝试下一个执行方 |
+| `QUALITY_FAILURE` | 派发人工任务 |
+| `NO_CAPABILITY` | 派发人工任务 |
+| `POLICY_FAILURE` | 终止该阶段 |
 
-The automation attempt limit, timeout, cumulative estimated cost, and Human
-fallback mode are still enforced around this map. `AUTO` cannot dispatch a Human
-Task even if a failure map asks for it. `HUMAN`, `ASSISTED`, and
-`AUTO_WITH_HUMAN_FALLBACK` can use the task path.
+自动尝试次数限制、超时、累计预估成本和人工兜底模式继续约束上述映射。即使失败映射要求派发人工任务，`AUTO` 模式也不能这样做；`HUMAN`、`ASSISTED` 和 `AUTO_WITH_HUMAN_FALLBACK` 模式可以进入人工任务路径。
 
-Every returned Provider attempt is persisted in the run checkpoint with its
-exact dependency snapshot and result before routing continues. A reclaimed run
-replays that checkpoint entry instead of calling the Provider again. Invocation
-ids include run, Stage node, Package identity/hash, member identity, and attempt.
-All successful automation, direct-human, and resumed-Agent paths pass through
-the same isolated normalization value and Stage validator before checkpointing
-the Standard Output.
+每次执行方尝试的返回结果都会连同精确的依赖快照写入运行检查点，然后才继续失败路由。被重新领取的运行会重放该检查点记录，不会再次调用执行方。调用标识包含运行、阶段节点、软件包身份及哈希、成员身份和尝试次数。自动执行成功、直接人工执行和恢复后的智能体路径，都必须通过同一个隔离的规范化结果和阶段验证器，才能将标准输出写入检查点。
 
-## Human Task pool
+## 人工任务池
 
-The runtime creates a structured task containing the objective, instructions,
-stage input, partial automation output, expected output schema, acceptance
-policy, optional deadline, and resume context. It intentionally contains no
-assignee. All workspace members with claim/submit permission see the shared
-pool and one member claims a task with an expected version. The database row
-lock and version check make concurrent claims exclusive.
+运行时创建结构化任务，其中包含目标、说明、阶段输入、自动执行的部分输出、预期输出 Schema、验收策略、可选截止时间和恢复上下文。任务刻意不包含受派人员。所有具有领取和提交权限的工作区成员都能看到共享任务池，并使用预期版本号领取任务。数据库行锁与版本检查保证并发领取的排他性。
 
-Task lifecycle:
+任务生命周期：
 
 ```text
-OPEN -> CLAIMED -> SUBMITTED -> COMPLETED
-                    |              |
-                    +-> NEEDS_REVISION -> CLAIMED/SUBMITTED
-OPEN/CLAIMED/NEEDS_REVISION -> EXPIRED or CANCELLED
+OPEN → CLAIMED → SUBMITTED → COMPLETED
+                   |             |
+                   +→ NEEDS_REVISION → CLAIMED/SUBMITTED
+OPEN/CLAIMED/NEEDS_REVISION → EXPIRED 或 CANCELLED
 ```
 
-Only the claimant may release or submit. A valid submission is written to the
-run checkpoint and queues the same run for automatic continuation. An invalid
-submission stays attached to the task with validator errors. Submission ids are
-idempotency keys. While waiting, the run is `WAITING_EXTERNAL` and exposes its
-`waiting_task_id`; the older `WAITING_USER` resume protocol remains reserved for
-inline V2 Human Task nodes.
+只有领取者可以释放或提交任务。有效提交会写入运行检查点，并将同一个运行重新加入队列以自动继续。无效提交仍附着在任务上，并带有验证器错误。提交标识用作幂等键。等待期间，运行状态为 `WAITING_EXTERNAL`，并暴露 `waiting_task_id`；旧版 `WAITING_USER` 恢复协议继续专用于 V2 图内的人工任务节点。
 
-The public Control API is:
+公共控制 API 如下：
 
 - `GET /api/v3/human-tasks?scope=available|mine|all`
 - `GET /api/v3/human-tasks/{task_id}`
@@ -97,29 +65,14 @@ The public Control API is:
 - `POST /api/v3/human-tasks/{task_id}/submissions`
 - `GET /api/v3/runs/{run_id}/stage-executions`
 
-The console exposes available and claimed work, renders primitive JSON Schema
-fields as controls, accepts JSON for complex fields, and shows validation
-feedback before a corrected resubmission.
+控制台展示可领取和已领取任务，将基础 JSON Schema 字段渲染为表单控件，复杂字段则允许输入 JSON，并在修正后重新提交前展示验证反馈。
 
-## Agent delegation
+## 智能体委派
 
-An Agent Provider may return `DELEGATION_REQUIRED` with a `HumanTaskRequest`.
-The runtime—not the Agent—creates and dispatches the unassigned task. Provider
-identity, attempt, and delegation depth are stored in resume context. After a
-valid Human submission, the runtime invokes the same pinned Agent Provider with
-`delegation_result`; the final result must still satisfy the Business Stage
-contract. Stage policy can forbid delegation or cap its depth.
+智能体执行方可以返回 `DELEGATION_REQUIRED` 和 `HumanTaskRequest`。由运行时而非智能体创建并派发未分配任务。执行方身份、尝试次数和委派深度保存在恢复上下文中。人工提交通过验证后，运行时使用 `delegation_result` 再次调用同一个已锁定智能体执行方；最终结果仍必须符合业务阶段契约。阶段策略可以禁止委派或限制委派深度。
 
-## Operations and audit
+## 运维与审计
 
-Migration `0024_business_stage_human_tasks` adds the task/event tables and the
-run waiting-task reference. Both task tables use workspace RLS. Human Task
-events and workflow stage events form separate append-only audit projections;
-the run debugger reconstructs attempts and the selected dependency snapshots
-from workflow events. Event payloads redact token, secret, password,
-authorization, and API-key fields before persistence.
+迁移 `0024_business_stage_human_tasks` 增加任务表、事件表和运行的等待任务引用。两个任务表都使用工作区行级安全（RLS）。人工任务事件和工作流阶段事件形成相互独立的只追加审计投影；运行调试器根据工作流事件重建执行尝试和选中的依赖快照。事件载荷在持久化前会移除令牌、密钥、密码、Authorization 和 API Key 字段。
 
-The internal task center is the only dispatch channel in this version. External
-mail/chat routing and skill-based person selection are deliberately out of
-scope; adding them later should consume task events without changing the Stage
-contract or runtime resume protocol.
+当前版本只使用内部任务中心作为派发通道。外部邮件或聊天路由，以及基于 Skill 的人员选择均明确不在当前范围内；未来增加这些能力时，应消费任务事件，而不能改变阶段契约或运行时恢复协议。

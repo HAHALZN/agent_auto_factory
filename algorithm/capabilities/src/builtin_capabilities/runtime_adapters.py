@@ -8,39 +8,18 @@ from agent_contracts.base import JsonObject
 from jsonschema import Draft202012Validator
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 
-from builtin_capabilities.files import (
-    bind_artifact,
-    extract_document_text,
-    inspect_artifact,
-)
-from builtin_capabilities.literature import (
-    literature_catalog_query,
-    literature_evidence_retrieve,
-    literature_fulltext_resolve,
-    literature_record_select,
-)
-from builtin_capabilities.literature_acquisition import (
-    literature_catalog_merge,
-    literature_keyword_plan_build,
-    literature_oa_download,
-    literature_oa_resolve,
-    literature_oa_select,
-    literature_pdf_validate,
-    literature_pubmed_plan_select,
-    literature_pubmed_fetch_metadata,
-    literature_pubmed_search,
-)
+# Import modules for their package-scoped decorator declarations.  The aliases
+# deliberately are not otherwise referenced.
+from builtin_capabilities import files as _files  # noqa: F401
+from builtin_capabilities import literature as _literature  # noqa: F401
+from builtin_capabilities import literature_acquisition as _literature_acquisition  # noqa: F401
+from builtin_capabilities.bindings import bindings, capability_binding
 from builtin_capabilities.paper import (
     paper_chunk_understand,
-    paper_export,
-    paper_extraction_build,
-    paper_graph_build,
     paper_knowledge_build,
-    paper_normalize,
     paper_relation_analyze,
     paper_section_analyze,
     paper_section_synthesize,
-    paper_structure_parse,
     paper_synthesize,
 )
 from builtin_capabilities.runtime import (
@@ -55,6 +34,8 @@ ContextExecutor = Callable[
     [CapabilityExecutionContext, JsonObject],
     Awaitable[JsonObject | CapabilityExecutionResult],
 ]
+
+
 class ExecutorRegistry:
     def __init__(self) -> None:
         self._executors: dict[str, Executor] = {}
@@ -112,6 +93,7 @@ class ExecutorRegistry:
             raise KeyError(f"unknown executor: {name}") from exc
 
 
+@capability_binding("llm.structured-generate")
 async def structured_generate(state: JsonObject) -> JsonObject:
     return _structured_fallback(state, reason="model_not_configured")
 
@@ -171,6 +153,7 @@ def _structured_fallback(state: JsonObject, *, reason: str) -> JsonObject:
     }
 
 
+@capability_binding("evaluation.schema-validity")
 async def evaluate_schema_validity(state: JsonObject) -> JsonObject:
     schema = state.get("schema")
     if not isinstance(schema, dict):
@@ -184,6 +167,7 @@ async def evaluate_schema_validity(state: JsonObject) -> JsonObject:
     }
 
 
+@capability_binding("evaluation.rule-assertion")
 async def evaluate_rule_assertions(state: JsonObject) -> JsonObject:
     candidate = state.get("candidate")
     assertions = state.get("assertions")
@@ -226,25 +210,21 @@ def create_executor_registry(
     if (model_gateway is None) != (model_profile is None):
         raise ValueError("model_gateway and model_profile must be supplied together")
     registry = ExecutorRegistry()
-    registry.register("artifact.bind", bind_artifact)
-    registry.register("artifact.inspect", inspect_artifact)
-    registry.register("document.extract", extract_document_text)
-    registry.register("literature.catalog-query", literature_catalog_query)
-    registry.register("literature.record-select", literature_record_select)
-    registry.register("literature.fulltext-resolve", literature_fulltext_resolve)
-    registry.register("literature.evidence-retrieve", literature_evidence_retrieve)
-    registry.register("literature.keyword-plan-build", literature_keyword_plan_build)
-    registry.register("literature.pubmed-plan-select", literature_pubmed_plan_select)
-    registry.register("literature.pubmed-search", literature_pubmed_search)
-    registry.register("literature.pubmed-fetch-metadata", literature_pubmed_fetch_metadata)
-    registry.register("literature.catalog-merge", literature_catalog_merge)
-    registry.register("literature.oa-resolve", literature_oa_resolve)
-    registry.register("literature.oa-select", literature_oa_select)
-    registry.register("literature.oa-download", literature_oa_download)
-    registry.register("literature.pdf-validate", literature_pdf_validate)
-    registry.register("file.inspect", inspect_artifact)
-    registry.register("document.text-extract", extract_document_text)
+    model_bindings = {
+        "llm.structured-generate",
+        "paper.chunk-understand",
+        "paper.section-analyze",
+        "paper.section-synthesize",
+        "paper.relation-analyze",
+        "paper.knowledge-build",
+        "paper.synthesize",
+    }
+    for capability_id, binding in bindings().items():
+        if model_gateway is not None and capability_id in model_bindings:
+            continue
+        registry.register(capability_id, binding)
     if model_gateway is not None and model_profile is not None:
+
         async def configured_structured_generate(state: JsonObject) -> JsonObject:
             return await _structured_generate_with_gateway(
                 state,
@@ -253,81 +233,91 @@ def create_executor_registry(
             )
 
         registry.register("llm.structured-generate", configured_structured_generate)
-    else:
-        registry.register("llm.structured-generate", structured_generate)
-    registry.register("evaluation.schema-validity", evaluate_schema_validity)
-    registry.register("evaluation.rule-assertion", evaluate_rule_assertions)
-    registry.register("paper.normalize", paper_normalize)
-    registry.register("paper.structure-parse", paper_structure_parse)
-    registry.register("paper.extraction-build", paper_extraction_build)
-    registry.register("paper.graph-build", paper_graph_build)
-    registry.register("paper.export", paper_export)
+
     if model_gateway is not None and model_profile is not None:
 
         async def configured_chunk_understand(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return await paper_chunk_understand(
-                context,
-                state,
-                gateway=model_gateway,
-                profile=model_profile,
+            return cast(
+                CapabilityExecutionResult,
+                await paper_chunk_understand(
+                    context,
+                    state,
+                    gateway=model_gateway,
+                    profile=model_profile,
+                ),
             )
 
         async def configured_section_analyze(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return await paper_section_analyze(
-                context,
-                state,
-                gateway=model_gateway,
-                profile=model_profile,
+            return cast(
+                CapabilityExecutionResult,
+                await paper_section_analyze(
+                    context,
+                    state,
+                    gateway=model_gateway,
+                    profile=model_profile,
+                ),
             )
 
         async def configured_relation_analyze(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return await paper_relation_analyze(
-                context,
-                state,
-                gateway=model_gateway,
-                profile=model_profile,
+            return cast(
+                CapabilityExecutionResult,
+                await paper_relation_analyze(
+                    context,
+                    state,
+                    gateway=model_gateway,
+                    profile=model_profile,
+                ),
             )
 
         async def configured_section_synthesize(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return await paper_section_synthesize(
-                context,
-                state,
-                gateway=model_gateway,
-                profile=model_profile,
+            return cast(
+                CapabilityExecutionResult,
+                await paper_section_synthesize(
+                    context,
+                    state,
+                    gateway=model_gateway,
+                    profile=model_profile,
+                ),
             )
 
         async def configured_knowledge_build(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return await paper_knowledge_build(
-                context,
-                state,
-                gateway=model_gateway,
-                profile=model_profile,
+            return cast(
+                CapabilityExecutionResult,
+                await paper_knowledge_build(
+                    context,
+                    state,
+                    gateway=model_gateway,
+                    profile=model_profile,
+                ),
             )
 
         async def configured_synthesize(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return await paper_synthesize(
-                context,
-                state,
-                gateway=model_gateway,
-                profile=model_profile,
+            return cast(
+                CapabilityExecutionResult,
+                await paper_synthesize(
+                    context,
+                    state,
+                    gateway=model_gateway,
+                    profile=model_profile,
+                ),
             )
 
         registry.register("paper.chunk-understand", configured_chunk_understand)
@@ -336,11 +326,4 @@ def create_executor_registry(
         registry.register("paper.relation-analyze", configured_relation_analyze)
         registry.register("paper.knowledge-build", configured_knowledge_build)
         registry.register("paper.synthesize", configured_synthesize)
-    else:
-        registry.register("paper.chunk-understand", paper_chunk_understand)
-        registry.register("paper.section-analyze", paper_section_analyze)
-        registry.register("paper.section-synthesize", paper_section_synthesize)
-        registry.register("paper.relation-analyze", paper_relation_analyze)
-        registry.register("paper.knowledge-build", paper_knowledge_build)
-        registry.register("paper.synthesize", paper_synthesize)
     return registry

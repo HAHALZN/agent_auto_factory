@@ -251,7 +251,7 @@ class CandidateRetriever:
                 continue
             if capability.workspace_id and capability.workspace_id != workspace_id:
                 continue
-            if Version(self.runtime_version) not in SpecifierSet(capability.runtime_compatibility):
+            if Version(self.runtime_version) not in SpecifierSet(">=2.0.0,<3.0.0"):
                 continue
             if _violates_hard_constraints(capability, active):
                 continue
@@ -678,9 +678,7 @@ class GraphPlanner:
                 continue
             if capability.workspace_id and capability.workspace_id != workspace_id:
                 continue
-            if Version(self.retriever.runtime_version) not in SpecifierSet(
-                capability.runtime_compatibility
-            ):
+            if Version(self.retriever.runtime_version) not in SpecifierSet(">=2.0.0,<3.0.0"):
                 continue
             if _violates_hard_constraints(capability, active):
                 continue
@@ -1573,19 +1571,23 @@ def _entry_input_schema(
 
 
 def _skill_as_capability(skill: SkillSpec) -> CapabilitySpec:
-    return CapabilitySpec(
-        id=skill.id,
-        version=skill.version,
-        status=skill.status,
-        input_schema=skill.input_schema,
-        output_schema=skill.output_schema,
-        requires=[str(item) for item in skill.input_schema.get("required") or []],
-        provides=[str(item) for item in (skill.output_schema.get("properties") or {}).keys()],
-        planning=skill.planning,
-        risk=skill.risk,
-        package_id=skill.package_id or f"skill:{skill.id}",
-        runtime_entrypoint=skill.runtime_entrypoint,
-        display=skill.display,
+    return CapabilitySpec.model_validate(
+        {
+            "id": skill.id,
+            "version": skill.version,
+            "status": skill.status,
+            "input_schema": skill.input_schema,
+            "output_schema": skill.output_schema,
+            "requires": [str(item) for item in skill.input_schema.get("required") or []],
+            "provides": [
+                str(item) for item in (skill.output_schema.get("properties") or {}).keys()
+            ],
+            "planning": skill.planning,
+            "risk": skill.risk,
+            "package_id": skill.package_id or f"skill:{skill.id}",
+            "runtime_entrypoint": skill.runtime_entrypoint or skill.id,
+            "display": skill.display,
+        }
     )
 
 

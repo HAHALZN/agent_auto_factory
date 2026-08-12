@@ -7,11 +7,9 @@ from agent_contracts import (
     AgentToolLock,
     BusinessStageSpec,
     CapabilityPackageSpec,
-    CapabilitySpec,
     ConstrainedAgentSpec,
     ProviderResolution,
     ProviderResolutionCandidate,
-    SkillSpec,
     content_sha256,
 )
 from agent_contracts.base import JsonObject
@@ -41,24 +39,17 @@ class StageProviderResolver:
             package_reasons: list[str] = []
             if package.status.value not in policy.acceptable_package_statuses:
                 package_reasons.append("package_status")
-            if package.runtime_kind not in policy.allowed_provider_types:
-                package_reasons.append("provider_type")
-            members: list[CapabilitySpec | SkillSpec] = [
-                *package.capabilities,
-                *package.skills,
-            ]
+            members = package.capabilities
             for capability in members:
                 reasons = list(package_reasons)
+                if capability.provider.kind.value not in policy.allowed_provider_types:
+                    reasons.append("provider_type")
                 ref = (capability.id, capability.version)
                 if ref in attempted_refs:
                     reasons.append("already_attempted")
                 if capability.status not in policy.acceptable_package_statuses:
                     reasons.append("capability_status")
-                runtime_compatibility = (
-                    capability.runtime_compatibility
-                    if isinstance(capability, CapabilitySpec)
-                    else ">=2.0.0,<3.0.0"
-                )
+                runtime_compatibility = ">=2.0.0,<3.0.0"
                 try:
                     runtime_compatible = Version(runtime_version) in SpecifierSet(
                         runtime_compatibility
@@ -92,15 +83,13 @@ class StageProviderResolver:
                 ):
                     reasons.append("failure_impact")
                 required_inputs = set(capability.input_schema.get("required") or [])
-                if isinstance(capability, CapabilitySpec):
-                    required_inputs.update(capability.requires)
+                required_inputs.update(capability.requires)
                 if not required_inputs.issubset(available_inputs):
                     reasons.append("missing_inputs")
                 provided_outputs = set(
                     (capability.output_schema.get("properties") or {}).keys()
                 )
-                if isinstance(capability, CapabilitySpec):
-                    provided_outputs.update(capability.provides)
+                provided_outputs.update(capability.provides)
                 if not expected_outputs.issubset(provided_outputs):
                     reasons.append("output_contract")
                 if (
@@ -148,7 +137,7 @@ class StageProviderResolver:
                         package_id=package.id,
                         package_version=package.version,
                         package_sha256=package.content_sha256,
-                        provider_type=package.runtime_kind,
+                        provider_type=capability.provider.kind.value,
                         score=score,
                         reasons=[
                             "output contract covered",
@@ -178,10 +167,7 @@ class StageProviderResolver:
             for package in packages:
                 if package.status.value not in policy.acceptable_package_statuses:
                     continue
-                safe_members: list[CapabilitySpec | SkillSpec] = [
-                    *package.capabilities,
-                    *package.skills,
-                ]
+                safe_members = package.capabilities
                 for member in safe_members:
                     risk = member.risk
                     if (
@@ -197,7 +183,7 @@ class StageProviderResolver:
                             sha256=member.content_sha256 or content_sha256(member),
                             side_effect=risk.side_effect,
                             external_transfer=risk.external_transfer,
-                            provider_kind=package.runtime_kind,
+                            provider_kind=member.provider.kind.value,
                         )
                     )
             if safe_tools:
