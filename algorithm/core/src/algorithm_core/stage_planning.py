@@ -53,9 +53,7 @@ class StageFirstPlanner:
                 if evidence.source_type == "message"
             }
         ) or [f"requirement-revision-{context.revision}"]
-        entry_fields = sorted(
-            key.split(".", 1)[1] for key in active if key.startswith("input.")
-        )
+        entry_fields = sorted(key.split(".", 1)[1] for key in active if key.startswith("input."))
         proposals: list[StageProposal] = []
         for index, step in enumerate(steps):
             outputs = sorted(step.required_outputs)
@@ -81,10 +79,7 @@ class StageFirstPlanner:
         active: Mapping[str, RequirementFact],
     ) -> list[BusinessStep]:
         final_outputs = frozenset(
-            str(item)
-            for item in (
-                getattr(active.get("output.fields"), "value", None) or []
-            )
+            str(item) for item in (getattr(active.get("output.fields"), "value", None) or [])
         )
         if not isinstance(value, list) or not value:
             if not goal:
@@ -137,23 +132,17 @@ class StageGraphCompiler:
             used.add(node_id)
             node_id_by_key[proposal.business_key] = node_id
 
-        all_entry_fields = {
-            field for proposal in proposals for field in proposal.input_fields
-        }
+        all_entry_fields = {field for proposal in proposals for field in proposal.input_fields}
         entry_schema = _object_schema(all_entry_fields, all_entry_fields)
         nodes: list[Any] = [StartNodeV4(id="start", output_schema=entry_schema)]
         for proposal in proposals:
             node_id = node_id_by_key[proposal.business_key]
-            output_schema = _object_schema(
-                set(proposal.output_fields), set(proposal.output_fields)
-            )
+            output_schema = _object_schema(set(proposal.output_fields), set(proposal.output_fields))
             stage = BusinessStageSpec(
                 id=node_id,
                 name=proposal.name,
                 objective=proposal.objective,
-                input_schema=_object_schema(
-                    set(proposal.input_fields), set(proposal.input_fields)
-                ),
+                input_schema=_object_schema(set(proposal.input_fields), set(proposal.input_fields)),
                 output_schema=output_schema,
                 acceptance_policy=StageAcceptancePolicy(),
                 execution_policy=StageExecutionPolicy(),
@@ -178,11 +167,7 @@ class StageGraphCompiler:
         edges: list[WorkflowEdgeV4] = []
 
         def connect(source: str, target: str) -> None:
-            edges.append(
-                WorkflowEdgeV4(
-                    id=f"edge_{len(edges) + 1}", source=source, target=target
-                )
-            )
+            edges.append(WorkflowEdgeV4(id=f"edge_{len(edges) + 1}", source=source, target=target))
 
         consumed: set[str] = set()
         for index, proposal in enumerate(proposals, start=1):
@@ -212,9 +197,7 @@ class StageGraphCompiler:
         nodes.append(EndNodeV4(id="end"))
         for stage_id in sorted(set(node_id_by_key.values()) - consumed):
             connect(stage_id, "end")
-        final_outputs = {
-            field for proposal in proposals for field in proposal.output_fields
-        }
+        final_outputs = {field for proposal in proposals for field in proposal.output_fields}
         return WorkflowGraphV4(
             id=_slug(graph_id) or "agent-workflow",
             revision=1,
@@ -225,6 +208,7 @@ class StageGraphCompiler:
                     start_node="start",
                     input_schema=entry_schema,
                     output_schema=_object_schema(final_outputs, final_outputs),
+                    input_ui_schema=_input_ui_schema(entry_schema),
                 )
             ],
             nodes=nodes,
@@ -245,6 +229,25 @@ def _object_schema(properties: set[str], required: set[str]) -> JsonObject:
         "required": sorted(required),
         "additionalProperties": True,
     }
+
+
+def _input_ui_schema(schema: JsonObject) -> JsonObject:
+    """Portable UI hints; clients still validate against input_schema."""
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return {"version": 1, "fields": []}
+    fields: list[JsonObject] = []
+    for name, definition in sorted(properties.items()):
+        metadata = definition if isinstance(definition, dict) else {}
+        fields.append(
+            {
+                "key": name,
+                "control": "file_upload" if metadata.get("format") == "binary" else "free_text",
+                "label": metadata.get("title") or name,
+                "dynamic_options": metadata.get("x-dynamic-options"),
+            }
+        )
+    return {"version": 1, "fields": fields}
 
 
 def _slug(value: str) -> str:

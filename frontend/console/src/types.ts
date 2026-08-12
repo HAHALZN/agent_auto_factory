@@ -65,6 +65,16 @@ export interface PendingDecisionOptionV2 {
   technical_value: string | null
 }
 
+export type DecisionControlKindV4 = 'single_select' | 'multi_select' | 'boolean' | 'resource_picker' | 'file_upload' | 'date' | 'number' | 'free_text'
+export type ParameterSemanticKindV4 = 'design_config' | 'run_input' | 'derived_input' | 'stage_output' | 'approval'
+export interface DecisionOptionV4 { id: string; value: unknown; label: string; description: string; recommended: boolean; source: string }
+export interface DecisionQuestionV4 {
+  id: string; fact_key: string; label: string; description: string; parameter_kind: ParameterSemanticKindV4; control: DecisionControlKindV4
+  options: DecisionOptionV4[]; default_value: unknown | null; allow_custom: boolean; min_selections: number; max_selections: number; validation_schema: JsonObject; depends_on: string[]
+}
+export interface AssumedDecisionV4 { fact_key: string; value: unknown; source: string; reason: string }
+export interface DecisionBundleV4 { id: string; requirement_revision: number; content_sha256: string; questions: DecisionQuestionV4[]; assumed: AssumedDecisionV4[] }
+
 export interface FieldDisplayV2 {
   key: string
   label: string
@@ -116,6 +126,7 @@ export interface AgentPlanReviewV2 {
   assumptions: string[]
   risks: string[]
   pending_decision: PendingDecisionV2 | null
+  decision_bundle?: DecisionBundleV4 | null
   confirmable: boolean
   validation_summary: string[]
 }
@@ -257,6 +268,7 @@ export interface WorkflowDraftV2 {
       start_node: string
       input_schema: JsonObject
       output_schema: JsonObject
+      input_ui_schema?: JsonObject
     }>
     nodes: WorkflowNodeV2[]
     edges: WorkflowEdgeV2[]
@@ -541,6 +553,7 @@ export interface AgentSessionViewV2 {
   understanding: JsonObject
   solution: AgentSolutionV2 | null
   pending_decision: PendingDecisionV2 | null
+  decision_bundle?: DecisionBundleV4 | null
   draft: WorkflowDraftV2 | null
   sandbox_run: WorkflowSandboxRunV2 | null
   release: WorkflowReleaseV2 | null

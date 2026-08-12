@@ -1,12 +1,38 @@
 <script setup lang="ts">
 import { Check, CircleAlert, Play, Send, X } from 'lucide-vue-next'
+import { ref, watch } from 'vue'
 
-import type { WorkflowReleaseV2, WorkflowRunV2 } from '../../types'
+import type { JsonObject, WorkflowReleaseV2, WorkflowRunV2 } from '../../types'
+import SchemaParameterForm from '../workflow/SchemaParameterForm.vue'
 
-defineProps<{ open: boolean; release: WorkflowReleaseV2; run: WorkflowRunV2 | null; busy?: boolean }>()
+const props = defineProps<{
+  open: boolean
+  release: WorkflowReleaseV2
+  run: WorkflowRunV2 | null
+  inputSchema?: JsonObject
+  inputUiSchema?: JsonObject
+  busy?: boolean
+}>()
 const input = defineModel<string>('input', { default: '{}' })
 const decision = defineModel<string>('decision', { default: '{}' })
 defineEmits<{ close: []; start: [input: string]; resume: [decision: string] }>()
+const formInput = ref<JsonObject>({})
+
+watch(
+  input,
+  (value) => {
+    try {
+      const parsed = JSON.parse(value) as unknown
+      if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
+        formInput.value = parsed as JsonObject
+      }
+    } catch {
+      // The advanced JSON editor remains responsible for displaying malformed input.
+    }
+  },
+  { immediate: true },
+)
+watch(formInput, (value) => { input.value = JSON.stringify(value) }, { deep: true })
 
 function statusLabel(status: WorkflowRunV2['status']): string {
   return { QUEUED: '等待调度', RUNNING: '正在运行', WAITING_USER: '等待人工确认', WAITING_EXTERNAL: '等待人工任务', SUCCEEDED: '运行成功', FAILED: '运行失败', CANCELLED: '已取消' }[status]
@@ -23,7 +49,7 @@ function statusLabel(status: WorkflowRunV2['status']): string {
       </header>
 
       <div class="test-configuration">
-        <label>运行输入（JSON）<textarea v-model="input" rows="4" spellcheck="false" /></label>
+        <SchemaParameterForm :model-value="formInput" :schema="inputSchema ?? {}" :ui-schema="inputUiSchema ?? {}" @update:model-value="formInput = $event" />
         <button class="primary-button full" :disabled="busy || run?.status === 'RUNNING'" data-testid="start-run" @click="$emit('start', input)"><Play :size="15" />{{ busy ? '提交中…' : '启动真实运行' }}</button>
       </div>
 

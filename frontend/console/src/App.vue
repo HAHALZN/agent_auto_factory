@@ -199,6 +199,8 @@ async function publishDraft(): Promise<void> {
       :open="runtimeOpen"
       :release="session.release"
       :run="debugRun || productionRun"
+      :input-schema="session.draft?.graph.entrypoints[0]?.input_schema ?? {}"
+      :input-ui-schema="session.draft?.graph.entrypoints[0]?.input_ui_schema ?? {}"
       :busy="busy"
       @close="runtimeOpen = false"
       @start="creation.startRun"

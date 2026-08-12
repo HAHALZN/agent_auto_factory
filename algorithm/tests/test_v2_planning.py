@@ -235,7 +235,7 @@ async def test_low_reliability_provider_keeps_human_fallback() -> None:
 
 
 @pytest.mark.asyncio
-async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_resolved() -> None:
+async def test_plan_preview_does_not_promote_provider_input_to_author_question() -> None:
     publish = _capability(
         "report.publish",
         requires=["document"],
@@ -257,11 +257,10 @@ async def test_plan_preview_blocks_confirmation_before_missing_dependency_is_res
         permissions=frozenset(),
     )
 
-    assert not review.confirmable
-    assert review.pending_decision is not None
-    assert review.pending_decision.fact_key == "input.document"
-    assert review.pending_decision.input_placeholder == "请输入document"
-    assert review.items[0].status.value == "needs_input"
+    assert review.confirmable
+    assert review.pending_decision is None
+    assert review.items[0].status.value == "ready"
+    assert review.items[0].required_inputs == []
     draft = await planner.plan(
         session_id="session-preview",
         workspace_id="workspace-1",
@@ -337,14 +336,12 @@ async def test_plan_preview_resolves_generated_analysis_instead_of_asking_user_f
 
     assert review.pending_decision is None
     assert review.confirmable
-    assert {item.selected_capability.id for item in review.items} == {
-        "paper.analyze",
-        "literature.evidence-retrieve",
-    }
+    assert [item.title for item in review.items] == ["依据论文回答研究问题"]
+    assert review.items[0].selected_capability is None
 
 
 @pytest.mark.asyncio
-async def test_plan_preview_localizes_fields_and_excludes_internal_output_suggestions() -> None:
+async def test_plan_preview_does_not_request_output_or_provider_specific_inputs() -> None:
     analysis = _capability(
         "paper.analysis",
         requires=["document_content"],
@@ -401,17 +398,10 @@ async def test_plan_preview_localizes_fields_and_excludes_internal_output_sugges
         permissions=frozenset(),
     )
 
-    assert review.pending_decision is not None
-    assert review.pending_decision.suggested_answers == [["structured_paper_analysis"]]
-    assert review.pending_decision.suggested_options[0].label == "结构化论文分析报告"
-    assert review.items[0].input_fields[0].label == "文档内容"
-    assert review.items[0].output_fields[0].label in {
-        "结构化论文分析报告",
-        "内部文件内容",
-    }
-    assert "缺少输入：文档内容" in {
-        item.blocking_reason for item in review.items if item.blocking_reason
-    }
+    assert review.confirmable
+    assert review.pending_decision is None
+    assert [item.title for item in review.items] == ["构建论文分析 Agent"]
+    assert review.items[0].required_inputs == []
 
 
 @pytest.mark.asyncio
@@ -442,7 +432,7 @@ async def test_feedback_quality_changes_deterministic_candidate_ranking() -> Non
 
 
 @pytest.mark.asyncio
-async def test_zero_output_capability_is_not_a_planning_candidate() -> None:
+async def test_zero_output_capability_does_not_block_stage_first_preview() -> None:
     control_strategy = _capability("internal.control-strategy")
     context = RequirementContextRevision(
         session_id="session-dynamic",
@@ -457,10 +447,9 @@ async def test_zero_output_capability_is_not_a_planning_candidate() -> None:
         permissions=frozenset(),
     )
 
-    assert not review.confirmable
-    assert not review.items
-    assert review.pending_decision is not None
-    assert review.pending_decision.fact_key == "output.fields"
+    assert review.confirmable
+    assert review.pending_decision is None
+    assert [item.title for item in review.items] == ["创建一个论文分析 Agent"]
 
 
 @pytest.mark.asyncio

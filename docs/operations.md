@@ -25,6 +25,20 @@ volumes and does not run `seed` or `v4-data-reset`. Run seeding only when wanted
 docker compose run --rm seed
 ```
 
+Stop the stack while retaining PostgreSQL, Redis, and MinIO volumes:
+
+```bash
+make compose-down
+```
+
+To clear all local Compose data, use the explicitly destructive target, then
+initialize the stack again:
+
+```bash
+make compose-destroy-volumes
+make compose-up
+```
+
 The frontend source is bind-mounted into the Vite server. Python source is not
 mounted and requires rebuilding the shared image after every backend or
 algorithm code change. Use `make compose-up`, or run `docker compose build`
@@ -91,19 +105,21 @@ permissions, Provider snapshots, and Agent delegation.
 
 ## Hybrid BusinessStage V4 maintenance reset
 
-The default startup never runs `backend.scripts.reset_hybrid_v4_data`. For local
-data that does not need to be retained, use the explicit destructive cleanup and
-recreate the stack instead:
+The default startup never runs `backend.scripts.reset_hybrid_v4_data`. The
+existing `0022 + 0007` local data cannot be reset directly: the reset accepts
+only `0024_business_stage_human_tasks + 0007_asset_governance_projections`.
+For local data that does not need to be retained, use an isolated Compose
+project and explicitly destroy its volumes before recreating the stack:
 
 ```bash
-make compose-destroy-volumes
-make compose-up
+docker compose -p agent-auto-factory-local down -v
+docker compose -p agent-auto-factory-local up -d --wait
 ```
 
 To retain and migrate old V3 data, stop application services first and take a
-PostgreSQL and MinIO backup before reset. The reset accepts only the exact
+PostgreSQL and MinIO backup before reset. Verify the revisions are exactly
 `0024_business_stage_human_tasks` plus `0007_asset_governance_projections`
-revision pair:
+before explicitly opening the maintenance window and running reset:
 
 ```bash
 mkdir -p backups

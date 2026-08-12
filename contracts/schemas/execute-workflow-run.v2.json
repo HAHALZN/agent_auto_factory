@@ -1431,6 +1431,11 @@
           "title": "Input Schema",
           "type": "object"
         },
+        "input_ui_schema": {
+          "additionalProperties": true,
+          "title": "Input Ui Schema",
+          "type": "object"
+        },
         "output_schema": {
           "additionalProperties": true,
           "title": "Output Schema",

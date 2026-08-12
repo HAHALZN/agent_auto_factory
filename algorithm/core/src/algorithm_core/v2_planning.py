@@ -5,12 +5,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from agent_contracts import (
+    AgentPlanItem,
     AgentPlanReview,
     BusinessStageSpec,
     CapabilitySpec,
     FieldDisplay,
     PendingDecision,
     PendingDecisionOption,
+    PlanItemStatus,
     RequirementBinding,
     RequirementContextRevision,
     RiskDecision,
@@ -460,6 +462,34 @@ class GraphPlanner:
         permissions: frozenset[str],
     ) -> AgentPlanReview:
         goal = self.goal_compiler.compile(context)
+        # V4 topology is Stage-first. Provider availability, derived values and
+        # stage outputs must never be promoted to author-facing entry inputs.
+        if goal.description:
+            proposals = StageFirstPlanner().propose(context)
+            return AgentPlanReview(
+                revision=context.revision,
+                title=goal.description[:300],
+                objective=goal.description,
+                summary=(
+                    "按业务步骤生成 Hybrid BusinessStage；"
+                    "自动能力不足时在运行期转受约束 Agent 或人工。"
+                ),
+                items=[
+                    AgentPlanItem(
+                        id=proposal.business_key,
+                        order=index,
+                        title=proposal.name,
+                        description=proposal.objective,
+                        status=PlanItemStatus.READY,
+                        required_inputs=proposal.input_fields,
+                        expected_outputs=proposal.output_fields,
+                        depends_on=proposal.depends_on,
+                    )
+                    for index, proposal in enumerate(proposals, start=1)
+                ],
+                assumptions=["Provider 缺失不会阻塞建图，运行时自动进入 Agent 或人工兜底。"],
+                confirmable=True,
+            )
         active = context.active_facts()
         candidates = await self.retriever.retrieve(
             goal=goal,
@@ -528,9 +558,7 @@ class GraphPlanner:
             id=f"draft-{session_id}-{context.revision}",
             session_id=session_id,
             graph=graph_v4,
-            explanations=[
-                "业务步骤已按 Stage-first 规则编译；能力目录仅在运行时匹配 Provider"
-            ],
+            explanations=["业务步骤已按 Stage-first 规则编译；能力目录仅在运行时匹配 Provider"],
         )
 
         # The V2/V3 capability-composition implementation remains below solely
@@ -577,9 +605,7 @@ class GraphPlanner:
                 id=f"draft-{session_id}-{context.revision}",
                 session_id=session_id,
                 graph=graph,
-                explanations=[
-                    "当前 Catalog 没有可覆盖目标的自动能力，已生成共享人工任务 Stage"
-                ],
+                explanations=["当前 Catalog 没有可覆盖目标的自动能力，已生成共享人工任务 Stage"],
                 validation_errors=report.errors,
             )
         pending = _pending_decision(selected, active_fact_keys=frozenset(active))
@@ -682,9 +708,7 @@ class GraphPlanner:
             if field in visited:
                 continue
             visited.add(field)
-            providers = [
-                item for item in available_pool if field in set(item.capability.provides)
-            ]
+            providers = [item for item in available_pool if field in set(item.capability.provides)]
             for provider in providers:
                 key = (provider.node_kind, provider.capability.id, provider.capability.version)
                 if key not in known:
@@ -848,17 +872,13 @@ def _template_business_stage_graph(
                     "metadata": {
                         **node.metadata,
                         "planning_artifact": "business_stage",
-                        "design_provider_hint": (
-                            f"{capability.id}@{capability.version}"
-                        ),
+                        "design_provider_hint": (f"{capability.id}@{capability.version}"),
                     },
                 }
             )
         )
     return WorkflowGraphV3(
-        **graph.model_dump(
-            exclude={"schema_version", "revision", "nodes", "metadata"}
-        ),
+        **graph.model_dump(exclude={"schema_version", "revision", "nodes", "metadata"}),
         schema_version="workflow.graph.v3",
         revision=revision,
         nodes=nodes,
@@ -958,9 +978,7 @@ def _build_graph(
             add_edge(join_id, target)
 
     consumed = {
-        predecessor
-        for predecessors in predecessor_indexes.values()
-        for predecessor in predecessors
+        predecessor for predecessors in predecessor_indexes.values() for predecessor in predecessors
     }
     nodes.append(WorkflowNode(id="end", kind=WorkflowNodeKind.END))
     for index in sorted(set(capability_node_by_index) - consumed):
@@ -1107,9 +1125,7 @@ def _capability_predecessors(
     goal: GoalDAG,
     selected: list[RetrievedCandidate],
 ) -> dict[int, set[int]]:
-    predecessors: dict[int, set[int]] = {
-        index: set() for index in range(1, len(selected) + 1)
-    }
+    predecessors: dict[int, set[int]] = {index: set() for index in range(1, len(selected) + 1)}
     for index, item in enumerate(selected, start=1):
         for required_field in item.capability.requires:
             providers = [

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Check, ChevronRight, FileJson, Play, RotateCcw, X } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { WorkflowDraftV2, WorkflowSandboxRunV2 } from '../../types'
+import SchemaParameterForm from '../workflow/SchemaParameterForm.vue'
 
 const props = defineProps<{
   open: boolean
@@ -11,9 +12,10 @@ const props = defineProps<{
   busy?: boolean
 }>()
 const input = defineModel<string>({ default: '{}' })
-defineEmits<{ close: []; run: [input: string] }>()
+const emit = defineEmits<{ close: []; run: [input: string] }>()
 
 const selectedNodeId = ref<string | null>(null)
+const formInput = ref<Record<string, unknown>>({})
 const completed = computed(() => props.run?.node_runs.filter((node) => node.status !== 'SKIPPED').length ?? 0)
 const progress = computed(() => {
   if (!props.run) return 0
@@ -36,7 +38,10 @@ const exampleInput = computed(() => Object.fromEntries(entryProperties.value.map
 
 function fillExample(): void {
   input.value = JSON.stringify(exampleInput.value, null, 2)
+  formInput.value = exampleInput.value
 }
+watch(input, (value) => { try { const parsed = JSON.parse(value) as unknown; if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') formInput.value = parsed as Record<string, unknown> } catch { /* advanced JSON remains validated by its own editor */ } }, { immediate: true })
+watch(formInput, (value) => { input.value = JSON.stringify(value) }, { deep: true })
 
 function nodeRun(nodeId: string) {
   return props.run?.node_runs.find((item) => item.node_id === nodeId) ?? null
@@ -69,9 +74,9 @@ function nodeName(nodeId: string): string {
             <code>{{ key }}</code>
           </div>
         </div>
-        <label>测试输入（JSON）<textarea v-model="input" rows="4" spellcheck="false" /></label>
+        <SchemaParameterForm v-model="formInput" :schema="entrySchema" :ui-schema="draft.graph.entrypoints[0]?.input_ui_schema ?? {}" />
         <div class="environment-row"><span><span class="env-dot" />契约 Mock 环境</span><span>不执行外部副作用</span></div>
-        <button class="primary-button full" data-testid="run-sandbox" :disabled="busy" @click="$emit('run', input)">
+        <button class="primary-button full" data-testid="run-sandbox" :disabled="busy" @click="emit('run', input)">
           <RotateCcw v-if="run" :size="16" /><Play v-else :size="16" fill="currentColor" />
           {{ busy ? '测试中…' : run ? '重新运行' : '开始测试' }}
         </button>

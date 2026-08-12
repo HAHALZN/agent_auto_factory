@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from typing import Literal
 
 from agent_sdk.artifacts import ArtifactObjectStore
 from agent_sdk.settings import Settings
@@ -74,7 +75,7 @@ def _format_versions(revisions: tuple[str, ...]) -> str:
 
 def _reset_action(
     main_versions: tuple[str, ...], algorithm_versions: tuple[str, ...]
-) -> str:
+) -> Literal["skip", "reset"]:
     if not main_versions and not algorithm_versions:
         return "skip"
     if main_versions == (_MAIN_TARGET,) and algorithm_versions == (_ALGORITHM_TARGET,):
@@ -134,6 +135,11 @@ async def reset() -> None:
             _versions(main), _versions(algorithm)
         )
         if _reset_action(main_versions, algorithm_versions) == "skip":
+            print(
+                "V4 reset no-op: "
+                f"main={_format_versions(main_versions)}, "
+                f"algorithm={_format_versions(algorithm_versions)}"
+            )
             return
         # This guard runs before object-store clients, row reads, or deletion.
         if os.environ.get("MAINTENANCE_WINDOW") != "1":

@@ -9,8 +9,19 @@ const run = { id: 'run-1', release_id: 'release-1', workspace_id: 'workspace-1',
 
 describe('RuntimePanel', () => {
   it('shows a real release and human-waiting run', async () => {
-    const wrapper = mount(RuntimePanel, { props: { open: true, release, run, busy: false, input: '{}', decision: '{"approved":true}' } })
+    const wrapper = mount(RuntimePanel, {
+      props: {
+        open: true,
+        release,
+        run,
+        busy: false,
+        input: '{}',
+        inputSchema: { type: 'object', properties: { priority: { type: 'string', enum: ['normal', 'urgent'] } } },
+        decision: '{"approved":true}',
+      },
+    })
     expect(wrapper.text()).toContain('1.2.0')
+    expect(wrapper.find('[data-testid="schema-parameter-form"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('等待人工确认')
     expect(wrapper.text()).toContain('approve')
     await wrapper.get('[data-testid="resume-run"]').trigger('click')
