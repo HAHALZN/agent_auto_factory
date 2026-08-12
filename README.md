@@ -1,6 +1,6 @@
 # Agent Auto Factory V2
 
-> **Architecture entry:** [Top-down Human-first Agent Workflow 目标架构](docs/top-down-workflow-architecture.md) 定义项目面向未来的业务目标驱动、Human-first、契约优先与渐进自动化架构。本文 README 与 [V2 architecture](docs/v2-architecture.md) 主要描述当前及历史实现。
+> **架构入口：** [自顶向下、人工优先的智能体工作流目标架构](docs/architecture/top-down-workflow-architecture.md)定义项目面向未来的业务目标驱动、人工优先、契约优先与渐进自动化架构。本文 README 与 [V2 架构](docs/v2-architecture.md)主要描述当前及历史实现。
 
 Agent Auto Factory turns an incomplete business goal into an immutable,
 executable Workflow Graph. V2 deliberately uses a thin frontend and a thin
@@ -115,9 +115,9 @@ npm test -- --run
 npm run build
 ```
 
-Architecture and operations documents:
+架构与运维文档：
 
-- [Top-down Human-first Agent Workflow 目标架构](docs/top-down-workflow-architecture.md) — 首要架构入口与目标规范。
-- [V2 architecture](docs/v2-architecture.md) — 当前状态及历史实现说明。
-- [Business Stage execution](docs/business-stage-execution.md) — Stage Runtime 子设计。
-- [Operations](docs/operations.md) — 本地运行、维护与清理。
+- [自顶向下、人工优先的智能体工作流目标架构](docs/architecture/top-down-workflow-architecture.md)——首要架构入口与目标规范。
+- [V2 架构](docs/v2-architecture.md)——当前状态及历史实现说明。
+- [业务阶段执行设计](docs/business-stage-execution.md)——阶段运行时子设计。
+- [运维指南](docs/operations.md)——本地运行、维护与清理。

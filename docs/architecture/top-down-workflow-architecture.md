@@ -72,7 +72,7 @@ flowchart TD
 | `ActionExecution` | 一次 Action 从解析、执行、等待人工到验收的统一状态实体 | 自动与人工路径共享状态机；关联各次 Invocation、Human Task、Validator 和最终结果 |
 | `Invocation` | 某次自动 Provider 执行及其审计记录 | 关联 Snapshot、Provider、Executor、Governance Decision、输入输出摘要和结果 |
 
-### 2.3 Provider 与 Executor
+### 2.3 执行方与执行器
 
 Provider 表达“用哪一种实现完成能力”，Executor 表达“平台通过哪个受控适配器运行该实现”。二者是多对一或一对多的版本化关系，而不是同一个对象。
 
@@ -130,7 +130,7 @@ execution_coverage = HUMAN_ONLY
 
 这表示流程已被真实业务验证、当前完全由人工执行；没有自动能力不代表 Workflow 不成熟或不可执行。
 
-### 3.2 Capability 与 Provider 生命周期
+### 3.2 能力与执行方生命周期
 
 ```text
 Capability:
@@ -152,15 +152,15 @@ DRAFT → TESTED → APPROVED → ACTIVE
 
 | 时期 | 负责对象 | 核心行为 | 产出与权威 |
 |---|---|---|---|
-| Design-time | Goal、Workflow、Stage、Action Contract | 通过对话拆解业务、提出和确认 Patch、校验业务契约 | 用户确认后的 Workflow Revision 是业务定义权威 |
-| Build-time | Requirement、Capability、Binding、Provider | 匹配、适配、组合、登记 Gap、建设并验证能力 | Registry 与评审流程是能力元数据权威 |
-| Run-time | Snapshot、Governance、ActionExecution、Invocation、Checkpoint | 在锁定集合中治理、选择、执行、等待人工、验收和恢复 | Snapshot 限定候选，Strategy 定义责任与 fallback，Governance 决定单次调用，Checkpoint 决定恢复位置 |
+| 设计期（Design-time） | 目标、工作流、阶段、动作契约 | 通过对话拆解业务、提出和确认补丁、校验业务契约 | 用户确认后的工作流修订版是业务定义权威 |
+| 构建期（Build-time） | 需求、能力、绑定、执行方 | 匹配、适配、组合、登记缺口、建设并验证能力 | 注册表与评审流程是能力元数据权威 |
+| 运行期（Run-time） | 快照、治理决策、动作执行、调用、检查点 | 在锁定集合中治理、选择、执行、等待人工、验收和恢复 | 快照限定候选，策略定义责任与兜底，治理决定单次调用，检查点决定恢复位置 |
 
 发布是 Build-time 与 Run-time 之间的强边界：发布解析已验证的 Workflow Revision，生成不可变 `ExecutionPlanSnapshot`。运行时不重新进入 Design-time 或 Build-time，也不能通过 Agent 动态修改拓扑、注册 Provider 或执行新生成代码。
 
-## 5. 对话建图
+## 5. 对话式建图
 
-### 5.1 标准 Authoring 链路
+### 5.1 标准编图链路
 
 ```text
 用户自然语言
@@ -179,16 +179,16 @@ DRAFT → TESTED → APPROVED → ACTIVE
 - Semantic Validator 检查可达性、循环规则、输入输出可满足性、Stage 边界、验收完整性、数据与风险约束。
 - Candidate Graph 是预览对象；只有用户基于明确 diff 确认后，系统才能原子提交新的不可变 Revision。
 
-### 5.2 Authoring Agent 权限
+### 5.2 编图智能体权限
 
-Authoring Agent 可以：
+编图智能体（Authoring Agent）可以：
 
 - 拆分、增加、删除或调整 Action；
 - 提出 Action Contract、Acceptance、ActionFlow 和 Stage 边界；
 - 提出 Workflow 路由与显式 Human Gate；
 - 解释候选图、校验错误和影响范围。
 
-Authoring Agent 不得：
+编图智能体不得：
 
 - 修改 Provider 内部参数、Prompt、模型地址、Secret 或 Executor；
 - 绕过 Schema Validator、Semantic Validator 或用户确认直接提交正式图；
@@ -198,9 +198,9 @@ Authoring Agent 不得：
 
 所有 Patch 必须带 `base_revision`、规范化内容哈希和创建来源；过期 Patch 不得静默应用。确认操作必须保留候选 diff、验证结果和确认者审计信息。
 
-## 6. Human-first 执行模型
+## 6. 人工优先执行模型
 
-### 6.1 HumanProviderTemplate
+### 6.1 人工执行方模板（HumanProviderTemplate）
 
 `HumanProviderTemplate` 引用发布时锁定的 `ActionContract`，不重复定义 Action 的 Input、Output 和 Acceptance。它只补充人工执行所需属性：
 
@@ -220,7 +220,7 @@ notification_policy
 
 Dispatcher 根据 Workspace、角色、权限、负载、冲突规则和任务状态决定具体人员。Agent 只能返回 `DELEGATION_REQUIRED` 和结构化任务请求；它不得自行指派人员、绕过 Dispatcher，或把任务发送给没有权限的外部身份。
 
-### 6.2 统一 ActionExecution 状态
+### 6.2 统一动作执行状态（ActionExecution）
 
 自动与人工路径共享同一个 `ActionExecution` 状态实体，主路径为：
 
@@ -256,7 +256,7 @@ Action Input
 
 Function、HTTP、Model、Agent 和 Human 最终都必须产生同一个 Action Standard Output。`NEEDS_REVISION` 保留已提交内容和验证错误，按 `revision_policy` 回到原任务或新修订；达到重试、SLA 或风险阈值后转入 `ESCALATED`，不得无限返工。
 
-### 6.3 ActionExecutionStrategy
+### 6.3 动作执行策略（ActionExecutionStrategy）
 
 执行策略不是 Provider 类型。`ActionExecutionStrategy` 定义谁对完成负责、自动结果是否只是建议，以及失败如何转移：
 
@@ -316,7 +316,7 @@ HumanProvider 不能因为出现一个自动能力就被直接替换。自动化
 
 每次晋级都必须形成新版本 Binding/Release；不得原地改变运行中 Snapshot 的策略。质量下降、分布漂移、治理变化或异常率超限时，应自动降级到 Assisted 或 Human-primary，而不是继续扩大自动化权限。
 
-## 8. Process Capture 与业务发现
+## 8. 流程采集（Process Capture）与业务发现
 
 ### 8.1 采集范围与数据治理
 
@@ -333,7 +333,7 @@ Human-first Workflow 应以结构化事件记录：
 
 这些事件用于完善 Acceptance Criteria、发现边界案例、建立评估集和 SLA、判断哪些 Action 适合自动化，以及识别真实 Stage 边界。它们默认是受治理的 Process Data，不自动进入训练集，也不自动等于正确答案。
 
-### 8.2 Stage 候选识别
+### 8.2 业务阶段候选识别
 
 以下运行信号表明一组 Action 可能应提升为独立 Stage：
 
@@ -365,7 +365,7 @@ Authoring Agent 可以基于聚合、脱敏的运行数据提出 `StageFlowPatch
 
 ## 9. 能力解析与缺口
 
-### 9.1 Build-time 解析结果
+### 9.1 构建期解析结果
 
 ```text
 Capability Requirement
@@ -399,7 +399,7 @@ Capability Requirement
 
 ## 10. 发布与运行
 
-### 10.1 发布生成 ExecutionPlanSnapshot
+### 10.1 发布生成执行计划快照（ExecutionPlanSnapshot）
 
 发布必须以已确认且验证通过的 Workflow Revision 为输入。每个 Action 的 Snapshot 至少锁定：
 
@@ -447,11 +447,11 @@ flowchart LR
 
 运行时不得扩大候选集合、修改 Adapter/Prompt/Model Route、放宽 Governance Policy，或把“Provider 不健康”解释为创建新实现的许可。恢复执行必须继续使用原 Snapshot；若紧急策略使所有候选不可调用，应安全暂停或失败，并由新 Release 处理结构性变更。
 
-### 10.3 ActionExecution、Invocation 与幂等
+### 10.3 动作执行、调用与幂等
 
 每个 ActionExecution 至少关联 `run_id`、`stage_id`、`action_id`、`snapshot_id`、策略、当前状态、Human Task（如有）和最终验收结果。每次自动 Invocation 还要关联候选序号、Provider/Executor 哈希、Governance Decision、attempt 和幂等键。自动结果、人工提交和验证结果都必须先持久化再推进状态；恢复时重放已提交结果，不重复产生外部副作用。
 
-## 11. Human 与 Stage 边界
+## 11. 人工执行与业务阶段边界
 
 ### 11.1 两种人工语义
 
@@ -467,7 +467,7 @@ HumanProvider = 完成业务工作
 HUMAN_GATE    = 决定流程是否继续
 ```
 
-### 11.2 Stage 成立条件
+### 11.2 业务阶段成立条件
 
 一个 Stage 只有同时具备以下语义时才能成为 Runtime 边界：
 
