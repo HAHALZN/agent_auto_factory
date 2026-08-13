@@ -50,7 +50,7 @@ async def test_all_v5_readiness_payloads_publish_foundation_and_single_head(
     assert all(len(payload["foundation_commit"]) == 40 for payload in payloads)
     assert [payload["migration_head"] for payload in payloads] == [
         "0027_v5_foundation",
-        "0009_v5_foundation",
+        "0010_v5_authoring_session",
         "0027_v5_foundation",
         "0027_v5_foundation",
     ]

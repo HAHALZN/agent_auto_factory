@@ -3,19 +3,23 @@ import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 
 import BuildReviewPanel from '../components/v5/BuildReviewPanel.vue'
+import ConversationPanel from '../components/v5/ConversationPanel.vue'
 import LearningGovernancePanel from '../components/v5/LearningGovernancePanel.vue'
 import PatchDiffPanel from '../components/v5/PatchDiffPanel.vue'
 import RuntimeDebugger from '../components/v5/RuntimeDebugger.vue'
 import StageCanvas from '../components/v5/StageCanvas.vue'
 import StageInspector from '../components/v5/StageInspector.vue'
 import { useV5AuthoringStore } from '../stores/v5-authoring'
+import { useV5AuthoringSessionStore } from '../stores/v5-authoring-session'
 import { useV5BuildStore } from '../stores/v5-build'
 import { useV5DebuggerStore } from '../stores/v5-debugger'
 
 const authoring = useV5AuthoringStore()
+const authoringSession = useV5AuthoringSessionStore()
 const build = useV5BuildStore()
 const runtime = useV5DebuggerStore()
 const { revision, candidate, selectedStageId, selectedActionId, selectedStage, canConfirmCandidate, stale, busy: authoringBusy, error: authoringError } = storeToRefs(authoring)
+const { candidate: sessionCandidate, revision: sessionRevision, canConfirmCandidate: sessionCanConfirm, busy: sessionBusy, stale: sessionStale } = storeToRefs(authoringSession)
 const { candidate: buildCandidate, review, release, runView, canConfirm: canConfirmBuild, busy: buildBusy, error: buildError } = storeToRefs(build)
 const { view: debuggerView, busy: runtimeBusy, error: runtimeError } = storeToRefs(runtime)
 const tab = ref<'design' | 'release' | 'runtime' | 'learning'>('design')
@@ -79,8 +83,27 @@ async function loadDebugger(): Promise<void> {
     <template v-if="tab === 'design'">
       <div class="toolbar"><input v-model="workflowId" placeholder="workflow id" aria-label="Workflow ID" /><input v-model.number="revisionNumber" type="number" min="1" aria-label="Revision" /><button :disabled="authoringBusy" @click="loadRevision">加载 Revision</button><button :disabled="authoringBusy || !workflowId" @click="loadCandidate">加载候选 Patch</button><button :disabled="!revision || buildBusy" @click="createBuild">创建 Human-first Build</button></div>
       <p v-if="authoringError" class="v5-error">{{ authoringError }}</p>
-      <div v-if="revision" class="v5-workspace"><main><div class="revision-bar"><strong>{{ revision.graph.name }}</strong><span>Revision {{ revision.revision }} · {{ revision.content_hash.slice(0, 12) }}</span></div><StageCanvas :graph="revision.graph" :selected-stage-id="selectedStageId" @select-stage="authoring.selectStage" /><PatchDiffPanel v-if="candidate" :candidate="candidate" :can-confirm="canConfirmCandidate" :stale="stale" :busy="authoringBusy" @confirm="authoring.confirmCandidate" /></main><StageInspector v-if="selectedStage" :stage="selectedStage" :selected-action-id="selectedActionId" @select-action="authoring.selectAction" /></div>
-      <div v-else class="v5-empty"><strong>加载已确认的 V5 Workflow Revision</strong><p>业务画布不查询 Capability Catalog；候选 Patch 只有在 hash-bound 确认后才产生新 Revision。</p></div>
+      <div class="v5-workspace">
+        <ConversationPanel />
+        <main>
+          <template v-if="sessionCandidate">
+            <div class="revision-bar"><strong>候选图：{{ sessionCandidate.candidate_graph.name }}</strong><span>base r{{ sessionCandidate.pending_patch.base_revision }} · {{ sessionCandidate.content_hash.slice(0, 12) }}</span></div>
+            <StageCanvas :graph="sessionCandidate.candidate_graph" />
+            <PatchDiffPanel :candidate="sessionCandidate" :can-confirm="sessionCanConfirm" :busy="sessionBusy" :stale="sessionStale" @confirm="authoringSession.confirm" />
+          </template>
+          <template v-else-if="sessionRevision">
+            <div class="revision-bar"><strong>{{ sessionRevision.graph.name }}</strong><span>Revision {{ sessionRevision.revision }} · {{ sessionRevision.content_hash.slice(0, 12) }}</span></div>
+            <StageCanvas :graph="sessionRevision.graph" :selected-stage-id="selectedStageId" @select-stage="authoring.selectStage" />
+          </template>
+          <template v-else-if="revision">
+            <div class="revision-bar"><strong>{{ revision.graph.name }}</strong><span>Revision {{ revision.revision }} · {{ revision.content_hash.slice(0, 12) }}</span></div>
+            <StageCanvas :graph="revision.graph" :selected-stage-id="selectedStageId" @select-stage="authoring.selectStage" />
+            <PatchDiffPanel v-if="candidate" :candidate="candidate" :can-confirm="canConfirmCandidate" :stale="stale" :busy="authoringBusy" @confirm="authoring.confirmCandidate" />
+          </template>
+          <div v-else class="v5-empty"><strong>自然语言对话建图，或加载已确认的 V5 Revision</strong><p>左侧发起对话式建图；候选 Patch 只有在 hash-bound 确认后才产生新 Revision。</p></div>
+        </main>
+        <StageInspector v-if="selectedStage && !sessionCandidate && !sessionRevision" :stage="selectedStage" :selected-action-id="selectedActionId" @select-action="authoring.selectAction" />
+      </div>
     </template>
 
     <template v-else-if="tab === 'release'">
@@ -104,5 +127,5 @@ async function loadDebugger(): Promise<void> {
 </template>
 
 <style scoped>
-.v5-workflow-page{height:100%;display:flex;flex-direction:column;background:#f7f7f5}.v5-workflow-page>header{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 24px;border-bottom:1px solid var(--line);background:#fff}.v5-workflow-page>header p{font-size:9px;color:var(--blue);font-weight:700}.v5-workflow-page>header span{font-size:10px;color:var(--muted)}.v5-workflow-page>header nav,.toolbar{display:flex;gap:6px}.v5-workflow-page button,.v5-workflow-page input,.v5-workflow-page textarea{padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}.v5-workflow-page>header nav button.active{color:#1768c5;border-color:#8ebae7;background:#edf6ff}.toolbar{padding:10px 20px;border-bottom:1px solid var(--line);background:#fcfcfb}.toolbar input:first-child{min-width:250px}.v5-workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 440px}.v5-workspace>main{overflow:auto}.revision-bar{display:flex;justify-content:space-between;padding:14px 20px}.revision-bar span,.v5-empty p,.release-actions p{font-size:10px;color:var(--muted)}.v5-empty{flex:1;display:grid;place-content:center;text-align:center;gap:8px}.v5-error{padding:8px 20px;color:#a43d35;background:#fff0ee}.release-workspace,.debug-workspace{overflow:auto;padding:22px}.release-workspace{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:18px}.release-actions{display:grid;align-content:start;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fff}.release-actions button{color:#fff;border:0;background:#1768c5}@media(max-width:800px){.v5-workflow-page>header{align-items:flex-start;flex-direction:column}.toolbar{overflow:auto}.v5-workspace,.release-workspace{display:block;overflow:auto}.v5-workspace>main{min-height:280px}}
+.v5-workflow-page{height:100%;display:flex;flex-direction:column;background:#f7f7f5}.v5-workflow-page>header{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 24px;border-bottom:1px solid var(--line);background:#fff}.v5-workflow-page>header p{font-size:9px;color:var(--blue);font-weight:700}.v5-workflow-page>header span{font-size:10px;color:var(--muted)}.v5-workflow-page>header nav,.toolbar{display:flex;gap:6px}.v5-workflow-page button,.v5-workflow-page input,.v5-workflow-page textarea{padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}.v5-workflow-page>header nav button.active{color:#1768c5;border-color:#8ebae7;background:#edf6ff}.toolbar{padding:10px 20px;border-bottom:1px solid var(--line);background:#fcfcfb}.toolbar input:first-child{min-width:250px}.v5-workspace{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr) 440px}.v5-workspace>main{overflow:auto}.revision-bar{display:flex;justify-content:space-between;padding:14px 20px}.revision-bar span,.v5-empty p,.release-actions p{font-size:10px;color:var(--muted)}.v5-empty{flex:1;display:grid;place-content:center;text-align:center;gap:8px}.v5-error{padding:8px 20px;color:#a43d35;background:#fff0ee}.release-workspace,.debug-workspace{overflow:auto;padding:22px}.release-workspace{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:18px}.release-actions{display:grid;align-content:start;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fff}.release-actions button{color:#fff;border:0;background:#1768c5}@media(max-width:800px){.v5-workflow-page>header{align-items:flex-start;flex-direction:column}.toolbar{overflow:auto}.v5-workspace,.release-workspace{display:block;overflow:auto}.v5-workspace>main{min-height:280px}}
 </style>

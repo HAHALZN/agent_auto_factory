@@ -20,6 +20,7 @@ from sqlalchemy import select, text
 
 from control_api.dependencies import database, redis, settings
 from control_api.v5_authoring_proxy import router as v5_authoring_router
+from control_api.v5_authoring_session_proxy import router as v5_authoring_session_router
 from control_api.v5_learning_proxy import router as v5_learning_router
 from control_api.v5_registry.api import router as v5_registry_router
 from control_api.v5_releases import V5ReleaseAPIError, release_error_response
@@ -47,6 +48,7 @@ app = FastAPI(
 
 app.include_router(v5_releases_router)
 app.include_router(v5_authoring_router)
+app.include_router(v5_authoring_session_router)
 app.include_router(v5_registry_router)
 app.include_router(v5_resolution_router)
 app.include_router(v5_learning_router)

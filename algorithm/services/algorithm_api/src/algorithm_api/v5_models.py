@@ -368,3 +368,84 @@ class PromotionEvaluationRecord(AlgorithmBase, _V5RecordMixin, _V5TimestampMixin
     target_strategy: Mapped[str | None] = mapped_column(String(40))
     allow_fallback: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class AuthoringSessionRecordV5(AlgorithmBase, _V5RecordMixin, _V5TimestampMixin):
+    __tablename__ = "authoring_sessions_v5"
+    __table_args__ = (
+        Index("ix_v5_authoring_session_workspace_state", "workspace_id", "state"),
+        Index("ix_v5_authoring_session_workspace_workflow", "workspace_id", "workflow_id"),
+    )
+    mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    workflow_id: Mapped[str | None] = mapped_column(String(300))
+    base_revision: Mapped[int | None] = mapped_column(Integer)
+    base_content_sha256: Mapped[str | None] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(20), nullable=False)
+    provider_ref: Mapped[str] = mapped_column(String(500), nullable=False)
+    model_route_ref: Mapped[str] = mapped_column(String(500), nullable=False)
+    model_route_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    provider_ref_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_route_ref_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    lock_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_by: Mapped[str] = mapped_column(String(500), nullable=False)
+
+
+class AuthoringTurnRecordV5(AlgorithmBase, _V5RecordMixin, _V5TimestampMixin):
+    __tablename__ = "authoring_turns_v5"
+    __table_args__ = (
+        UniqueConstraint("session_id", "seq", name="uq_v5_authoring_turn_seq"),
+        Index("ix_v5_authoring_turn_session_state", "session_id", "state"),
+    )
+    session_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False)
+    user_text: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    error_message: Mapped[str | None] = mapped_column(Text)
+
+
+class AuthoringMessageRecordV5(AlgorithmBase, _V5RecordMixin):
+    __tablename__ = "authoring_messages_v5"
+    __table_args__ = (
+        UniqueConstraint("session_id", "seq", name="uq_v5_authoring_message_seq"),
+        Index("ix_v5_authoring_message_session_seq", "session_id", "seq"),
+    )
+    session_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    turn_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AuthoringCandidateLinkRecordV5(AlgorithmBase, _V5RecordMixin, _V5TimestampMixin):
+    __tablename__ = "authoring_candidate_links_v5"
+    __table_args__ = (
+        UniqueConstraint("session_id", "patch_id", name="uq_v5_authoring_candidate_link_patch"),
+        Index("ix_v5_authoring_candidate_link_turn_status", "turn_id", "status"),
+    )
+    session_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    turn_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    patch_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    candidate_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    candidate_content_hash: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class AuthoringSessionEventRecordV5(AlgorithmBase, _V5RecordMixin):
+    __tablename__ = "authoring_session_events_v5"
+    __table_args__ = (
+        UniqueConstraint("session_id", "seq", name="uq_v5_authoring_event_seq"),
+        Index("ix_v5_authoring_session_event_session_seq", "session_id", "seq"),
+    )
+    session_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

@@ -1,8 +1,13 @@
 import { api, newIdempotencyKey, post } from '../api'
 import type {
+  AuthoringMessagePage,
+  AuthoringSessionView,
+  AuthoringTurnView,
   ClaimHumanTaskV5Request,
   ConfirmWorkflowBuildCandidateRequest,
   ConfirmWorkflowCandidateRequest,
+  CreateAuthoringSessionRequest,
+  CreateAuthoringTurnRequest,
   CreateHumanFirstBuildCandidateRequest,
   CreateWorkflowRunV5Request,
   ExecutionPlanSnapshot,
@@ -27,6 +32,11 @@ export interface V5ConsoleApi {
   getRevision(workflowId: string, revision: number): Promise<WorkflowRevision>
   getCandidate(workflowId: string): Promise<WorkflowCandidateView>
   confirmCandidate(workflowId: string, patchId: string, body: ConfirmWorkflowCandidateRequest): Promise<WorkflowRevision>
+  createAuthoringSession(body: CreateAuthoringSessionRequest): Promise<AuthoringSessionView>
+  getAuthoringSession(id: string): Promise<AuthoringSessionView>
+  listAuthoringMessages(id: string, cursor?: number, limit?: number): Promise<AuthoringMessagePage>
+  createAuthoringTurn(id: string, body: CreateAuthoringTurnRequest): Promise<AuthoringTurnView>
+  closeAuthoringSession(id: string, reason?: string): Promise<AuthoringSessionView>
   createBuildCandidate(body: CreateHumanFirstBuildCandidateRequest): Promise<WorkflowBuildCandidate>
   getBuildCandidate(id: string): Promise<WorkflowBuildCandidate>
   getBuildReview(id: string): Promise<WorkflowBuildReview>
@@ -56,6 +66,35 @@ export class HttpV5ConsoleApi implements V5ConsoleApi {
 
   confirmCandidate(workflowId: string, patchId: string, body: ConfirmWorkflowCandidateRequest): Promise<WorkflowRevision> {
     return post(`/control/api/v5/workflows/${workflowId}/patches/${patchId}/confirm`, body, {
+      'Idempotency-Key': newIdempotencyKey(),
+    })
+  }
+
+  createAuthoringSession(body: CreateAuthoringSessionRequest): Promise<AuthoringSessionView> {
+    return post('/control/api/v5/authoring-sessions', body, {
+      'Idempotency-Key': newIdempotencyKey(),
+    })
+  }
+
+  getAuthoringSession(id: string): Promise<AuthoringSessionView> {
+    return api(`/control/api/v5/authoring-sessions/${id}`)
+  }
+
+  listAuthoringMessages(id: string, cursor?: number, limit?: number): Promise<AuthoringMessagePage> {
+    const params = new URLSearchParams()
+    if (cursor !== undefined) params.set('cursor', String(cursor))
+    params.set('limit', String(limit ?? 50))
+    return api(`/control/api/v5/authoring-sessions/${id}/messages?${params.toString()}`)
+  }
+
+  createAuthoringTurn(id: string, body: CreateAuthoringTurnRequest): Promise<AuthoringTurnView> {
+    return post(`/control/api/v5/authoring-sessions/${id}/turns`, body, {
+      'Idempotency-Key': newIdempotencyKey(),
+    })
+  }
+
+  closeAuthoringSession(id: string, reason?: string): Promise<AuthoringSessionView> {
+    return post(`/control/api/v5/authoring-sessions/${id}/close`, { reason: reason ?? null }, {
       'Idempotency-Key': newIdempotencyKey(),
     })
   }

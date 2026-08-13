@@ -24,6 +24,7 @@ class AlgorithmSettings(BaseSettings):
     llm_model: str = ""
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_seconds: int = Field(default=120, gt=0, le=600)
+    llm_api_style: Literal["chat_completions", "responses"] = "responses"
     agent_lifecycle_enabled: bool = True
     embedding_base_url: str = ""
     embedding_model: str = ""

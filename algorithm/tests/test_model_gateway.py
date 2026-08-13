@@ -4,6 +4,7 @@ import json
 
 import httpx
 import pytest
+from agent_contracts import AUTHORING_INTENT_JSON_SCHEMA
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 
 
@@ -159,6 +160,91 @@ async def test_responses_api_uses_text_format_and_output_items() -> None:
     )
     assert response.output == {"answer": "ok"}
     assert response.usage.total_tokens == 12
+
+
+@pytest.mark.asyncio
+async def test_structured_generate_validates_authoring_intent_schema() -> None:
+    intent = {
+        "workflow_name": "literature_review",
+        "goal": {"outcome": "review", "success_measures": ["ok"], "constraints": []},
+        "steps": [
+            {
+                "key": "acquire_sources",
+                "name": "Acquire",
+                "objective": "Fetch sources",
+                "depends_on": [],
+                "input_fields": [
+                    {"name": "q", "type": "string", "required": True, "description": None}
+                ],
+                "output_fields": [
+                    {"name": "s", "type": "array", "required": True, "description": None}
+                ],
+                "acceptance": ["sources fetched"],
+            }
+        ],
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/responses"
+        body = json.loads(request.content)
+        schema = body["text"]["format"]["schema"]
+        assert schema["additionalProperties"] is False
+        assert "workflow_name" in schema["properties"]
+        return httpx.Response(
+            200,
+            json={
+                "model": "deepseek-v4-pro",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": json.dumps(intent)}
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 5, "output_tokens": 3, "total_tokens": 8},
+            },
+        )
+
+    gateway = ModelGateway(StaticSecretResolver(), transport=httpx.MockTransport(handler))
+    response = await gateway.structured_generate(
+        profile=profile().model_copy(update={"api_style": "responses"}),
+        messages=[{"role": "user", "content": "build a review workflow"}],
+        output_schema=AUTHORING_INTENT_JSON_SCHEMA,
+    )
+    assert response.output["steps"][0]["key"] == "acquire_sources"
+    assert response.usage.total_tokens == 8
+
+
+@pytest.mark.asyncio
+async def test_structured_generate_rejects_authoring_intent_violating_schema() -> None:
+    async def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "deepseek-v4-pro",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": json.dumps({"workflow_name": "missing everything else"}),
+                            }
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+            },
+        )
+
+    gateway = ModelGateway(StaticSecretResolver(), transport=httpx.MockTransport(handler))
+    with pytest.raises(ModelGatewayError, match="invalid structured output"):
+        await gateway.structured_generate(
+            profile=profile().model_copy(update={"api_style": "responses"}),
+            messages=[{"role": "user", "content": "build a review workflow"}],
+            output_schema=AUTHORING_INTENT_JSON_SCHEMA,
+        )
 
 
 @pytest.mark.asyncio

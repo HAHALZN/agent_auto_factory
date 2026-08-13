@@ -14,9 +14,10 @@ from algorithm_api.settings import get_algorithm_settings
 from algorithm_api.v5 import router as v5_router
 from algorithm_api.v5_authoring import AuthoringAPIError, authoring_error_response
 from algorithm_api.v5_authoring import router as v5_authoring_router
+from algorithm_api.v5_authoring_session_api import router as v5_authoring_session_router
 from algorithm_api.v5_learning_api import router as v5_learning_router
 
-ALGORITHM_MIGRATION_HEAD = "0009_v5_foundation"
+ALGORITHM_MIGRATION_HEAD = "0010_v5_authoring_session"
 FOUNDATION_COMMIT = "17f5d79266765bdc84a5d7f6011a23cf6560a576"
 
 settings = get_algorithm_settings()
@@ -39,6 +40,7 @@ app = FastAPI(
 app.state.v5_database = database
 app.state.v5_settings = settings
 app.include_router(v5_authoring_router)
+app.include_router(v5_authoring_session_router)
 app.include_router(v5_learning_router)
 app.include_router(v5_router)
 
