@@ -1,0 +1,1054 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "validator_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "validator_ref"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "ActionContract": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "data_classification": {
+          "$ref": "#/$defs/DataClassification"
+        },
+        "failure_semantics": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Failure Semantics",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "risk_tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Risk Tags",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "action.contract.v5",
+          "default": "action.contract.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "standard_output_schema": {
+          "additionalProperties": true,
+          "title": "Standard Output Schema",
+          "type": "object"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "objective",
+        "input_schema",
+        "standard_output_schema",
+        "acceptance",
+        "failure_semantics",
+        "data_classification"
+      ],
+      "title": "ActionContract",
+      "type": "object"
+    },
+    "ActionDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "$ref": "#/$defs/ActionContract"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "contract",
+        "source_message_ids"
+      ],
+      "title": "ActionDefinition",
+      "type": "object"
+    },
+    "ActionExecutionPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "action_validator_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRefV5"
+          },
+          "minItems": 1,
+          "title": "Action Validator Refs",
+          "type": "array"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/LockedProviderCandidate"
+          },
+          "minItems": 1,
+          "title": "Candidates",
+          "type": "array"
+        },
+        "execution_binding_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "fallback_order": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Fallback Order",
+          "type": "array"
+        },
+        "human_template_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "resolution_outcome": {
+          "$ref": "#/$defs/ResolutionOutcome"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "stage_validator_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRefV5"
+          },
+          "minItems": 1,
+          "title": "Stage Validator Refs",
+          "type": "array"
+        },
+        "strategy": {
+          "$ref": "#/$defs/ActionExecutionStrategy"
+        }
+      },
+      "required": [
+        "stage_id",
+        "action_id",
+        "action_contract_ref",
+        "execution_binding_ref",
+        "strategy",
+        "resolution_outcome",
+        "candidates",
+        "fallback_order",
+        "action_validator_refs",
+        "stage_validator_refs"
+      ],
+      "title": "ActionExecutionPlan",
+      "type": "object"
+    },
+    "ActionExecutionStrategy": {
+      "enum": [
+        "HUMAN_PRIMARY",
+        "HUMAN_ASSISTED",
+        "AUTO_WITH_HUMAN_FALLBACK",
+        "AGENT_WITH_HUMAN_FALLBACK"
+      ],
+      "title": "ActionExecutionStrategy",
+      "type": "string"
+    },
+    "CapabilityDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints": {
+          "additionalProperties": true,
+          "title": "Constraints",
+          "type": "object"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "capability.definition.v5",
+          "default": "capability.definition.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "semantic_input_schema": {
+          "additionalProperties": true,
+          "title": "Semantic Input Schema",
+          "type": "object"
+        },
+        "semantic_output_schema": {
+          "additionalProperties": true,
+          "title": "Semantic Output Schema",
+          "type": "object"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "description",
+        "semantic_input_schema",
+        "semantic_output_schema",
+        "content_sha256"
+      ],
+      "title": "CapabilityDefinition",
+      "type": "object"
+    },
+    "CapabilityProviderBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_executor_kinds": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowed Executor Kinds",
+          "type": "array"
+        },
+        "capability_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "compatibility": {
+          "additionalProperties": true,
+          "title": "Compatibility",
+          "type": "object"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "input_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "output_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "schema_version": {
+          "const": "capability-provider.binding.v5",
+          "default": "capability-provider.binding.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "capability_ref",
+        "provider_ref",
+        "compatibility",
+        "allowed_executor_kinds",
+        "content_sha256"
+      ],
+      "title": "CapabilityProviderBinding",
+      "type": "object"
+    },
+    "DataClassification": {
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    },
+    "HumanGateExecutionPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_schema": {
+          "additionalProperties": true,
+          "title": "Decision Schema",
+          "type": "object"
+        },
+        "gate_id": {
+          "title": "Gate Id",
+          "type": "string"
+        },
+        "instructions": {
+          "title": "Instructions",
+          "type": "string"
+        },
+        "routes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Routes",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gate_id",
+        "title",
+        "instructions",
+        "decision_schema",
+        "routes"
+      ],
+      "title": "HumanGateExecutionPlan",
+      "type": "object"
+    },
+    "LockedProviderCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "capability_binding_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "executor_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "governance_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "input_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_attempts": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost"
+        },
+        "model_route_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ordinal": {
+          "minimum": 0,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "output_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompt_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "target_kind": {
+          "const": "ACTION",
+          "default": "ACTION",
+          "title": "Target Kind",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ordinal",
+        "provider_ref",
+        "executor_ref",
+        "governance_policy_ref",
+        "timeout_seconds",
+        "max_attempts"
+      ],
+      "title": "LockedProviderCandidate",
+      "type": "object"
+    },
+    "LockedProviderResources": {
+      "additionalProperties": false,
+      "description": "Complete immutable Registry closure for one automatic Snapshot candidate.",
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/CapabilityProviderBinding"
+        },
+        "candidate_ordinal": {
+          "minimum": 0,
+          "title": "Candidate Ordinal",
+          "type": "integer"
+        },
+        "capability": {
+          "$ref": "#/$defs/CapabilityDefinition"
+        },
+        "executor": {
+          "$ref": "#/$defs/ProviderExecutor"
+        },
+        "provider": {
+          "$ref": "#/$defs/ProviderDefinition"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage_id",
+        "action_id",
+        "candidate_ordinal",
+        "capability",
+        "provider",
+        "binding",
+        "executor"
+      ],
+      "title": "LockedProviderResources",
+      "type": "object"
+    },
+    "ProviderDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "implementation": {
+          "additionalProperties": true,
+          "title": "Implementation",
+          "type": "object"
+        },
+        "kind": {
+          "$ref": "#/$defs/ProviderKind"
+        },
+        "required_executor_kind": {
+          "title": "Required Executor Kind",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "provider.definition.v5",
+          "default": "provider.definition.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "implementation",
+        "required_executor_kind",
+        "content_sha256"
+      ],
+      "title": "ProviderDefinition",
+      "type": "object"
+    },
+    "ProviderExecutor": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Sha256",
+          "type": "string"
+        },
+        "config_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Config Sha256",
+          "type": "string"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "deployment_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Deployment Allowlist",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "provider.executor.v5",
+          "default": "provider.executor.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "supported_provider_kinds": {
+          "items": {
+            "$ref": "#/$defs/ProviderKind"
+          },
+          "minItems": 1,
+          "title": "Supported Provider Kinds",
+          "type": "array"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "supported_provider_kinds",
+        "config_sha256",
+        "artifact_sha256",
+        "deployment_allowlist",
+        "content_sha256"
+      ],
+      "title": "ProviderExecutor",
+      "type": "object"
+    },
+    "ProviderKind": {
+      "enum": [
+        "FUNCTION",
+        "HTTP",
+        "MODEL",
+        "AGENT",
+        "HUMAN"
+      ],
+      "title": "ProviderKind",
+      "type": "string"
+    },
+    "ResolutionOutcome": {
+      "enum": [
+        "EXACT_MATCH",
+        "ADAPTABLE",
+        "COMPOSABLE",
+        "HUMAN_COVERED",
+        "GAP",
+        "POLICY_BLOCKED"
+      ],
+      "title": "ResolutionOutcome",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    },
+    "StageDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "checkpoint_policy": {
+          "const": "ON_STAGE_ACCEPTED",
+          "default": "ON_STAGE_ACCEPTED",
+          "title": "Checkpoint Policy",
+          "type": "string"
+        },
+        "failure_policy": {
+          "additionalProperties": true,
+          "title": "Failure Policy",
+          "type": "object"
+        },
+        "flow": {
+          "$ref": "#/$defs/StageFlowSpec"
+        },
+        "handoff": {
+          "additionalProperties": true,
+          "title": "Handoff",
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "objective",
+        "input_schema",
+        "output_schema",
+        "acceptance",
+        "flow",
+        "source_message_ids"
+      ],
+      "title": "StageDefinition",
+      "type": "object"
+    },
+    "StageFlowEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "source_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Source Action Id",
+          "type": "string"
+        },
+        "target_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Target Action Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_action_id",
+        "target_action_id"
+      ],
+      "title": "StageFlowEdge",
+      "type": "object"
+    },
+    "StageFlowSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ActionDefinition"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Actions",
+          "type": "array"
+        },
+        "completion_action_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Completion Action Ids",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/StageFlowEdge"
+          },
+          "maxItems": 300,
+          "title": "Edges",
+          "type": "array"
+        },
+        "entry_action_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Entry Action Ids",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "stage.flow.v5",
+          "default": "stage.flow.v5",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actions",
+        "entry_action_ids",
+        "completion_action_ids"
+      ],
+      "title": "StageFlowSpec",
+      "type": "object"
+    },
+    "WorkflowTopologySnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "minItems": 2,
+          "title": "Edges",
+          "type": "array"
+        },
+        "entrypoint_id": {
+          "title": "Entrypoint Id",
+          "type": "string"
+        },
+        "human_gates": {
+          "items": {
+            "$ref": "#/$defs/HumanGateExecutionPlan"
+          },
+          "title": "Human Gates",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "minItems": 3,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/StageDefinition"
+          },
+          "minItems": 1,
+          "title": "Stages",
+          "type": "array"
+        },
+        "start_node_id": {
+          "title": "Start Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entrypoint_id",
+        "start_node_id",
+        "nodes",
+        "edges",
+        "stages"
+      ],
+      "title": "WorkflowTopologySnapshot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_plans": {
+      "items": {
+        "$ref": "#/$defs/ActionExecutionPlan"
+      },
+      "minItems": 1,
+      "title": "Action Plans",
+      "type": "array"
+    },
+    "build_candidate_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "compiler_version": {
+      "title": "Compiler Version",
+      "type": "string"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "human_tasks": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Human Tasks",
+      "type": "array"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "locked_provider_resources": {
+      "items": {
+        "$ref": "#/$defs/LockedProviderResources"
+      },
+      "title": "Locked Provider Resources",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "execution-plan.snapshot.v5",
+      "default": "execution-plan.snapshot.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "workflow_revision_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "workflow_topology": {
+      "$ref": "#/$defs/WorkflowTopologySnapshot"
+    },
+    "workflow_validator_refs": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "minItems": 1,
+      "title": "Workflow Validator Refs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "workflow_revision_ref",
+    "build_candidate_ref",
+    "workflow_topology",
+    "action_plans",
+    "workflow_validator_refs",
+    "compiler_version",
+    "created_at",
+    "content_sha256"
+  ],
+  "title": "ExecutionPlanSnapshot",
+  "type": "object"
+}

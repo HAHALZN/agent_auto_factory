@@ -88,7 +88,9 @@ class Principal(StrictModel):
                 }
             )
         if self.roles.intersection({Role.PLATFORM_ADMIN, Role.OPERATOR}):
-            values.add(Permission.HUMAN_TASK_ASSIGN)
+            values.update(
+                {Permission.HUMAN_TASK_ASSIGN, Permission.PROVIDER_INVOKE}
+            )
         if Role.PLATFORM_ADMIN in self.roles:
             values.add(Permission.STAGE_POLICY_OVERRIDE)
         elif Role.VIEWER in self.roles:

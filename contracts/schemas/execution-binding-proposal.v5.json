@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "ActionExecutionStrategy": {
+      "enum": [
+        "HUMAN_PRIMARY",
+        "HUMAN_ASSISTED",
+        "AUTO_WITH_HUMAN_FALLBACK",
+        "AGENT_WITH_HUMAN_FALLBACK"
+      ],
+      "title": "ActionExecutionStrategy",
+      "type": "string"
+    },
+    "ResolutionOutcome": {
+      "enum": [
+        "EXACT_MATCH",
+        "ADAPTABLE",
+        "COMPOSABLE",
+        "HUMAN_COVERED",
+        "GAP",
+        "POLICY_BLOCKED"
+      ],
+      "title": "ResolutionOutcome",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_contract_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "action_id": {
+      "title": "Action Id",
+      "type": "string"
+    },
+    "action_validator_refs": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "minItems": 1,
+      "title": "Action Validator Refs",
+      "type": "array"
+    },
+    "capability_binding_refs": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "title": "Capability Binding Refs",
+      "type": "array"
+    },
+    "capability_gap_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "content_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "fallback_order": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Fallback Order",
+      "type": "array"
+    },
+    "governance_policy_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "human_template_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "limits": {
+      "additionalProperties": true,
+      "title": "Limits",
+      "type": "object"
+    },
+    "resolution_outcome": {
+      "$ref": "#/$defs/ResolutionOutcome"
+    },
+    "schema_version": {
+      "const": "execution-binding.proposal.v5",
+      "default": "execution-binding.proposal.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "stage_id": {
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "stage_validator_refs": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "minItems": 1,
+      "title": "Stage Validator Refs",
+      "type": "array"
+    },
+    "status": {
+      "default": "PROPOSED",
+      "enum": [
+        "PROPOSED",
+        "CONFIRMED",
+        "REJECTED"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "strategy": {
+      "$ref": "#/$defs/ActionExecutionStrategy"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "stage_id",
+    "action_id",
+    "action_contract_ref",
+    "strategy",
+    "limits",
+    "governance_policy_ref",
+    "action_validator_refs",
+    "stage_validator_refs",
+    "resolution_outcome",
+    "content_hash"
+  ],
+  "title": "ExecutionBindingProposal",
+  "type": "object"
+}

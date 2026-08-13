@@ -139,7 +139,6 @@ def test_capability_contract_and_graph_are_runtime_neutral() -> None:
         planning=CapabilityPlanningSpec(intents=["extract document"]),
         risk=CapabilityRiskProfile(side_effect="read"),
         package_id="document.package",
-        runtime_entrypoint="document.extract",
     )
     graph = WorkflowGraph(
         id="document.workflow",
@@ -166,3 +165,23 @@ def test_capability_contract_and_graph_are_runtime_neutral() -> None:
     )
     assert graph.nodes[1].ref is not None
     assert graph.nodes[1].ref.id == capability.id
+
+
+@pytest.mark.parametrize(
+    "legacy_field",
+    ["provider", "runtime_entrypoint", "runtime", "runtime_compatibility"],
+)
+def test_capability_contract_rejects_legacy_execution_fields(legacy_field: str) -> None:
+    payload = {
+        "id": "document.extract",
+        "version": "2.0.0",
+        "status": "stable",
+        "input_schema": {"type": "object"},
+        "output_schema": {"type": "object"},
+        "planning": {},
+        "risk": {},
+        "package_id": "document.package",
+        legacy_field: {},
+    }
+    with pytest.raises(ValidationError, match=legacy_field):
+        CapabilitySpec.model_validate(payload)

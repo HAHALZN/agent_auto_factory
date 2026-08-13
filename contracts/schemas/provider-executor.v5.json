@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "ProviderKind": {
+      "enum": [
+        "FUNCTION",
+        "HTTP",
+        "MODEL",
+        "AGENT",
+        "HUMAN"
+      ],
+      "title": "ProviderKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Artifact Sha256",
+      "type": "string"
+    },
+    "config_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Config Sha256",
+      "type": "string"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "deployment_allowlist": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Deployment Allowlist",
+      "type": "array"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "provider.executor.v5",
+      "default": "provider.executor.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "supported_provider_kinds": {
+      "items": {
+        "$ref": "#/$defs/ProviderKind"
+      },
+      "minItems": 1,
+      "title": "Supported Provider Kinds",
+      "type": "array"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "kind",
+    "supported_provider_kinds",
+    "config_sha256",
+    "artifact_sha256",
+    "deployment_allowlist",
+    "content_sha256"
+  ],
+  "title": "ProviderExecutor",
+  "type": "object"
+}

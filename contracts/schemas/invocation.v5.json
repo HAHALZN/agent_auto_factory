@@ -1,0 +1,265 @@
+{
+  "$defs": {
+    "InvocationStatus": {
+      "enum": [
+        "PENDING",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "DENIED",
+        "CANCELLED"
+      ],
+      "title": "InvocationStatus",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    },
+    "V5ErrorCode": {
+      "enum": [
+        "FOUNDATION_BEHAVIOR_NOT_IMPLEMENTED",
+        "UNSUPPORTED_WORKFLOW_VERSION",
+        "INVALID_CONTRACT",
+        "INVALID_PATCH",
+        "STALE_REVISION",
+        "HASH_MISMATCH",
+        "CONFLICT",
+        "NOT_FOUND",
+        "FORBIDDEN",
+        "POLICY_BLOCKED",
+        "VALIDATION_FAILED",
+        "IDEMPOTENCY_CONFLICT",
+        "INVALID_STATE_TRANSITION",
+        "SNAPSHOT_MISMATCH"
+      ],
+      "title": "V5ErrorCode",
+      "type": "string"
+    },
+    "V5ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/V5ErrorCode"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "V5ErrorDetail",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_execution_id": {
+      "format": "uuid",
+      "title": "Action Execution Id",
+      "type": "string"
+    },
+    "attempt": {
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "attempts": {
+      "minimum": 0,
+      "title": "Attempts",
+      "type": "integer"
+    },
+    "available_at": {
+      "format": "date-time",
+      "title": "Available At",
+      "type": "string"
+    },
+    "candidate_ordinal": {
+      "minimum": 0,
+      "title": "Candidate Ordinal",
+      "type": "integer"
+    },
+    "claimed_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Claimed By"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/V5ErrorDetail"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "executor_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "governance_decision_id": {
+      "format": "uuid",
+      "title": "Governance Decision Id",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "idempotency_key": {
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "input_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "lease_expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lease Expires At"
+    },
+    "output_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Output Sha256"
+    },
+    "provider_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "request_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Request Sha256",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result"
+    },
+    "schema_version": {
+      "const": "invocation.v5",
+      "default": "invocation.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "status": {
+      "$ref": "#/$defs/InvocationStatus"
+    }
+  },
+  "required": [
+    "id",
+    "action_execution_id",
+    "candidate_ordinal",
+    "attempt",
+    "provider_ref",
+    "executor_ref",
+    "governance_decision_id",
+    "idempotency_key",
+    "request_sha256",
+    "status",
+    "attempts",
+    "available_at",
+    "input_sha256"
+  ],
+  "title": "Invocation",
+  "type": "object"
+}

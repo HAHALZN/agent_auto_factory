@@ -3,19 +3,15 @@ import { describe, expect, it } from 'vitest'
 
 import ConversationSidebar from '../src/components/shell/ConversationSidebar.vue'
 
-describe('prototype sidebar navigation', () => {
-  it('emits the requested product section', async () => {
+describe('V5 sidebar navigation', () => {
+  it('exposes only the workflow and human task product sections', async () => {
     const wrapper = mount(ConversationSidebar, {
-      props: {
-        activeSection: 'chat',
-        projects: [],
-        agents: [],
-        recentActivities: [],
-      },
+      props: { activeSection: 'v5-workflows' },
     })
 
-    await wrapper.get('[data-section="templates"]').trigger('click')
+    expect(wrapper.find('[data-section="templates"]').exists()).toBe(false)
+    await wrapper.get('[data-section="human-tasks"]').trigger('click')
 
-    expect(wrapper.emitted('navigate')?.[0]).toEqual(['templates'])
+    expect(wrapper.emitted('navigate')?.[0]).toEqual(['human-tasks'])
   })
 })

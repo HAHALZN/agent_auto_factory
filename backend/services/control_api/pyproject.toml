@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Thin control plane for Agent creation, sandbox and release"
 requires-python = ">=3.11,<3.13"
 dependencies = [
+  "algorithm-core",
   "agent-contracts",
   "agent-sdk",
   "workflow-core",
@@ -23,6 +24,7 @@ build-backend = "hatchling.build"
 packages = ["src/control_api"]
 
 [tool.uv.sources]
+algorithm-core = { workspace = true }
 agent-contracts = { workspace = true }
 agent-sdk = { workspace = true }
 workflow-core = { workspace = true }

@@ -15,4 +15,5 @@ class Permission(StrEnum):
     HUMAN_TASK_CLAIM = "human_task.claim"
     HUMAN_TASK_SUBMIT = "human_task.submit"
     HUMAN_TASK_ASSIGN = "human_task.assign"
+    PROVIDER_INVOKE = "provider.invoke"
     STAGE_POLICY_OVERRIDE = "stage_policy.override"

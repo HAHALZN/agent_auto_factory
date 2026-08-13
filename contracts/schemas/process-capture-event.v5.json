@@ -1,0 +1,393 @@
+{
+  "$defs": {
+    "DataClassification": {
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    },
+    "V5EventName": {
+      "enum": [
+        "v5.workflow.patch.proposed",
+        "v5.workflow.patch.validated",
+        "v5.workflow.patch.confirmed",
+        "v5.workflow.patch.rejected",
+        "v5.workflow.revision.created",
+        "v5.build_candidate.created",
+        "v5.build_candidate.confirmed",
+        "v5.release.published",
+        "v5.run.created",
+        "v5.run.started",
+        "v5.run.completed",
+        "v5.run.failed",
+        "v5.run.cancelled",
+        "v5.action_execution.started",
+        "v5.action_execution.waiting_for_human",
+        "v5.action_execution.validating",
+        "v5.action_execution.completed",
+        "v5.action_execution.needs_revision",
+        "v5.action_execution.failed",
+        "v5.invocation.started",
+        "v5.invocation.completed",
+        "v5.invocation.failed",
+        "v5.human_task.created",
+        "v5.human_task.claimed",
+        "v5.human_task.submitted",
+        "v5.human_task.completed",
+        "v5.human_task.escalated",
+        "v5.stage_checkpoint.created",
+        "v5.governance.decision.recorded",
+        "v5.capability_gap.opened",
+        "v5.capability_gap.closed",
+        "v5.process_capture.recorded",
+        "v5.dataset.item.reviewed",
+        "v5.promotion.evaluated"
+      ],
+      "title": "V5EventName",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_contract_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "action_execution_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Action Execution Id"
+    },
+    "binding_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "consent_policy_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "data_classification": {
+      "$ref": "#/$defs/DataClassification"
+    },
+    "dataset_eligible": {
+      "default": false,
+      "title": "Dataset Eligible",
+      "type": "boolean"
+    },
+    "end_to_end_duration_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "End To End Duration Ms"
+    },
+    "escalation": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Escalation"
+    },
+    "event_name": {
+      "$ref": "#/$defs/V5EventName"
+    },
+    "evidence_refs": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "fallback_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fallback Reason"
+    },
+    "handoff": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Handoff"
+    },
+    "human_edit_summary": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Human Edit Summary"
+    },
+    "human_template_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "input_summary": {
+      "additionalProperties": true,
+      "title": "Input Summary",
+      "type": "object"
+    },
+    "interruption": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Interruption"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "output_summary": {
+      "additionalProperties": true,
+      "title": "Output Summary",
+      "type": "object"
+    },
+    "provider_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "purpose": {
+      "title": "Purpose",
+      "type": "string"
+    },
+    "queue_duration_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Queue Duration Ms"
+    },
+    "redaction_policy_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "rejection_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rejection Reason"
+    },
+    "retention_until": {
+      "format": "date-time",
+      "title": "Retention Until",
+      "type": "string"
+    },
+    "revision_count": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Revision Count",
+      "type": "integer"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "process-capture.event.v5",
+      "default": "process-capture.event.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "snapshot_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "source_event_id": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Source Event Id",
+      "type": "string"
+    },
+    "stage_id": {
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "suggestion_summary": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggestion Summary"
+    },
+    "validation_errors": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Validation Errors",
+      "type": "array"
+    },
+    "work_duration_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Work Duration Ms"
+    },
+    "workflow_revision_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "workspace_id": {
+      "format": "uuid",
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "workspace_id",
+    "run_id",
+    "event_name",
+    "sequence",
+    "source_event_id",
+    "workflow_revision_ref",
+    "stage_id",
+    "action_contract_ref",
+    "snapshot_ref",
+    "input_summary",
+    "output_summary",
+    "data_classification",
+    "purpose",
+    "consent_policy_ref",
+    "redaction_policy_ref",
+    "occurred_at",
+    "retention_until",
+    "content_sha256"
+  ],
+  "title": "ProcessCaptureEvent",
+  "type": "object"
+}

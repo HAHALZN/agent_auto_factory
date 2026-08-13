@@ -1,3 +1,5 @@
+"""Deterministically export the public V5 contracts and service OpenAPI files."""
+
 from __future__ import annotations
 
 import argparse
@@ -6,44 +8,49 @@ from pathlib import Path
 from typing import Any
 
 from agent_contracts import (
-    AgentRuntimeRequest,
-    AgentRuntimeResult,
-    AgentSessionView,
-    CapabilityCatalogView,
-    CapabilityPackageSpec,
-    CapabilitySpec,
-    DecisionBundle,
-    ExecuteWorkflowRunRequest,
-    ExecuteWorkflowSandboxRequest,
-    GraphCandidateView,
-    GraphCheckpointListView,
-    GraphCheckpointStateView,
-    GraphPatch,
-    GraphRunEvent,
-    GraphRunSnapshotView,
-    GraphTopologyView,
-    HumanTaskListView,
-    HumanTaskSubmission,
-    HumanTaskView,
-    InvokePackagedCapabilityRequest,
-    PackagedCapabilityResult,
-    PlanningFeedback,
-    RequirementContextRevision,
-    ResumeGraphRunRequest,
-    RiskDecision,
-    SkillSpec,
-    StageExecutionResult,
-    SubmitDecisionBundleRequest,
-    WorkflowDraft,
-    WorkflowGraph,
-    WorkflowGraphV3,
-    WorkflowGraphV4,
-    WorkflowReleaseView,
-    WorkflowRunView,
-    WorkflowSandboxRunView,
-    WorkflowTemplateSpec,
+    ActionContract,
+    ActionExecution,
+    CapabilityDefinition,
+    CapabilityGap,
+    CapabilityProviderBinding,
+    CapabilityRequirement,
+    CapabilityResolutionReport,
+    CreateReferenceDatasetV5Request,
+    DatasetAdjudication,
+    DatasetItem,
+    DatasetReview,
+    ExecutionBinding,
+    ExecutionBindingProposal,
+    ExecutionPlanSnapshot,
+    HumanProviderTemplate,
+    HumanTaskSubmissionV5,
+    HumanTaskV5,
+    Invocation,
+    LockedProviderExecutionRequest,
+    LockedProviderExecutionResult,
+    ProcessCaptureEvent,
+    ProcessMetricObservation,
+    PromotionEvaluation,
+    ProviderDefinition,
+    ProviderExecutor,
+    ReferenceDataset,
+    ReferenceDatasetExportV5,
+    RegistryImportRequest,
+    RegistryItemV5,
+    RegistryVersionV5,
+    RuntimeDebuggerV5View,
+    RuntimeEventV5,
+    StageCheckpoint,
+    StageFlowPatch,
+    StageFlowSpec,
+    WorkflowBuildCandidate,
+    WorkflowBuildReview,
+    WorkflowCandidateView,
+    WorkflowCompileJobViewV5,
+    WorkflowGraphV5,
+    WorkflowPatch,
+    WorkflowRevision,
 )
-from agent_runtime_service.main import app as agent_runtime_app
 from algorithm_api.main import app as algorithm_app
 from capability_worker.main import app as worker_app
 from control_api.main import app as control_app
@@ -54,43 +61,53 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_ROOT = PROJECT_ROOT / "contracts"
 
 MODELS: dict[str, type[BaseModel]] = {
-    "agent-runtime-request.v4": AgentRuntimeRequest,
-    "agent-runtime-result.v4": AgentRuntimeResult,
-    "agent-session.v2": AgentSessionView,
-    "capability-catalog.v2": CapabilityCatalogView,
-    "capability-package.v2": CapabilityPackageSpec,
-    "capability-spec.v2": CapabilitySpec,
-    "decision-bundle.v4": DecisionBundle,
-    "decision-bundle-answer.v4": SubmitDecisionBundleRequest,
-    "execute-workflow-run.v2": ExecuteWorkflowRunRequest,
-    "execute-workflow-sandbox.v2": ExecuteWorkflowSandboxRequest,
-    "graph-checkpoint-list.v3": GraphCheckpointListView,
-    "graph-checkpoint-state.v3": GraphCheckpointStateView,
-    "graph-candidate.v4": GraphCandidateView,
-    "graph-patch.v4": GraphPatch,
-    "graph-run-event.v3": GraphRunEvent,
-    "graph-run-snapshot.v3": GraphRunSnapshotView,
-    "graph-topology.v3": GraphTopologyView,
-    "human-task-list.v1": HumanTaskListView,
-    "human-task-submission.v1": HumanTaskSubmission,
-    "human-task.v1": HumanTaskView,
-    "stage-execution-result.v1": StageExecutionResult,
-    "invoke-packaged-capability.v2": InvokePackagedCapabilityRequest,
-    "packaged-capability-result.v2": PackagedCapabilityResult,
-    "planning-feedback.v2": PlanningFeedback,
-    "requirement-context.v2": RequirementContextRevision,
-    "risk-decision.v2": RiskDecision,
-    "resume-graph-run.v3": ResumeGraphRunRequest,
-    "skill-spec.v2": SkillSpec,
-    "workflow-draft.v2": WorkflowDraft,
-    "workflow-graph.v2": WorkflowGraph,
-    "workflow-graph.v3": WorkflowGraphV3,
-    "workflow-graph.v4": WorkflowGraphV4,
-    "workflow-release.v2": WorkflowReleaseView,
-    "workflow-run.v2": WorkflowRunView,
-    "workflow-sandbox-run.v2": WorkflowSandboxRunView,
-    "workflow-template.v2": WorkflowTemplateSpec,
+    "action-contract.v5": ActionContract,
+    "action-execution.v5": ActionExecution,
+    "capability-definition.v5": CapabilityDefinition,
+    "capability-gap.v5": CapabilityGap,
+    "capability-provider-binding.v5": CapabilityProviderBinding,
+    "capability-requirement.v5": CapabilityRequirement,
+    "capability-resolution-report.v5": CapabilityResolutionReport,
+    "create-reference-dataset.v5": CreateReferenceDatasetV5Request,
+    "dataset-adjudication.v5": DatasetAdjudication,
+    "dataset-item.v5": DatasetItem,
+    "dataset-review.v5": DatasetReview,
+    "execution-binding-proposal.v5": ExecutionBindingProposal,
+    "execution-binding.v5": ExecutionBinding,
+    "execution-plan-snapshot.v5": ExecutionPlanSnapshot,
+    "human-provider-template.v5": HumanProviderTemplate,
+    "human-task-submission.v5": HumanTaskSubmissionV5,
+    "human-task.v5": HumanTaskV5,
+    "invocation.v5": Invocation,
+    "locked-provider-execution-request.v5": LockedProviderExecutionRequest,
+    "locked-provider-execution-result.v5": LockedProviderExecutionResult,
+    "process-capture-event.v5": ProcessCaptureEvent,
+    "process-metric-observation.v5": ProcessMetricObservation,
+    "promotion-evaluation.v5": PromotionEvaluation,
+    "provider-definition.v5": ProviderDefinition,
+    "provider-executor.v5": ProviderExecutor,
+    "reference-dataset-export.v5": ReferenceDatasetExportV5,
+    "reference-dataset.v5": ReferenceDataset,
+    "registry-import.v5": RegistryImportRequest,
+    "registry-item.v5": RegistryItemV5,
+    "registry-version.v5": RegistryVersionV5,
+    "runtime-debugger.v5": RuntimeDebuggerV5View,
+    "runtime-event.v5": RuntimeEventV5,
+    "stage-checkpoint.v5": StageCheckpoint,
+    "stage-flow-patch.v5": StageFlowPatch,
+    "stage-flow.v5": StageFlowSpec,
+    "workflow-build-candidate.v5": WorkflowBuildCandidate,
+    "workflow-build-review.v5": WorkflowBuildReview,
+    "workflow-candidate-view.v5": WorkflowCandidateView,
+    "workflow-compile-job.v5": WorkflowCompileJobViewV5,
+    "workflow-graph.v5": WorkflowGraphV5,
+    "workflow-patch.v5": WorkflowPatch,
+    "workflow-revision.v5": WorkflowRevision,
 }
+
+
+def _json(value: dict[str, Any]) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
 def render() -> dict[Path, str]:
@@ -102,9 +119,6 @@ def render() -> dict[Path, str]:
         {
             CONTRACT_ROOT / "openapi" / "algorithm-api.json": _json(
                 algorithm_app.openapi()
-            ),
-            CONTRACT_ROOT / "openapi" / "agent-runtime.json": _json(
-                agent_runtime_app.openapi()
             ),
             CONTRACT_ROOT / "openapi" / "capability-worker.json": _json(
                 worker_app.openapi()
@@ -137,16 +151,11 @@ def export(*, check: bool) -> None:
             names = ", ".join(str(path.relative_to(PROJECT_ROOT)) for path in drift)
             raise SystemExit(f"generated contract drift: {names}")
         return
-
     for path in stale:
         path.unlink()
     for path, content in expected.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
-
-
-def _json(value: dict[str, Any]) -> str:
-    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
 def main() -> None:

@@ -15,6 +15,13 @@ from evaluation_engine.models import (
     EvaluationReport,
     Severity,
 )
+from evaluation_engine.v5_offline import (
+    OfflineCaseResult,
+    OfflineEvaluationPolicy,
+    OfflineEvaluationReport,
+    OfflineEvaluationRequest,
+    run_offline_evaluation,
+)
 
 __all__ = [
     "EvaluationCase",
@@ -24,8 +31,13 @@ __all__ = [
     "EvaluationOutcome",
     "EvaluationReport",
     "GoldRankingCase",
+    "OfflineCaseResult",
+    "OfflineEvaluationPolicy",
+    "OfflineEvaluationReport",
+    "OfflineEvaluationRequest",
     "Severity",
     "evidence_state_accuracy",
     "hard_constraint_violation_rate",
     "recall_at_k",
+    "run_offline_evaluation",
 ]

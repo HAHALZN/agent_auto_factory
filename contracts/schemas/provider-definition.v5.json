@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "ProviderKind": {
+      "enum": [
+        "FUNCTION",
+        "HTTP",
+        "MODEL",
+        "AGENT",
+        "HUMAN"
+      ],
+      "title": "ProviderKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "implementation": {
+      "additionalProperties": true,
+      "title": "Implementation",
+      "type": "object"
+    },
+    "kind": {
+      "$ref": "#/$defs/ProviderKind"
+    },
+    "required_executor_kind": {
+      "title": "Required Executor Kind",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "provider.definition.v5",
+      "default": "provider.definition.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "kind",
+    "implementation",
+    "required_executor_kind",
+    "content_sha256"
+  ],
+  "title": "ProviderDefinition",
+  "type": "object"
+}

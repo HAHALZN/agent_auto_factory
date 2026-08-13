@@ -1,0 +1,267 @@
+{
+  "$defs": {
+    "DatasetItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "included": {
+          "title": "Included",
+          "type": "boolean"
+        },
+        "input_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "item_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Item Sha256",
+          "type": "string"
+        },
+        "output_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "provenance": {
+          "additionalProperties": true,
+          "title": "Provenance",
+          "type": "object"
+        },
+        "retention_until": {
+          "format": "date-time",
+          "title": "Retention Until",
+          "type": "string"
+        },
+        "review_status": {
+          "enum": [
+            "UNREVIEWED",
+            "IN_REVIEW",
+            "APPROVED",
+            "REJECTED",
+            "ADJUDICATED"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "source_capture_event_id": {
+          "format": "uuid",
+          "title": "Source Capture Event Id",
+          "type": "string"
+        },
+        "source_event_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Event Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_capture_event_id",
+        "source_event_sha256",
+        "item_sha256",
+        "input_ref",
+        "output_ref",
+        "provenance",
+        "review_status",
+        "included",
+        "retention_until"
+      ],
+      "title": "DatasetItem",
+      "type": "object"
+    },
+    "DatasetKind": {
+      "enum": [
+        "REFERENCE",
+        "GOLD"
+      ],
+      "title": "DatasetKind",
+      "type": "string"
+    },
+    "DatasetStatus": {
+      "enum": [
+        "DRAFT",
+        "REVIEWING",
+        "APPROVED",
+        "RETIRED"
+      ],
+      "title": "DatasetStatus",
+      "type": "string"
+    },
+    "ReferenceDataset": {
+      "additionalProperties": false,
+      "properties": {
+        "access_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "adjudication_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Adjudication Ids",
+          "type": "array"
+        },
+        "binding_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "consent_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "dataset_key": {
+          "title": "Dataset Key",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "item_hashes": {
+          "items": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Item Hashes",
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/DatasetKind"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "quality_statement": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality Statement"
+        },
+        "redaction_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "retention_until": {
+          "format": "date-time",
+          "title": "Retention Until",
+          "type": "string"
+        },
+        "review_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Review Ids",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "reference-dataset.v5",
+          "default": "reference-dataset.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "selection_query_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Selection Query Sha256",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/DatasetStatus"
+        },
+        "training_allowed": {
+          "const": false,
+          "default": false,
+          "title": "Training Allowed",
+          "type": "boolean"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "dataset_key",
+        "version",
+        "kind",
+        "status",
+        "action_contract_ref",
+        "binding_ref",
+        "purpose",
+        "consent_policy_ref",
+        "redaction_policy_ref",
+        "access_policy_ref",
+        "retention_until",
+        "selection_query_sha256",
+        "item_hashes",
+        "content_sha256"
+      ],
+      "title": "ReferenceDataset",
+      "type": "object"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "dataset": {
+      "$ref": "#/$defs/ReferenceDataset"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/DatasetItem"
+      },
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dataset",
+    "items"
+  ],
+  "title": "CreateReferenceDatasetV5Request",
+  "type": "object"
+}

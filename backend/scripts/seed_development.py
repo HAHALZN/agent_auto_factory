@@ -1,161 +1,151 @@
+"""Deterministic non-production identities, V5 demo release, and Registry seed."""
+
 from __future__ import annotations
 
 import asyncio
+import io
+from dataclasses import dataclass
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from agent_contracts import (
-    CapabilityPackageSpec,
-    CapabilityPackageStatus,
-    CapabilityPlanningSpec,
-    CapabilityRiskProfile,
-    CapabilitySpec,
-    RequirementFieldSpec,
+    ConfirmWorkflowBuildCandidateRequest,
+    PublishWorkflowReleaseRequest,
     Role,
-    content_sha256,
 )
-from agent_sdk.db.models import (
-    CapabilityPackageRecord,
-    Membership,
-    Organization,
-    User,
-    Workspace,
-)
+from agent_sdk.artifacts import ArtifactObjectStore
+from agent_sdk.db.models import Membership, Organization, User, Workspace
 from agent_sdk.db.session import Database
 from agent_sdk.settings import get_settings
-from builtin_capabilities.authoring import BuiltinCapabilityDefinition
-from builtin_capabilities.definitions import builtin_definitions
-from builtin_capabilities.provider_specs import provider_for
+from algorithm_api.database import AlgorithmDatabase
+from algorithm_api.settings import get_algorithm_settings
+from algorithm_api.v5_authoring_repository import V5AuthoringRepository
+from control_api.v5_release_compiler import build_v5_release_package
+from control_api.v5_release_repository import V5ReleaseRepository
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-ORGANIZATION_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:organization")
-WORKSPACE_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:workspace")
-DESIGNER_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:designer")
-REVIEWER_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:reviewer")
-MAINTAINER_ID = uuid5(NAMESPACE_URL, "agent-auto-factory:development:maintainer")
+from backend.scripts.seed_v5_builtin_registry import seed_builtin_registry
+from backend.scripts.v5_demo import (
+    DEMO_CREATED_AT,
+    DEMO_RELEASE_VERSION,
+    DESIGNER_ID,
+    MAINTAINER_ID,
+    ORGANIZATION_ID,
+    REVIEWER_ID,
+    WORKSPACE_ID,
+    demo_build_request,
+    demo_workflow_revision,
+)
 
 
-def _package_capability(manifest: BuiltinCapabilityDefinition) -> CapabilitySpec:
-    side_effect = {
-        "none": "none",
-        "read": "read",
-        "write": "write",
-        "external": "notify" if "notification" in manifest.tags else "external_read",
-    }[manifest.side_effects.mode]
-    localized_intents = [
-        value
-        for localized in manifest.i18n.values()
-        for value in (
-            localized.display_name,
-            localized.description,
-            *localized.business_examples,
-        )
-        if value
-    ]
-    provider = provider_for(manifest)
-    return CapabilitySpec(
-        id=manifest.id,
-        version=manifest.version,
-        status=manifest.status.value.lower(),
-        input_schema=manifest.input_schema,
-        output_schema=manifest.output_schema,
-        requires=manifest.requires,
-        provides=manifest.provides,
-        planning=CapabilityPlanningSpec(
-            domains=manifest.tags,
-            intents=[
-                manifest.display_name,
-                manifest.description,
-                *manifest.business_examples,
-                *localized_intents,
-            ],
-            stage=manifest.tags[0] if manifest.tags else None,
-            requirement_contract=[
-                RequirementFieldSpec(
-                    key=f"input.{field}",
-                    value_type="string",
-                    prompt=f"Please provide {field}.",
-                )
-                for field in manifest.requires
-            ],
-        ),
-        risk=CapabilityRiskProfile(
-            side_effect=side_effect,
-            required_permissions=manifest.permissions,
-            approval_required=manifest.side_effects.requires_approval,
-            estimated_latency_seconds=manifest.execution_profile.p95_seconds,
-            failure_impact="high" if side_effect in {"write", "notify"} else "low",
-        ),
-        package_id="builtin.capabilities",
-        provider=provider,
-        content_sha256=manifest.content_sha256,
-        display={
-            "en": {
-                "display_name": manifest.display_name or manifest.id,
-                "description": manifest.description,
-            },
-            **{locale: value.model_dump(mode="json") for locale, value in manifest.i18n.items()},
-        },
-    )
+@dataclass(frozen=True, slots=True)
+class DevelopmentSeedResult:
+    workflow_revision_id: UUID
+    workflow_revision_hash: str
+    build_candidate_id: UUID
+    build_candidate_hash: str
+    release_id: UUID
+    release_hash: str
+    snapshot_id: UUID
+    snapshot_hash: str
 
 
-async def seed() -> None:
+async def seed() -> DevelopmentSeedResult:
     settings = get_settings()
     if settings.is_production:
         raise RuntimeError("development seed is disabled in production")
-    capability_catalog = builtin_definitions()
-    database = Database(settings.database_url)
+    algorithm_settings = get_algorithm_settings()
+    control_database = Database(settings.control_database_url)
+    algorithm_database = AlgorithmDatabase(algorithm_settings.algorithm_database_url)
     try:
-        async with database.session(workspace_id=WORKSPACE_ID) as session:
+        async with control_database.session(workspace_id=WORKSPACE_ID) as session:
             await _upsert_identity_records(session)
-            package_capabilities = [
-                _package_capability(capability) for capability in capability_catalog
-            ]
-            package_hash = content_sha256(
-                {
-                    "artifact_ref": "builtin://registry",
-                    "capabilities": [item.model_dump(mode="json") for item in package_capabilities],
-                }
+        revision = demo_workflow_revision()
+        async with algorithm_database.session(workspace_id=WORKSPACE_ID) as session:
+            revision = await V5AuthoringRepository(
+                session, workspace_id=WORKSPACE_ID
+            ).create_initial_revision(revision)
+        async with control_database.session(workspace_id=WORKSPACE_ID) as session:
+            repository = V5ReleaseRepository(session, workspace_id=WORKSPACE_ID)
+            candidate = await repository.create_candidate(
+                revision,
+                demo_build_request(revision),
+                actor_id=DESIGNER_ID,
             )
-            package = CapabilityPackageSpec(
-                id="builtin.capabilities",
-                version="1.0.0",
-                status=CapabilityPackageStatus.STABLE,
-                artifact_ref="builtin://registry",
-                content_sha256=package_hash,
-                capabilities=package_capabilities,
+            candidate = await repository.confirm(
+                candidate.id,
+                ConfirmWorkflowBuildCandidateRequest(
+                    candidate_id=candidate.id,
+                    candidate_content_hash=candidate.content_hash,
+                    workflow_revision_id=revision.id,
+                    workflow_revision_hash=revision.content_hash,
+                ),
+                actor_id=DESIGNER_ID,
+                confirmed_at=DEMO_CREATED_AT,
             )
-            await session.execute(
-                insert(CapabilityPackageRecord)
-                .values(
-                    workspace_id=WORKSPACE_ID,
-                    package_id=package.id,
-                    version=package.version,
-                    status=package.status.value,
-                    package=package.model_dump(mode="json"),
-                    content_sha256=package.content_sha256,
-                    registered_by=MAINTAINER_ID,
-                )
-                .on_conflict_do_update(
-                    index_elements=[
-                        CapabilityPackageRecord.workspace_id,
-                        CapabilityPackageRecord.package_id,
-                        CapabilityPackageRecord.version,
-                    ],
-                    set_={
-                        "status": package.status.value,
-                        "package": package.model_dump(mode="json"),
-                        "content_sha256": package.content_sha256,
-                        "registered_by": MAINTAINER_ID,
-                    },
-                )
+            publish_request = PublishWorkflowReleaseRequest(
+                workflow_revision_id=revision.id,
+                workflow_revision_hash=revision.content_hash,
+                build_candidate_id=candidate.id,
+                build_candidate_hash=candidate.content_hash,
+                requested_version=DEMO_RELEASE_VERSION,
+                idempotency_key="seed:v5-human-first-demo:release:1",
             )
+            compiled = await repository.compile(
+                revision,
+                candidate.id,
+                publish_request,
+                actor_id=DESIGNER_ID,
+                published_at=DEMO_CREATED_AT,
+            )
+            if compiled.job.result_release_id is None:
+                raise RuntimeError("deterministic V5 demo compile returned no Release")
+            release = await repository.release(compiled.job.result_release_id)
+            snapshot = await repository.snapshot(UUID(release.snapshot_ref.id))
+
+        package = compiled.package or build_v5_release_package(
+            revision,
+            candidate,
+            publish_request,
+            compiler_version=release.compiler_version,
+            published_by=DESIGNER_ID,
+            published_at=DEMO_CREATED_AT,
+        )
+        if package.release.package_sha256 != release.package_sha256:
+            raise RuntimeError("deterministic V5 demo package hash drifted")
+        ArtifactObjectStore(settings).upload(
+            release.object_key,
+            io.BytesIO(package.content),
+            content_type="application/zip",
+        )
     finally:
-        await database.dispose()
+        await algorithm_database.dispose()
+        await control_database.dispose()
+    await seed_builtin_registry(workspace_id=WORKSPACE_ID, actor_id=MAINTAINER_ID)
+    result = DevelopmentSeedResult(
+        workflow_revision_id=revision.id,
+        workflow_revision_hash=revision.content_hash,
+        build_candidate_id=candidate.id,
+        build_candidate_hash=candidate.content_hash,
+        release_id=release.id,
+        release_hash=release.manifest_hash,
+        snapshot_id=UUID(snapshot.id),
+        snapshot_hash=snapshot.content_sha256,
+    )
     print(f"workspace_id={WORKSPACE_ID}")
     print("designer_subject=designer@example.test")
     print("reviewer_subject=reviewer@example.test")
     print("maintainer_subject=maintainer@example.test")
+    print(f"workflow_revision_id={result.workflow_revision_id}")
+    print(f"workflow_revision_hash={result.workflow_revision_hash}")
+    print(f"build_candidate_id={result.build_candidate_id}")
+    print(f"build_candidate_hash={result.build_candidate_hash}")
+    print(f"release_id={result.release_id}")
+    print(f"release_hash={result.release_hash}")
+    print(f"snapshot_id={result.snapshot_id}")
+    print(f"snapshot_hash={result.snapshot_hash}")
+    print("registry_bundle=builtin.capabilities@1")
+    return result
 
 
 async def _upsert_identity_records(session: AsyncSession) -> None:
@@ -176,8 +166,7 @@ async def _upsert_identity_records(session: AsyncSession) -> None:
             slug="development",
         )
         .on_conflict_do_update(
-            index_elements=[Workspace.id],
-            set_={"name": "Development Workspace"},
+            index_elements=[Workspace.id], set_={"name": "Development Workspace"}
         )
     )
     for user_id, subject, display_name, roles in (

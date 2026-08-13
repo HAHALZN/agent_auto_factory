@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "generate:api": "openapi-typescript ../../contracts/openapi/control-api.json -o src/generated/control-api.ts && openapi-typescript ../../contracts/openapi/runtime-api.json -o src/generated/runtime-api.ts && openapi-typescript ../../contracts/openapi/algorithm-api.json -o src/generated/algorithm-api.ts && openapi-typescript ../../contracts/openapi/capability-worker.json -o src/generated/capability-worker.ts",
+    "generate:api:check": "npm run generate:api && git diff --exit-code -- src/generated",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test"

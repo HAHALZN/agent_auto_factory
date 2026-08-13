@@ -1,0 +1,134 @@
+{
+  "$defs": {
+    "V5EventName": {
+      "enum": [
+        "v5.workflow.patch.proposed",
+        "v5.workflow.patch.validated",
+        "v5.workflow.patch.confirmed",
+        "v5.workflow.patch.rejected",
+        "v5.workflow.revision.created",
+        "v5.build_candidate.created",
+        "v5.build_candidate.confirmed",
+        "v5.release.published",
+        "v5.run.created",
+        "v5.run.started",
+        "v5.run.completed",
+        "v5.run.failed",
+        "v5.run.cancelled",
+        "v5.action_execution.started",
+        "v5.action_execution.waiting_for_human",
+        "v5.action_execution.validating",
+        "v5.action_execution.completed",
+        "v5.action_execution.needs_revision",
+        "v5.action_execution.failed",
+        "v5.invocation.started",
+        "v5.invocation.completed",
+        "v5.invocation.failed",
+        "v5.human_task.created",
+        "v5.human_task.claimed",
+        "v5.human_task.submitted",
+        "v5.human_task.completed",
+        "v5.human_task.escalated",
+        "v5.stage_checkpoint.created",
+        "v5.governance.decision.recorded",
+        "v5.capability_gap.opened",
+        "v5.capability_gap.closed",
+        "v5.process_capture.recorded",
+        "v5.dataset.item.reviewed",
+        "v5.promotion.evaluated"
+      ],
+      "title": "V5EventName",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "aggregate_id": {
+      "format": "uuid",
+      "title": "Aggregate Id",
+      "type": "string"
+    },
+    "aggregate_type": {
+      "enum": [
+        "WORKFLOW",
+        "BUILD_CANDIDATE",
+        "RELEASE",
+        "RUN",
+        "ACTION_EXECUTION",
+        "INVOCATION",
+        "HUMAN_TASK",
+        "CAPABILITY_GAP",
+        "DATASET",
+        "PROMOTION"
+      ],
+      "title": "Aggregate Type",
+      "type": "string"
+    },
+    "event_name": {
+      "$ref": "#/$defs/V5EventName"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Id"
+    },
+    "schema_version": {
+      "const": "runtime-event.v5",
+      "default": "runtime-event.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "source_event_id": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Source Event Id",
+      "type": "string"
+    },
+    "workspace_id": {
+      "format": "uuid",
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "workspace_id",
+    "aggregate_type",
+    "aggregate_id",
+    "event_name",
+    "sequence",
+    "source_event_id",
+    "payload",
+    "occurred_at"
+  ],
+  "title": "RuntimeEventV5",
+  "type": "object"
+}

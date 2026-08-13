@@ -1,86 +1,167 @@
-"""Builtin capability bundle entry point.
-
-The current domain implementations are exposed as a single immutable bundle;
-deployment discovers this module through package metadata rather than a worker
-side catalog list.
-"""
+"""Independent V5 Registry Bundle for the 32 reviewed builtin capabilities."""
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import Any, cast
 
 from agent_contracts import (
-    CapabilityPlanningSpec,
-    CapabilityRiskProfile,
-    CapabilitySpec,
-    RequirementFieldSpec,
+    CapabilityDefinition,
+    CapabilityProviderBinding,
+    ProviderDefinition,
+    ProviderKind,
+    ResourceRefV5,
+    content_sha256,
+    resource_content_sha256,
 )
+from agent_sdk.registry import RegistryBundle
 
-# These modules declare package-scoped implementation bindings.  The bundle
-# imports them once when discovered; no worker-owned manifest list exists.
-from builtin_capabilities import files as _files  # noqa: F401
-from builtin_capabilities import literature as _literature  # noqa: F401
-from builtin_capabilities import literature_acquisition as _literature_acquisition  # noqa: F401
-from builtin_capabilities import paper as _paper  # noqa: F401
-from builtin_capabilities import runtime_adapters as _runtime_adapters  # noqa: F401
-from builtin_capabilities.authoring import BuiltinCapabilityDefinition
-from builtin_capabilities.bindings import bindings
 from builtin_capabilities.definitions import builtin_definitions
-from builtin_capabilities.provider_specs import provider_for
-from builtin_capabilities.sdk import CapabilityBundle
+from builtin_capabilities.implementations import implementations
+
+_HTTP = frozenset(
+    {
+        "literature.pubmed-search",
+        "literature.pubmed-fetch-metadata",
+        "literature.oa-resolve",
+        "literature.oa-download",
+    }
+)
+_MODEL = frozenset(
+    {
+        "llm.structured-generate",
+        "paper.chunk-understand",
+        "paper.section-analyze",
+        "paper.section-synthesize",
+        "paper.relation-analyze",
+        "paper.knowledge-build",
+        "paper.synthesize",
+    }
+)
+_EXECUTOR_KIND = {
+    ProviderKind.FUNCTION: "python-function",
+    ProviderKind.HTTP: "governed-http",
+    ProviderKind.MODEL: "model-gateway",
+}
 
 
-def load_bundle() -> CapabilityBundle:
-    capabilities = tuple(_capability(definition) for definition in builtin_definitions())
-    # Binding refs are resolved by the deployment-approved python executor.
-    return CapabilityBundle(
-        package_id="builtin.capabilities",
-        package_version="2.0.0",
-        capabilities=capabilities,
-        bindings=cast(dict[str, Any], bindings()),
-        content_sha256=_hash(capabilities),
-    )
-
-
-def _hash(capabilities: tuple[CapabilitySpec, ...]) -> str:
-    from agent_contracts import content_sha256
-
-    return content_sha256(
+def load_bundle() -> RegistryBundle:
+    capabilities: list[CapabilityDefinition] = []
+    providers: list[ProviderDefinition] = []
+    registry_bindings: list[CapabilityProviderBinding] = []
+    deployed_implementations = implementations()
+    for manifest in builtin_definitions():
+        capability = _capability(manifest)
+        provider = _provider(manifest.id, manifest.executor_ref)
+        binding = _binding(capability, provider)
+        if manifest.id not in deployed_implementations:
+            raise ValueError(f"builtin Provider implementation is missing: {manifest.id}")
+        capabilities.append(capability)
+        providers.append(provider)
+        registry_bindings.append(binding)
+    digest = content_sha256(
         {
-            "package_id": "builtin.capabilities",
-            "package_version": "2.0.0",
+            "bundle_id": "builtin.capabilities",
+            "bundle_version": 1,
             "capabilities": [item.model_dump(mode="json") for item in capabilities],
+            "providers": [item.model_dump(mode="json") for item in providers],
+            "bindings": [item.model_dump(mode="json") for item in registry_bindings],
+            "human_provider_templates": [],
         }
+    )
+    return RegistryBundle(
+        bundle_id="builtin.capabilities",
+        bundle_version=1,
+        capabilities=tuple(capabilities),
+        providers=tuple(providers),
+        bindings=tuple(registry_bindings),
+        implementations=MappingProxyType(
+            {
+                f"provider.{identifier}@1": cast(Any, implementation)
+                for identifier, implementation in deployed_implementations.items()
+            }
+        ),
+        bundle_hash=digest,
     )
 
 
-def _capability(manifest: BuiltinCapabilityDefinition) -> CapabilitySpec:
-    # The adapter is intentionally temporary within the destructive migration:
-    # it preserves all 32 public business contracts while the decorators become
-    # the sole authoring surface for new packages.
-    data = manifest.model_dump(mode="json")
-    return CapabilitySpec.model_validate(
-        {
-            "id": data["id"],
-            "version": data["version"],
-            "status": "stable",
-            "package_id": "builtin.capabilities",
-            "input_schema": data["input_schema"],
-            "output_schema": data["output_schema"],
-            "requires": data["requires"],
-            "provides": data["provides"],
-            "planning": CapabilityPlanningSpec(
-                domains=data["tags"],
-                intents=[data["display_name"], data["description"]],
-                requirement_contract=[
-                    RequirementFieldSpec(
-                        key=f"input.{key}", value_type="string", prompt=f"Please provide {key}."
-                    )
-                    for key in data["requires"]
-                ],
+def _capability(manifest: Any) -> CapabilityDefinition:
+    definition = CapabilityDefinition(
+        id=manifest.id,
+        version=1,
+        name=manifest.display_name,
+        description=manifest.description,
+        semantic_input_schema=manifest.input_schema,
+        semantic_output_schema=manifest.output_schema,
+        constraints={
+            "semantics": sorted(
+                {
+                    manifest.display_name,
+                    manifest.description,
+                    *manifest.tags,
+                    *manifest.provides,
+                }
             ),
-            "risk": CapabilityRiskProfile(side_effect="none"),
-            "provider": provider_for(manifest),
-            "content_sha256": data["content_sha256"],
-        }
+            "requires": manifest.requires,
+            "provides": manifest.provides,
+            "idempotency": manifest.idempotency,
+        },
+        content_sha256="0" * 64,
+    )
+    return definition.model_copy(
+        update={"content_sha256": resource_content_sha256(definition)}
+    )
+
+
+def _provider(capability_id: str, entrypoint: str) -> ProviderDefinition:
+    kind = (
+        ProviderKind.HTTP
+        if capability_id in _HTTP
+        else ProviderKind.MODEL
+        if capability_id in _MODEL
+        else ProviderKind.FUNCTION
+    )
+    definition = ProviderDefinition(
+        id=f"provider.{capability_id}",
+        version=1,
+        kind=kind,
+        implementation={
+            "entrypoint": entrypoint,
+            "external_transfer": kind in {ProviderKind.HTTP, ProviderKind.MODEL},
+            "allow_nested_agents": False,
+        },
+        required_executor_kind=_EXECUTOR_KIND[kind],
+        content_sha256="0" * 64,
+    )
+    return definition.model_copy(
+        update={"content_sha256": resource_content_sha256(definition)}
+    )
+
+
+def _binding(
+    capability: CapabilityDefinition, provider: ProviderDefinition
+) -> CapabilityProviderBinding:
+    definition = CapabilityProviderBinding(
+        id=f"binding.{capability.id}.{provider.kind.value.casefold()}",
+        version=1,
+        capability_ref=_ref(capability),
+        provider_ref=_ref(provider),
+        compatibility={
+            "mode": "EXACT",
+            "input_schema": capability.semantic_input_schema,
+            "standard_output_schema": capability.semantic_output_schema,
+        },
+        allowed_executor_kinds=[provider.required_executor_kind],
+        content_sha256="0" * 64,
+    )
+    return definition.model_copy(
+        update={"content_sha256": resource_content_sha256(definition)}
+    )
+
+
+def _ref(resource: CapabilityDefinition | ProviderDefinition) -> ResourceRefV5:
+    return ResourceRefV5(
+        id=resource.id,
+        version=resource.version,
+        content_sha256=resource.content_sha256,
     )

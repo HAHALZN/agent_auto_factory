@@ -1,0 +1,818 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "validator_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "validator_ref"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "ActionContract": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "data_classification": {
+          "$ref": "#/$defs/DataClassification"
+        },
+        "failure_semantics": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Failure Semantics",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "risk_tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Risk Tags",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "action.contract.v5",
+          "default": "action.contract.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "standard_output_schema": {
+          "additionalProperties": true,
+          "title": "Standard Output Schema",
+          "type": "object"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "objective",
+        "input_schema",
+        "standard_output_schema",
+        "acceptance",
+        "failure_semantics",
+        "data_classification"
+      ],
+      "title": "ActionContract",
+      "type": "object"
+    },
+    "ActionDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "$ref": "#/$defs/ActionContract"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "contract",
+        "source_message_ids"
+      ],
+      "title": "ActionDefinition",
+      "type": "object"
+    },
+    "BusinessMaturity": {
+      "enum": [
+        "DRAFT",
+        "DEFINED",
+        "VALIDATED",
+        "OPERATIONALLY_PROVEN"
+      ],
+      "title": "BusinessMaturity",
+      "type": "string"
+    },
+    "DataClassification": {
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    },
+    "EndNodeV5": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "kind": {
+          "const": "END",
+          "default": "END",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "EndNodeV5",
+      "type": "object"
+    },
+    "GoalDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Constraints",
+          "type": "array"
+        },
+        "outcome": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Outcome",
+          "type": "string"
+        },
+        "success_measures": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Success Measures",
+          "type": "array"
+        }
+      },
+      "required": [
+        "outcome",
+        "success_measures"
+      ],
+      "title": "GoalDefinition",
+      "type": "object"
+    },
+    "HumanGateNodeV5": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_schema": {
+          "additionalProperties": true,
+          "title": "Decision Schema",
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "instructions": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Instructions",
+          "type": "string"
+        },
+        "kind": {
+          "const": "HUMAN_GATE",
+          "default": "HUMAN_GATE",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "routes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Routes",
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "instructions",
+        "decision_schema",
+        "routes"
+      ],
+      "title": "HumanGateNodeV5",
+      "type": "object"
+    },
+    "JoinNodeV5": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "JOIN",
+          "default": "JOIN",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "mode": {
+          "const": "AND",
+          "default": "AND",
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "JoinNodeV5",
+      "type": "object"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    },
+    "RouterNodeV5": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "ROUTER",
+          "default": "ROUTER",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "RouterNodeV5",
+      "type": "object"
+    },
+    "StageDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "checkpoint_policy": {
+          "const": "ON_STAGE_ACCEPTED",
+          "default": "ON_STAGE_ACCEPTED",
+          "title": "Checkpoint Policy",
+          "type": "string"
+        },
+        "failure_policy": {
+          "additionalProperties": true,
+          "title": "Failure Policy",
+          "type": "object"
+        },
+        "flow": {
+          "$ref": "#/$defs/StageFlowSpec"
+        },
+        "handoff": {
+          "additionalProperties": true,
+          "title": "Handoff",
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "objective",
+        "input_schema",
+        "output_schema",
+        "acceptance",
+        "flow",
+        "source_message_ids"
+      ],
+      "title": "StageDefinition",
+      "type": "object"
+    },
+    "StageFlowEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "source_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Source Action Id",
+          "type": "string"
+        },
+        "target_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Target Action Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_action_id",
+        "target_action_id"
+      ],
+      "title": "StageFlowEdge",
+      "type": "object"
+    },
+    "StageFlowSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ActionDefinition"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Actions",
+          "type": "array"
+        },
+        "completion_action_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Completion Action Ids",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/StageFlowEdge"
+          },
+          "maxItems": 300,
+          "title": "Edges",
+          "type": "array"
+        },
+        "entry_action_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Entry Action Ids",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "stage.flow.v5",
+          "default": "stage.flow.v5",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actions",
+        "entry_action_ids",
+        "completion_action_ids"
+      ],
+      "title": "StageFlowSpec",
+      "type": "object"
+    },
+    "StageNodeV5": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "STAGE",
+          "default": "STAGE",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "stage": {
+          "$ref": "#/$defs/StageDefinition"
+        }
+      },
+      "required": [
+        "id",
+        "stage"
+      ],
+      "title": "StageNodeV5",
+      "type": "object"
+    },
+    "StartNodeV5": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "START",
+          "default": "START",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "StartNodeV5",
+      "type": "object"
+    },
+    "WorkflowControlV5": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "default": false,
+          "title": "Default",
+          "type": "boolean"
+        },
+        "expression": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expression"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route"
+        },
+        "type": {
+          "default": "SUCCESS",
+          "enum": [
+            "SUCCESS",
+            "CONDITION",
+            "HUMAN_DECISION"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "WorkflowControlV5",
+      "type": "object"
+    },
+    "WorkflowEdgeV5": {
+      "additionalProperties": false,
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/WorkflowControlV5"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "target"
+      ],
+      "title": "WorkflowEdgeV5",
+      "type": "object"
+    },
+    "WorkflowEntrypointV5": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "input_ui_schema": {
+          "additionalProperties": true,
+          "title": "Input Ui Schema",
+          "type": "object"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        },
+        "start_node": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Start Node",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start_node"
+      ],
+      "title": "WorkflowEntrypointV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "business_maturity": {
+      "$ref": "#/$defs/BusinessMaturity",
+      "default": "DRAFT"
+    },
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/WorkflowEdgeV5"
+      },
+      "maxItems": 300,
+      "minItems": 2,
+      "title": "Edges",
+      "type": "array"
+    },
+    "entrypoints": {
+      "items": {
+        "$ref": "#/$defs/WorkflowEntrypointV5"
+      },
+      "minItems": 1,
+      "title": "Entrypoints",
+      "type": "array"
+    },
+    "goal": {
+      "$ref": "#/$defs/GoalDefinition"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+    },
+    "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "nodes": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "END": "#/$defs/EndNodeV5",
+            "HUMAN_GATE": "#/$defs/HumanGateNodeV5",
+            "JOIN": "#/$defs/JoinNodeV5",
+            "ROUTER": "#/$defs/RouterNodeV5",
+            "STAGE": "#/$defs/StageNodeV5",
+            "START": "#/$defs/StartNodeV5"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/StartNodeV5"
+          },
+          {
+            "$ref": "#/$defs/EndNodeV5"
+          },
+          {
+            "$ref": "#/$defs/StageNodeV5"
+          },
+          {
+            "$ref": "#/$defs/RouterNodeV5"
+          },
+          {
+            "$ref": "#/$defs/JoinNodeV5"
+          },
+          {
+            "$ref": "#/$defs/HumanGateNodeV5"
+          }
+        ]
+      },
+      "maxItems": 100,
+      "minItems": 3,
+      "title": "Nodes",
+      "type": "array"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "workflow.graph.v5",
+      "default": "workflow.graph.v5",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "revision",
+    "name",
+    "goal",
+    "entrypoints",
+    "nodes",
+    "edges"
+  ],
+  "title": "WorkflowGraphV5",
+  "type": "object"
+}

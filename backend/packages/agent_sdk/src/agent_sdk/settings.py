@@ -47,7 +47,6 @@ class Settings(BaseSettings):
     minio_secret_key: SecretStr = SecretStr("change-me-minio")
     minio_bucket: str = "agent-factory"
     capability_worker_base_url: str = "http://localhost:18003"
-    agent_runtime_base_url: str = "http://localhost:18005"
     auth_mode: Literal["local", "oidc"] = "local"
     jwt_issuer: str = "agent-auto-factory-local"
     jwt_audience: str = "agent-auto-factory"
@@ -56,7 +55,6 @@ class Settings(BaseSettings):
     internal_jwt_ttl_seconds: int = Field(default=60, ge=1, le=60)
     oidc_issuer_url: str = ""
     oidc_client_id: str = ""
-    oidc_redirect_uri: str = "http://127.0.0.1:17700/api/v2/auth/oidc/callback"
     console_url: str = "http://127.0.0.1:17700"
     llm_base_url: str = ""
     llm_api_key: SecretStr = SecretStr("")

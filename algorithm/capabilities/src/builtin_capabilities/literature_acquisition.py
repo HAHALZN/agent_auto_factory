@@ -25,7 +25,6 @@ from agent_contracts.base import JsonObject
 from defusedxml import ElementTree  # type: ignore[import-untyped]
 from pypdf import PdfReader
 
-from builtin_capabilities.bindings import capability_binding
 from builtin_capabilities.runtime import CapabilityExecutionContext, CapabilityExecutionResult
 
 NCBI_EUTILS_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -38,7 +37,6 @@ _SAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 HttpGet = Callable[[str, float], Awaitable[tuple[bytes, str]]]
 
 
-@capability_binding("literature.keyword-plan-build")
 async def literature_keyword_plan_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -68,7 +66,6 @@ async def literature_keyword_plan_build(
     )
 
 
-@capability_binding("literature.pubmed-search")
 async def literature_pubmed_search(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -126,7 +123,6 @@ async def literature_pubmed_search(
     )
 
 
-@capability_binding("literature.pubmed-plan-select")
 async def literature_pubmed_plan_select(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -151,7 +147,6 @@ async def literature_pubmed_plan_select(
     return CapabilityExecutionResult(output={**state, "pubmed_query": dict(plan)})
 
 
-@capability_binding("literature.pubmed-fetch-metadata")
 async def literature_pubmed_fetch_metadata(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -189,7 +184,6 @@ async def literature_pubmed_fetch_metadata(
     )
 
 
-@capability_binding("literature.catalog-merge")
 async def literature_catalog_merge(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -208,7 +202,6 @@ async def literature_catalog_merge(
     )
 
 
-@capability_binding("literature.oa-resolve")
 async def literature_oa_resolve(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -258,7 +251,6 @@ async def literature_oa_resolve(
     )
 
 
-@capability_binding("literature.oa-download")
 async def literature_oa_download(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -312,7 +304,6 @@ async def literature_oa_download(
     )
 
 
-@capability_binding("literature.oa-select")
 async def literature_oa_select(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -336,7 +327,6 @@ async def literature_oa_select(
     return CapabilityExecutionResult(output={**state, "oa_candidate": dict(candidate)})
 
 
-@capability_binding("literature.pdf-validate")
 async def literature_pdf_validate(
     context: CapabilityExecutionContext,
     state: JsonObject,

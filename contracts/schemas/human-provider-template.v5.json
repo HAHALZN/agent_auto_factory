@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_contract_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "assignment_policy": {
+      "default": "SHARED_TASK_POOL",
+      "enum": [
+        "SHARED_TASK_POOL",
+        "ROLE_ROUTED",
+        "LOAD_BALANCED",
+        "DIRECT_ASSIGNMENT"
+      ],
+      "title": "Assignment Policy",
+      "type": "string"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "eligible_roles": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Eligible Roles",
+      "type": "array"
+    },
+    "escalation_policy": {
+      "additionalProperties": true,
+      "title": "Escalation Policy",
+      "type": "object"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "notification_policy": {
+      "additionalProperties": true,
+      "title": "Notification Policy",
+      "type": "object"
+    },
+    "output_ui_schema": {
+      "additionalProperties": true,
+      "title": "Output Ui Schema",
+      "type": "object"
+    },
+    "rejection_semantics": {
+      "additionalProperties": true,
+      "title": "Rejection Semantics",
+      "type": "object"
+    },
+    "revision_policy": {
+      "additionalProperties": true,
+      "title": "Revision Policy",
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "human-provider.template.v5",
+      "default": "human-provider.template.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sla_seconds": {
+      "exclusiveMinimum": 0,
+      "title": "Sla Seconds",
+      "type": "integer"
+    },
+    "task_instructions": {
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Task Instructions",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "action_contract_ref",
+    "task_instructions",
+    "eligible_roles",
+    "output_ui_schema",
+    "sla_seconds",
+    "escalation_policy",
+    "revision_policy",
+    "rejection_semantics",
+    "notification_policy",
+    "content_sha256"
+  ],
+  "title": "HumanProviderTemplate",
+  "type": "object"
+}

@@ -1,0 +1,99 @@
+{
+  "$defs": {
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "included": {
+      "title": "Included",
+      "type": "boolean"
+    },
+    "input_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "item_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Item Sha256",
+      "type": "string"
+    },
+    "output_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "provenance": {
+      "additionalProperties": true,
+      "title": "Provenance",
+      "type": "object"
+    },
+    "retention_until": {
+      "format": "date-time",
+      "title": "Retention Until",
+      "type": "string"
+    },
+    "review_status": {
+      "enum": [
+        "UNREVIEWED",
+        "IN_REVIEW",
+        "APPROVED",
+        "REJECTED",
+        "ADJUDICATED"
+      ],
+      "title": "Review Status",
+      "type": "string"
+    },
+    "source_capture_event_id": {
+      "format": "uuid",
+      "title": "Source Capture Event Id",
+      "type": "string"
+    },
+    "source_event_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Event Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "source_capture_event_id",
+    "source_event_sha256",
+    "item_sha256",
+    "input_ref",
+    "output_ref",
+    "provenance",
+    "review_status",
+    "included",
+    "retention_until"
+  ],
+  "title": "DatasetItem",
+  "type": "object"
+}

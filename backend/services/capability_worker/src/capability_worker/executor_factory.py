@@ -2,15 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from agent_contracts import ProviderKind
 from agent_sdk.settings import Settings
 from builtin_capabilities.model_resources import DEFAULT_MODEL_PROFILE
 from builtin_capabilities.runtime_adapters import ExecutorRegistry, create_executor_registry
-from builtin_capabilities.sdk import ProviderExecutorRegistry
 from model_gateway import ModelGateway
 from pydantic import SecretStr
-
-from capability_worker.providers import BuiltinBoundExecutor, builtin_executor_ref
 
 
 @dataclass(frozen=True)
@@ -45,23 +41,3 @@ def create_deployment_executor_registry(settings: Settings) -> ExecutorRegistry:
         )
     )
     return create_executor_registry(model_gateway=gateway, model_profile=profile)
-
-
-def create_deployment_provider_executor_registry(settings: Settings) -> ProviderExecutorRegistry:
-    """Register deployment-approved executors by exact version/hash reference."""
-    bindings = create_deployment_executor_registry(settings)
-    refs = [
-        builtin_executor_ref("python.async"),
-        builtin_executor_ref("http.governed"),
-        builtin_executor_ref("model.gateway"),
-        builtin_executor_ref("agent.constrained"),
-    ]
-    registry = ProviderExecutorRegistry(refs)
-    for kind, ref in (
-        (ProviderKind.FUNCTION, refs[0]),
-        (ProviderKind.HTTP, refs[1]),
-        (ProviderKind.MODEL, refs[2]),
-        (ProviderKind.AGENT, refs[3]),
-    ):
-        registry.register(BuiltinBoundExecutor(kind=kind, ref=ref, bindings=bindings))
-    return registry

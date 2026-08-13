@@ -1,0 +1,194 @@
+{
+  "$defs": {
+    "ActionExecutionStrategy": {
+      "enum": [
+        "HUMAN_PRIMARY",
+        "HUMAN_ASSISTED",
+        "AUTO_WITH_HUMAN_FALLBACK",
+        "AGENT_WITH_HUMAN_FALLBACK"
+      ],
+      "title": "ActionExecutionStrategy",
+      "type": "string"
+    },
+    "PromotionMode": {
+      "enum": [
+        "OFFLINE",
+        "SHADOW",
+        "ASSISTED",
+        "ACTIVE",
+        "DEGRADED",
+        "SUSPENDED"
+      ],
+      "title": "PromotionMode",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "allow_fallback": {
+      "default": false,
+      "title": "Allow Fallback",
+      "type": "boolean"
+    },
+    "baseline_metric_refs": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "title": "Baseline Metric Refs",
+      "type": "array"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "criteria": {
+      "additionalProperties": true,
+      "title": "Criteria",
+      "type": "object"
+    },
+    "current_binding_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "current_metric_refs": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "title": "Current Metric Refs",
+      "type": "array"
+    },
+    "dataset_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "decision": {
+      "enum": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "drift_action": {
+      "default": "NONE",
+      "enum": [
+        "NONE",
+        "DEGRADE",
+        "DEMOTE",
+        "SUSPEND"
+      ],
+      "title": "Drift Action",
+      "type": "string"
+    },
+    "from_mode": {
+      "$ref": "#/$defs/PromotionMode"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "metrics": {
+      "additionalProperties": true,
+      "title": "Metrics",
+      "type": "object"
+    },
+    "new_binding_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "new_release_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "policy_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "proposed_mode": {
+      "$ref": "#/$defs/PromotionMode"
+    },
+    "provider_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "reason_codes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reason Codes",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "promotion.evaluation.v5",
+      "default": "promotion.evaluation.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "target_strategy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActionExecutionStrategy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "id",
+    "provider_ref",
+    "current_binding_ref",
+    "dataset_ref",
+    "policy_ref",
+    "from_mode",
+    "proposed_mode",
+    "criteria",
+    "metrics",
+    "decision",
+    "content_sha256"
+  ],
+  "title": "PromotionEvaluation",
+  "type": "object"
+}

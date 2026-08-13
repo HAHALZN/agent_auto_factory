@@ -1,47 +1,41 @@
+"""V5-only locked Provider worker composition root."""
+
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
 
-from agent_contracts import InvokePackagedCapabilityRequest, PackagedCapabilityResult
-from agent_sdk.auth import AuthenticationError, InternalTokenClaims, decode_internal_token
-from agent_sdk.settings import get_settings
-from fastapi import Depends, FastAPI, Header, HTTPException
-from redis.asyncio import Redis
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
-from capability_worker.executor_factory import create_deployment_provider_executor_registry
-from capability_worker.v2 import PackagedCapabilityExecutor
+from capability_worker.shared import database
+from capability_worker.v5 import V5WorkerAPIError, worker_error_response
+from capability_worker.v5 import router as v5_router
 
-settings = get_settings()
-redis = Redis.from_url(settings.redis_url, decode_responses=True)
-packaged_executor = PackagedCapabilityExecutor(
-    create_deployment_provider_executor_registry(settings)
-)
+CONTROL_MIGRATION_HEAD = "0027_v5_foundation"
+FOUNDATION_COMMIT = "17f5d79266765bdc84a5d7f6011a23cf6560a576"
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    yield
-    await redis.aclose()
+    try:
+        yield
+    finally:
+        await database.dispose()
 
 
 app = FastAPI(
     title="Agent Auto Factory Capability Runtime",
-    version="2.0.0",
+    version="5.0.0",
     lifespan=lifespan,
 )
+app.include_router(v5_router)
 
 
-def authenticate_internal(
-    authorization: Annotated[str | None, Header()] = None,
-) -> InternalTokenClaims:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="missing internal bearer token")
-    try:
-        return decode_internal_token(authorization.removeprefix("Bearer "), settings)
-    except AuthenticationError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
+@app.exception_handler(V5WorkerAPIError)
+async def handle_v5_worker_error(_: Request, exc: V5WorkerAPIError) -> JSONResponse:
+    return worker_error_response(exc)
 
 
 @app.get("/internal/health")
@@ -52,29 +46,13 @@ async def health() -> dict[str, str]:
 @app.get("/internal/ready")
 async def ready() -> dict[str, str]:
     try:
-        if not await redis.ping():
-            raise RuntimeError("redis ping failed")
+        async with database.engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="capability runtime is not ready") from exc
-    return {"status": "ready", "service": "capability-runtime"}
-
-
-@app.post(
-    "/internal/v2/package-invocations",
-    response_model=PackagedCapabilityResult,
-)
-async def invoke_packaged_capability(
-    request: InvokePackagedCapabilityRequest,
-    claims: Annotated[InternalTokenClaims, Depends(authenticate_internal)],
-) -> PackagedCapabilityResult:
-    if str(claims.workspace_id) != request.workspace_id:
-        raise HTTPException(status_code=403, detail="workspace claim does not match request")
-    if str(claims.invocation_id) != request.invocation_id:
-        raise HTTPException(status_code=403, detail="invocation claim does not match request")
-    cache_key = f"agent-factory:v2-invocation:{request.workspace_id}:{request.invocation_id}"
-    cached = await redis.get(cache_key)
-    if cached:
-        return PackagedCapabilityResult.model_validate_json(cached)
-    result = await packaged_executor.invoke(request)
-    await redis.set(cache_key, result.model_dump_json(), ex=86_400)
-    return result
+        raise HTTPException(status_code=503, detail="capability database is not ready") from exc
+    return {
+        "status": "ready",
+        "service": "capability-runtime",
+        "foundation_commit": FOUNDATION_COMMIT,
+        "migration_head": CONTROL_MIGRATION_HEAD,
+    }

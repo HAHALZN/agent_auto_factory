@@ -1,0 +1,1850 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "validator_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "validator_ref"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "ActionContract": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "data_classification": {
+          "$ref": "#/$defs/DataClassification"
+        },
+        "failure_semantics": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Failure Semantics",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "risk_tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Risk Tags",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "action.contract.v5",
+          "default": "action.contract.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "standard_output_schema": {
+          "additionalProperties": true,
+          "title": "Standard Output Schema",
+          "type": "object"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "objective",
+        "input_schema",
+        "standard_output_schema",
+        "acceptance",
+        "failure_semantics",
+        "data_classification"
+      ],
+      "title": "ActionContract",
+      "type": "object"
+    },
+    "ActionDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "$ref": "#/$defs/ActionContract"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "contract",
+        "source_message_ids"
+      ],
+      "title": "ActionDefinition",
+      "type": "object"
+    },
+    "ActionExecution": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "attempt": {
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/V5ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": true,
+          "title": "Input",
+          "type": "object"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "action-execution.v5",
+          "default": "action-execution.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "snapshot_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "standard_output": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Standard Output"
+        },
+        "status": {
+          "$ref": "#/$defs/ActionExecutionStatus"
+        },
+        "strategy": {
+          "$ref": "#/$defs/ActionExecutionStrategy"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "validation_result": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation Result"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "run_id",
+        "stage_id",
+        "action_id",
+        "snapshot_ref",
+        "strategy",
+        "status",
+        "version",
+        "attempt",
+        "input",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "ActionExecution",
+      "type": "object"
+    },
+    "ActionExecutionStatus": {
+      "enum": [
+        "PENDING",
+        "RESOLVING",
+        "RUNNING",
+        "WAITING_FOR_HUMAN",
+        "VALIDATING",
+        "COMPLETED",
+        "NEEDS_REVISION",
+        "FAILED",
+        "ESCALATED",
+        "CANCELLED"
+      ],
+      "title": "ActionExecutionStatus",
+      "type": "string"
+    },
+    "ActionExecutionStrategy": {
+      "enum": [
+        "HUMAN_PRIMARY",
+        "HUMAN_ASSISTED",
+        "AUTO_WITH_HUMAN_FALLBACK",
+        "AGENT_WITH_HUMAN_FALLBACK"
+      ],
+      "title": "ActionExecutionStrategy",
+      "type": "string"
+    },
+    "DataClassification": {
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    },
+    "GovernanceDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "action_execution_id": {
+          "format": "uuid",
+          "title": "Action Execution Id",
+          "type": "string"
+        },
+        "candidate_ordinal": {
+          "minimum": 0,
+          "title": "Candidate Ordinal",
+          "type": "integer"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "decided_at": {
+          "format": "date-time",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "evaluated_facts": {
+          "additionalProperties": true,
+          "title": "Evaluated Facts",
+          "type": "object"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/GovernanceOutcome"
+        },
+        "policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "provider_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "reason_codes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Reason Codes",
+          "type": "array"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "governance.decision.v5",
+          "default": "governance.decision.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "run_id",
+        "action_execution_id",
+        "candidate_ordinal",
+        "provider_ref",
+        "policy_ref",
+        "outcome",
+        "reason_codes",
+        "evaluated_facts",
+        "decided_at",
+        "content_sha256"
+      ],
+      "title": "GovernanceDecision",
+      "type": "object"
+    },
+    "GovernanceOutcome": {
+      "enum": [
+        "ALLOWED",
+        "DENIED"
+      ],
+      "title": "GovernanceOutcome",
+      "type": "string"
+    },
+    "HumanGateExecutionPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_schema": {
+          "additionalProperties": true,
+          "title": "Decision Schema",
+          "type": "object"
+        },
+        "gate_id": {
+          "title": "Gate Id",
+          "type": "string"
+        },
+        "instructions": {
+          "title": "Instructions",
+          "type": "string"
+        },
+        "routes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Routes",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gate_id",
+        "title",
+        "instructions",
+        "decision_schema",
+        "routes"
+      ],
+      "title": "HumanGateExecutionPlan",
+      "type": "object"
+    },
+    "HumanTaskKind": {
+      "enum": [
+        "ACTION_WORK",
+        "GATE_DECISION"
+      ],
+      "title": "HumanTaskKind",
+      "type": "string"
+    },
+    "HumanTaskStatus": {
+      "enum": [
+        "PENDING",
+        "AVAILABLE",
+        "ASSIGNED",
+        "CLAIMED",
+        "SUBMITTED",
+        "NEEDS_REVISION",
+        "COMPLETED",
+        "ESCALATED",
+        "CANCELLED"
+      ],
+      "title": "HumanTaskStatus",
+      "type": "string"
+    },
+    "HumanTaskV5": {
+      "additionalProperties": false,
+      "properties": {
+        "action_execution_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Execution Id"
+        },
+        "action_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Id"
+        },
+        "assigned_to": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assigned To"
+        },
+        "claimed_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Claimed By"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "deadline_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline At"
+        },
+        "gate_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gate Id"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/HumanTaskKind"
+        },
+        "request": {
+          "additionalProperties": true,
+          "title": "Request",
+          "type": "object"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "human-task.v5",
+          "default": "human-task.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/HumanTaskStatus"
+        },
+        "submission": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Submission"
+        },
+        "template_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "validation_errors": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Validation Errors",
+          "type": "array"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "run_id",
+        "stage_id",
+        "kind",
+        "request",
+        "status",
+        "version",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "HumanTaskV5",
+      "type": "object"
+    },
+    "Invocation": {
+      "additionalProperties": false,
+      "properties": {
+        "action_execution_id": {
+          "format": "uuid",
+          "title": "Action Execution Id",
+          "type": "string"
+        },
+        "attempt": {
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "attempts": {
+          "minimum": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "available_at": {
+          "format": "date-time",
+          "title": "Available At",
+          "type": "string"
+        },
+        "candidate_ordinal": {
+          "minimum": 0,
+          "title": "Candidate Ordinal",
+          "type": "integer"
+        },
+        "claimed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Claimed By"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/V5ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "executor_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "governance_decision_id": {
+          "format": "uuid",
+          "title": "Governance Decision Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "lease_expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lease Expires At"
+        },
+        "output_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Sha256"
+        },
+        "provider_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "request_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Sha256",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result"
+        },
+        "schema_version": {
+          "const": "invocation.v5",
+          "default": "invocation.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "$ref": "#/$defs/InvocationStatus"
+        }
+      },
+      "required": [
+        "id",
+        "action_execution_id",
+        "candidate_ordinal",
+        "attempt",
+        "provider_ref",
+        "executor_ref",
+        "governance_decision_id",
+        "idempotency_key",
+        "request_sha256",
+        "status",
+        "attempts",
+        "available_at",
+        "input_sha256"
+      ],
+      "title": "Invocation",
+      "type": "object"
+    },
+    "InvocationStatus": {
+      "enum": [
+        "PENDING",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "DENIED",
+        "CANCELLED"
+      ],
+      "title": "InvocationStatus",
+      "type": "string"
+    },
+    "ProcessCaptureEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "action_execution_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Execution Id"
+        },
+        "binding_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "consent_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "data_classification": {
+          "$ref": "#/$defs/DataClassification"
+        },
+        "dataset_eligible": {
+          "default": false,
+          "title": "Dataset Eligible",
+          "type": "boolean"
+        },
+        "end_to_end_duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End To End Duration Ms"
+        },
+        "escalation": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Escalation"
+        },
+        "event_name": {
+          "$ref": "#/$defs/V5EventName"
+        },
+        "evidence_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRefV5"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "fallback_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fallback Reason"
+        },
+        "handoff": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handoff"
+        },
+        "human_edit_summary": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Human Edit Summary"
+        },
+        "human_template_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_summary": {
+          "additionalProperties": true,
+          "title": "Input Summary",
+          "type": "object"
+        },
+        "interruption": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interruption"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "output_summary": {
+          "additionalProperties": true,
+          "title": "Output Summary",
+          "type": "object"
+        },
+        "provider_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "queue_duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Queue Duration Ms"
+        },
+        "redaction_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "rejection_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rejection Reason"
+        },
+        "retention_until": {
+          "format": "date-time",
+          "title": "Retention Until",
+          "type": "string"
+        },
+        "revision_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Revision Count",
+          "type": "integer"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "process-capture.event.v5",
+          "default": "process-capture.event.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "snapshot_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "source_event_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Source Event Id",
+          "type": "string"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "suggestion_summary": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suggestion Summary"
+        },
+        "validation_errors": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Validation Errors",
+          "type": "array"
+        },
+        "work_duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Work Duration Ms"
+        },
+        "workflow_revision_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "run_id",
+        "event_name",
+        "sequence",
+        "source_event_id",
+        "workflow_revision_ref",
+        "stage_id",
+        "action_contract_ref",
+        "snapshot_ref",
+        "input_summary",
+        "output_summary",
+        "data_classification",
+        "purpose",
+        "consent_policy_ref",
+        "redaction_policy_ref",
+        "occurred_at",
+        "retention_until",
+        "content_sha256"
+      ],
+      "title": "ProcessCaptureEvent",
+      "type": "object"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    },
+    "RuntimeEventV5": {
+      "additionalProperties": false,
+      "properties": {
+        "aggregate_id": {
+          "format": "uuid",
+          "title": "Aggregate Id",
+          "type": "string"
+        },
+        "aggregate_type": {
+          "enum": [
+            "WORKFLOW",
+            "BUILD_CANDIDATE",
+            "RELEASE",
+            "RUN",
+            "ACTION_EXECUTION",
+            "INVOCATION",
+            "HUMAN_TASK",
+            "CAPABILITY_GAP",
+            "DATASET",
+            "PROMOTION"
+          ],
+          "title": "Aggregate Type",
+          "type": "string"
+        },
+        "event_name": {
+          "$ref": "#/$defs/V5EventName"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "schema_version": {
+          "const": "runtime-event.v5",
+          "default": "runtime-event.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "source_event_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Source Event Id",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "aggregate_type",
+        "aggregate_id",
+        "event_name",
+        "sequence",
+        "source_event_id",
+        "payload",
+        "occurred_at"
+      ],
+      "title": "RuntimeEventV5",
+      "type": "object"
+    },
+    "StageCheckpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "output_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRefV5"
+          },
+          "title": "Output Refs",
+          "type": "array"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "stage-checkpoint.v5",
+          "default": "stage-checkpoint.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "snapshot_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "state": {
+          "additionalProperties": true,
+          "title": "State",
+          "type": "object"
+        },
+        "validator_result": {
+          "additionalProperties": true,
+          "title": "Validator Result",
+          "type": "object"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "run_id",
+        "stage_id",
+        "sequence",
+        "snapshot_ref",
+        "state",
+        "output_refs",
+        "validator_result",
+        "content_sha256",
+        "created_at"
+      ],
+      "title": "StageCheckpoint",
+      "type": "object"
+    },
+    "StageDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "checkpoint_policy": {
+          "const": "ON_STAGE_ACCEPTED",
+          "default": "ON_STAGE_ACCEPTED",
+          "title": "Checkpoint Policy",
+          "type": "string"
+        },
+        "failure_policy": {
+          "additionalProperties": true,
+          "title": "Failure Policy",
+          "type": "object"
+        },
+        "flow": {
+          "$ref": "#/$defs/StageFlowSpec"
+        },
+        "handoff": {
+          "additionalProperties": true,
+          "title": "Handoff",
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "output_schema": {
+          "additionalProperties": true,
+          "title": "Output Schema",
+          "type": "object"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "objective",
+        "input_schema",
+        "output_schema",
+        "acceptance",
+        "flow",
+        "source_message_ids"
+      ],
+      "title": "StageDefinition",
+      "type": "object"
+    },
+    "StageFlowEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "source_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Source Action Id",
+          "type": "string"
+        },
+        "target_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Target Action Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_action_id",
+        "target_action_id"
+      ],
+      "title": "StageFlowEdge",
+      "type": "object"
+    },
+    "StageFlowSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ActionDefinition"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Actions",
+          "type": "array"
+        },
+        "completion_action_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Completion Action Ids",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/StageFlowEdge"
+          },
+          "maxItems": 300,
+          "title": "Edges",
+          "type": "array"
+        },
+        "entry_action_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Entry Action Ids",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "stage.flow.v5",
+          "default": "stage.flow.v5",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actions",
+        "entry_action_ids",
+        "completion_action_ids"
+      ],
+      "title": "StageFlowSpec",
+      "type": "object"
+    },
+    "V5ErrorCode": {
+      "enum": [
+        "FOUNDATION_BEHAVIOR_NOT_IMPLEMENTED",
+        "UNSUPPORTED_WORKFLOW_VERSION",
+        "INVALID_CONTRACT",
+        "INVALID_PATCH",
+        "STALE_REVISION",
+        "HASH_MISMATCH",
+        "CONFLICT",
+        "NOT_FOUND",
+        "FORBIDDEN",
+        "POLICY_BLOCKED",
+        "VALIDATION_FAILED",
+        "IDEMPOTENCY_CONFLICT",
+        "INVALID_STATE_TRANSITION",
+        "SNAPSHOT_MISMATCH"
+      ],
+      "title": "V5ErrorCode",
+      "type": "string"
+    },
+    "V5ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/V5ErrorCode"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "V5ErrorDetail",
+      "type": "object"
+    },
+    "V5EventName": {
+      "enum": [
+        "v5.workflow.patch.proposed",
+        "v5.workflow.patch.validated",
+        "v5.workflow.patch.confirmed",
+        "v5.workflow.patch.rejected",
+        "v5.workflow.revision.created",
+        "v5.build_candidate.created",
+        "v5.build_candidate.confirmed",
+        "v5.release.published",
+        "v5.run.created",
+        "v5.run.started",
+        "v5.run.completed",
+        "v5.run.failed",
+        "v5.run.cancelled",
+        "v5.action_execution.started",
+        "v5.action_execution.waiting_for_human",
+        "v5.action_execution.validating",
+        "v5.action_execution.completed",
+        "v5.action_execution.needs_revision",
+        "v5.action_execution.failed",
+        "v5.invocation.started",
+        "v5.invocation.completed",
+        "v5.invocation.failed",
+        "v5.human_task.created",
+        "v5.human_task.claimed",
+        "v5.human_task.submitted",
+        "v5.human_task.completed",
+        "v5.human_task.escalated",
+        "v5.stage_checkpoint.created",
+        "v5.governance.decision.recorded",
+        "v5.capability_gap.opened",
+        "v5.capability_gap.closed",
+        "v5.process_capture.recorded",
+        "v5.dataset.item.reviewed",
+        "v5.promotion.evaluated"
+      ],
+      "title": "V5EventName",
+      "type": "string"
+    },
+    "WorkflowRunV5View": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/V5ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": true,
+          "title": "Input",
+          "type": "object"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "release_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "schema_version": {
+          "const": "workflow-run.v5",
+          "default": "workflow-run.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "snapshot_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "PENDING",
+            "RUNNING",
+            "WAITING_FOR_HUMAN",
+            "COMPLETED",
+            "FAILED",
+            "CANCELLED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "trace_id": {
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "release_ref",
+        "snapshot_ref",
+        "version",
+        "status",
+        "input",
+        "trace_id",
+        "created_at"
+      ],
+      "title": "WorkflowRunV5View",
+      "type": "object"
+    },
+    "WorkflowTopologySnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "minItems": 2,
+          "title": "Edges",
+          "type": "array"
+        },
+        "entrypoint_id": {
+          "title": "Entrypoint Id",
+          "type": "string"
+        },
+        "human_gates": {
+          "items": {
+            "$ref": "#/$defs/HumanGateExecutionPlan"
+          },
+          "title": "Human Gates",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "minItems": 3,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/StageDefinition"
+          },
+          "minItems": 1,
+          "title": "Stages",
+          "type": "array"
+        },
+        "start_node_id": {
+          "title": "Start Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entrypoint_id",
+        "start_node_id",
+        "nodes",
+        "edges",
+        "stages"
+      ],
+      "title": "WorkflowTopologySnapshot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_executions": {
+      "items": {
+        "$ref": "#/$defs/ActionExecution"
+      },
+      "title": "Action Executions",
+      "type": "array"
+    },
+    "checkpoints": {
+      "items": {
+        "$ref": "#/$defs/StageCheckpoint"
+      },
+      "title": "Checkpoints",
+      "type": "array"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/RuntimeEventV5"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "governance_decisions": {
+      "items": {
+        "$ref": "#/$defs/GovernanceDecision"
+      },
+      "title": "Governance Decisions",
+      "type": "array"
+    },
+    "human_tasks": {
+      "items": {
+        "$ref": "#/$defs/HumanTaskV5"
+      },
+      "title": "Human Tasks",
+      "type": "array"
+    },
+    "invocations": {
+      "items": {
+        "$ref": "#/$defs/Invocation"
+      },
+      "title": "Invocations",
+      "type": "array"
+    },
+    "next_event_sequence": {
+      "title": "Next Event Sequence",
+      "type": "integer"
+    },
+    "process_capture_events": {
+      "items": {
+        "$ref": "#/$defs/ProcessCaptureEvent"
+      },
+      "title": "Process Capture Events",
+      "type": "array"
+    },
+    "run": {
+      "$ref": "#/$defs/WorkflowRunV5View"
+    },
+    "snapshot_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "workflow_topology": {
+      "$ref": "#/$defs/WorkflowTopologySnapshot"
+    }
+  },
+  "required": [
+    "run",
+    "snapshot_ref",
+    "workflow_topology",
+    "action_executions",
+    "invocations",
+    "human_tasks",
+    "checkpoints",
+    "governance_decisions",
+    "process_capture_events",
+    "events",
+    "next_event_sequence"
+  ],
+  "title": "RuntimeDebuggerV5View",
+  "type": "object"
+}

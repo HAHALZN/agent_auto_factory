@@ -22,7 +22,6 @@ x-app: &app
     MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change-me-minio}
     MINIO_BUCKET: ${MINIO_BUCKET:-agent-factory}
     CAPABILITY_WORKER_BASE_URL: http://capability-worker:8000
-    AGENT_RUNTIME_BASE_URL: ${AGENT_RUNTIME_BASE_URL:-http://agent-runtime:8000}
     ALGORITHM_SERVICE_BASE_URL: http://algorithm-api:8000
     RUNTIME_SERVICE_BASE_URL: http://runtime-api:8000
     ALGORITHM_SERVICE_AUDIENCE: ${ALGORITHM_SERVICE_AUDIENCE:-algorithm-api}
@@ -32,7 +31,6 @@ x-app: &app
     SERVICE_JWT_PUBLIC_KEY: ${BUSINESS_JWT_PUBLIC_KEY:-}
     SERVICE_JWT_DEVELOPMENT_SECRET: ${SERVICE_JWT_DEVELOPMENT_SECRET:-change-me-development-service-signing-key-at-least-32-bytes}
     JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-development-signing-key-at-least-32-bytes}
-    OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://${PUBLIC_HOST_IP:-127.0.0.1}:17700/api/v2/auth/oidc/callback}
     CONSOLE_URL: ${CONSOLE_URL:-http://${PUBLIC_HOST_IP:-127.0.0.1}:17700}
     AGENT_LIFECYCLE_ENABLED: ${AGENT_LIFECYCLE_ENABLED:-true}
   restart: unless-stopped
@@ -161,10 +159,10 @@ services:
       database-init:
         condition: service_completed_successfully
 
-  v4-data-reset:
+  v5-data-reset:
     <<: *app
     profiles: ["maintenance"]
-    command: python -m backend.scripts.reset_hybrid_v4_data
+    command: python -m backend.scripts.v5_data_reset --execute
     environment:
       <<: *app-environment
       APP_ENV: ${APP_ENV:-development}
@@ -177,20 +175,6 @@ services:
         condition: service_completed_successfully
       minio:
         condition: service_healthy
-
-  provider-execution-upgrade:
-    <<: *app
-    profiles: ["maintenance"]
-    command: python -m backend.scripts.upgrade_provider_execution
-    environment:
-      <<: *app-environment
-      APP_ENV: ${APP_ENV:-development}
-      MAINTENANCE_WINDOW:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
-    restart: "no"
-    depends_on:
-      database-init:
-        condition: service_completed_successfully
 
   algorithm-api:
     <<: *algorithm
@@ -220,6 +204,8 @@ services:
     environment:
       <<: *app-environment
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
+      CONTROL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agent_factory_migrator}:${POSTGRES_PASSWORD:-change-me-migrator}@postgres:5432/${POSTGRES_DB:-agent_factory}
+      ALGORITHM_DATABASE_URL: postgresql+asyncpg://algorithm_service:${ALGORITHM_DB_PASSWORD:-change-me-algorithm}@postgres:5432/${ALGORITHM_DB:-agent_factory_algorithm}
     restart: "no"
     depends_on:
       migrate:
@@ -279,34 +265,10 @@ services:
       retries: 20
       start_period: 30s
     depends_on:
-      capability-worker:
-        condition: service_healthy
-
-  agent-runtime:
-    <<: *app
-    profiles: ["llm"]
-    init: true
-    command: uvicorn agent_runtime_service.main:app --host 0.0.0.0 --port 8000
-    environment:
-      <<: *app-environment
-      LLM_BASE_URL: ${LLM_BASE_URL:-}
-      LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-}
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()",
-        ]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 30s
-    depends_on:
       migrate:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
 
   capability-worker:
     <<: *app
@@ -333,19 +295,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
-
-  agent-compiler:
-    <<: *app
-    init: true
-    command: python -m agent_compiler.main
-    environment:
-      <<: *app-environment
-      WORKER_DATABASE_URL: postgresql+asyncpg://worker_service:${WORKER_DB_PASSWORD:-change-me-worker}@postgres:5432/${POSTGRES_DB:-agent_factory}
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
       minio:
         condition: service_healthy
 

@@ -1,0 +1,184 @@
+{
+  "$defs": {
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    },
+    "V5ErrorCode": {
+      "enum": [
+        "FOUNDATION_BEHAVIOR_NOT_IMPLEMENTED",
+        "UNSUPPORTED_WORKFLOW_VERSION",
+        "INVALID_CONTRACT",
+        "INVALID_PATCH",
+        "STALE_REVISION",
+        "HASH_MISMATCH",
+        "CONFLICT",
+        "NOT_FOUND",
+        "FORBIDDEN",
+        "POLICY_BLOCKED",
+        "VALIDATION_FAILED",
+        "IDEMPOTENCY_CONFLICT",
+        "INVALID_STATE_TRANSITION",
+        "SNAPSHOT_MISMATCH"
+      ],
+      "title": "V5ErrorCode",
+      "type": "string"
+    },
+    "V5ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/V5ErrorCode"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "V5ErrorDetail",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "attempts": {
+      "minimum": 0,
+      "title": "Attempts",
+      "type": "integer"
+    },
+    "available_at": {
+      "format": "date-time",
+      "title": "Available At",
+      "type": "string"
+    },
+    "build_candidate_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "claimed_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Claimed By"
+    },
+    "compiler_version": {
+      "title": "Compiler Version",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/V5ErrorDetail"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "lease_expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lease Expires At"
+    },
+    "requested_version": {
+      "title": "Requested Version",
+      "type": "integer"
+    },
+    "result_release_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result Release Id"
+    },
+    "status": {
+      "enum": [
+        "PENDING",
+        "PROCESSING",
+        "SUCCEEDED",
+        "FAILED"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "workflow_revision_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    }
+  },
+  "required": [
+    "id",
+    "workflow_revision_ref",
+    "build_candidate_ref",
+    "requested_version",
+    "compiler_version",
+    "status",
+    "attempts",
+    "available_at"
+  ],
+  "title": "WorkflowCompileJobViewV5",
+  "type": "object"
+}

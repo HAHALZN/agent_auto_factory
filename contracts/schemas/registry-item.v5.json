@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "latest_version": {
+      "minimum": 1,
+      "title": "Latest Version",
+      "type": "integer"
+    },
+    "resource_id": {
+      "title": "Resource Id",
+      "type": "string"
+    },
+    "resource_type": {
+      "enum": [
+        "CAPABILITY",
+        "PROVIDER",
+        "BINDING",
+        "EXECUTOR",
+        "HUMAN_TEMPLATE"
+      ],
+      "title": "Resource Type",
+      "type": "string"
+    },
+    "versions": {
+      "items": {
+        "$ref": "#/$defs/ResourceRefV5"
+      },
+      "minItems": 1,
+      "title": "Versions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "resource_type",
+    "resource_id",
+    "latest_version",
+    "versions"
+  ],
+  "title": "RegistryItemV5",
+  "type": "object"
+}

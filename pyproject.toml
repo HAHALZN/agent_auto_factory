@@ -9,7 +9,6 @@ dependencies = [
   "alembic>=1.14,<2",
   "algorithm-api",
   "algorithm-core",
-  "algorithm-runtime-engine",
   "workflow-core",
   "builtin-capabilities",
   "evaluation-engine",
@@ -17,8 +16,6 @@ dependencies = [
   "control-api",
   "runtime-api",
   "capability-worker",
-  "agent-compiler",
-  "agent-runtime",
 ]
 
 [project.optional-dependencies]
@@ -49,13 +46,17 @@ members = [
   "algorithm/services/*",
   "algorithm/workers/*",
 ]
+exclude = [
+  "algorithm/runtime_engine",
+  "backend/services/agent_runtime",
+  "backend/workers/agent_compiler",
+]
 
 [tool.uv.sources]
 agent-contracts = { workspace = true }
 agent-sdk = { workspace = true }
 algorithm-api = { workspace = true }
 algorithm-core = { workspace = true }
-algorithm-runtime-engine = { workspace = true }
 workflow-core = { workspace = true }
 builtin-capabilities = { workspace = true }
 evaluation-engine = { workspace = true }
@@ -63,8 +64,6 @@ model-gateway = { workspace = true }
 control-api = { workspace = true }
 runtime-api = { workspace = true }
 capability-worker = { workspace = true }
-agent-compiler = { workspace = true }
-agent-runtime = { workspace = true }
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
@@ -81,15 +80,12 @@ pythonpath = [
   "algorithm/core/src",
   "algorithm/evaluation_engine/src",
   "algorithm/model_gateway/src",
-  "algorithm/runtime_engine/src",
   "algorithm/workflow_core/src",
   "algorithm/services/algorithm_api/src",
   "backend/packages/agent_sdk/src",
   "backend/services/control_api/src",
   "backend/services/runtime_api/src",
   "backend/services/capability_worker/src",
-  "backend/services/agent_runtime/src",
-  "backend/workers/agent_compiler/src",
 ]
 markers = [
   "integration: requires infrastructure services",
@@ -120,7 +116,6 @@ packages = [
   "agent_sdk",
   "algorithm_api",
   "algorithm_core",
-  "algorithm_runtime_engine",
   "workflow_core",
   "builtin_capabilities",
   "evaluation_engine",
@@ -128,5 +123,4 @@ packages = [
   "control_api",
   "runtime_api",
   "capability_worker",
-  "agent_compiler",
 ]

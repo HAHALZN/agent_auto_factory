@@ -14,7 +14,6 @@ from agent_contracts import (
 )
 from agent_contracts.base import JsonObject
 
-from builtin_capabilities.bindings import capability_binding
 from builtin_capabilities.runtime import CapabilityExecutionContext, CapabilityExecutionResult
 
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_+.-]{1,}|[\u4e00-\u9fff]{2,}")
@@ -38,7 +37,6 @@ _STOPWORDS = frozenset(
 )
 
 
-@capability_binding("literature.catalog-query")
 async def literature_catalog_query(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -73,7 +71,6 @@ async def literature_catalog_query(
     )
 
 
-@capability_binding("literature.record-select")
 async def literature_record_select(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -100,7 +97,6 @@ async def literature_record_select(
     )
 
 
-@capability_binding("literature.fulltext-resolve")
 async def literature_fulltext_resolve(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -137,7 +133,6 @@ async def literature_fulltext_resolve(
     )
 
 
-@capability_binding("literature.evidence-retrieve")
 async def literature_evidence_retrieve(
     context: CapabilityExecutionContext,
     state: JsonObject,

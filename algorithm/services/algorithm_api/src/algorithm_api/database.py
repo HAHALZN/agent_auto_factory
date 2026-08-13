@@ -1,6 +1,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import UUID
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -15,9 +17,14 @@ class AlgorithmDatabase:
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
     @asynccontextmanager
-    async def session(self) -> AsyncIterator[AsyncSession]:
+    async def session(self, *, workspace_id: UUID | None = None) -> AsyncIterator[AsyncSession]:
         async with self.sessions() as session:
             async with session.begin():
+                if workspace_id is not None:
+                    await session.execute(
+                        text("SELECT set_config('app.workspace_id', :workspace_id, true)"),
+                        {"workspace_id": str(workspace_id)},
+                    )
                 yield session
 
     async def dispose(self) -> None:

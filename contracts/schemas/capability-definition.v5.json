@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "constraints": {
+      "additionalProperties": true,
+      "title": "Constraints",
+      "type": "object"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "capability.definition.v5",
+      "default": "capability.definition.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "semantic_input_schema": {
+      "additionalProperties": true,
+      "title": "Semantic Input Schema",
+      "type": "object"
+    },
+    "semantic_output_schema": {
+      "additionalProperties": true,
+      "title": "Semantic Output Schema",
+      "type": "object"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "name",
+    "description",
+    "semantic_input_schema",
+    "semantic_output_schema",
+    "content_sha256"
+  ],
+  "title": "CapabilityDefinition",
+  "type": "object"
+}

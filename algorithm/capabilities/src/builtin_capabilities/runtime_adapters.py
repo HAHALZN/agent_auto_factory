@@ -8,12 +8,7 @@ from agent_contracts.base import JsonObject
 from jsonschema import Draft202012Validator
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 
-# Import modules for their package-scoped decorator declarations.  The aliases
-# deliberately are not otherwise referenced.
-from builtin_capabilities import files as _files  # noqa: F401
-from builtin_capabilities import literature as _literature  # noqa: F401
-from builtin_capabilities import literature_acquisition as _literature_acquisition  # noqa: F401
-from builtin_capabilities.bindings import bindings, capability_binding
+from builtin_capabilities.implementations import implementations
 from builtin_capabilities.paper import (
     paper_chunk_understand,
     paper_knowledge_build,
@@ -92,8 +87,10 @@ class ExecutorRegistry:
         except KeyError as exc:
             raise KeyError(f"unknown executor: {name}") from exc
 
+    def identifiers(self) -> tuple[str, ...]:
+        return tuple(sorted(self._executors))
 
-@capability_binding("llm.structured-generate")
+
 async def structured_generate(state: JsonObject) -> JsonObject:
     return _structured_fallback(state, reason="model_not_configured")
 
@@ -153,7 +150,6 @@ def _structured_fallback(state: JsonObject, *, reason: str) -> JsonObject:
     }
 
 
-@capability_binding("evaluation.schema-validity")
 async def evaluate_schema_validity(state: JsonObject) -> JsonObject:
     schema = state.get("schema")
     if not isinstance(schema, dict):
@@ -167,7 +163,6 @@ async def evaluate_schema_validity(state: JsonObject) -> JsonObject:
     }
 
 
-@capability_binding("evaluation.rule-assertion")
 async def evaluate_rule_assertions(state: JsonObject) -> JsonObject:
     candidate = state.get("candidate")
     assertions = state.get("assertions")
@@ -219,7 +214,7 @@ def create_executor_registry(
         "paper.knowledge-build",
         "paper.synthesize",
     }
-    for capability_id, binding in bindings().items():
+    for capability_id, binding in implementations().items():
         if model_gateway is not None and capability_id in model_bindings:
             continue
         registry.register(capability_id, binding)
@@ -240,84 +235,66 @@ def create_executor_registry(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return cast(
-                CapabilityExecutionResult,
-                await paper_chunk_understand(
-                    context,
-                    state,
-                    gateway=model_gateway,
-                    profile=model_profile,
-                ),
+            return await paper_chunk_understand(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
             )
 
         async def configured_section_analyze(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return cast(
-                CapabilityExecutionResult,
-                await paper_section_analyze(
-                    context,
-                    state,
-                    gateway=model_gateway,
-                    profile=model_profile,
-                ),
+            return await paper_section_analyze(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
             )
 
         async def configured_relation_analyze(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return cast(
-                CapabilityExecutionResult,
-                await paper_relation_analyze(
-                    context,
-                    state,
-                    gateway=model_gateway,
-                    profile=model_profile,
-                ),
+            return await paper_relation_analyze(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
             )
 
         async def configured_section_synthesize(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return cast(
-                CapabilityExecutionResult,
-                await paper_section_synthesize(
-                    context,
-                    state,
-                    gateway=model_gateway,
-                    profile=model_profile,
-                ),
+            return await paper_section_synthesize(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
             )
 
         async def configured_knowledge_build(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return cast(
-                CapabilityExecutionResult,
-                await paper_knowledge_build(
-                    context,
-                    state,
-                    gateway=model_gateway,
-                    profile=model_profile,
-                ),
+            return await paper_knowledge_build(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
             )
 
         async def configured_synthesize(
             context: CapabilityExecutionContext,
             state: JsonObject,
         ) -> CapabilityExecutionResult:
-            return cast(
-                CapabilityExecutionResult,
-                await paper_synthesize(
-                    context,
-                    state,
-                    gateway=model_gateway,
-                    profile=model_profile,
-                ),
+            return await paper_synthesize(
+                context,
+                state,
+                gateway=model_gateway,
+                profile=model_profile,
             )
 
         registry.register("paper.chunk-understand", configured_chunk_understand)

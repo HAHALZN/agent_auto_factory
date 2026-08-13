@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_contract_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "binding_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "dataset_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "dimensions": {
+      "additionalProperties": true,
+      "title": "Dimensions",
+      "type": "object"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "metric_name": {
+      "title": "Metric Name",
+      "type": "string"
+    },
+    "metric_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Metric Value"
+    },
+    "provider_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "sample_count": {
+      "minimum": 0,
+      "title": "Sample Count",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "process-metric.observation.v5",
+      "default": "process-metric.observation.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "snapshot_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "stage_id": {
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "window_end": {
+      "format": "date-time",
+      "title": "Window End",
+      "type": "string"
+    },
+    "window_start": {
+      "format": "date-time",
+      "title": "Window Start",
+      "type": "string"
+    },
+    "window_version": {
+      "minimum": 1,
+      "title": "Window Version",
+      "type": "integer"
+    },
+    "workflow_revision_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    }
+  },
+  "required": [
+    "id",
+    "workflow_revision_ref",
+    "stage_id",
+    "snapshot_ref",
+    "window_version",
+    "metric_name",
+    "sample_count",
+    "dimensions",
+    "window_start",
+    "window_end",
+    "content_sha256"
+  ],
+  "title": "ProcessMetricObservation",
+  "type": "object"
+}

@@ -6,13 +6,12 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from agent_contracts.base import JsonObject, SemanticVersion, Sha256, StrictModel, content_sha256
+from agent_contracts.base import JsonObject, SemanticVersion, Sha256, StrictModel
 from agent_contracts.execution import (
     BusinessStageSpec,
     HumanTaskRequest,
     StageFailureCategory,
 )
-from agent_contracts.providers import AutomatedProviderSpec, ProviderBudget
 from agent_contracts.v4 import DecisionBundle, GraphCandidateView, WorkflowGraphV4
 
 
@@ -190,39 +189,8 @@ class CapabilitySpec(StrictModel):
     planning: CapabilityPlanningSpec
     risk: CapabilityRiskProfile
     package_id: str
-    provider: AutomatedProviderSpec
     content_sha256: Sha256 | None = None
     display: dict[str, JsonObject] = Field(default_factory=dict)
-
-    @model_validator(mode="before")
-    @classmethod
-    def migrate_legacy_entrypoint(cls, value: object) -> object:
-        """Read old persisted package records during the one-time upgrade only.
-
-        The wire schema exposes no legacy runtime field.  This adapter permits
-        the reset/recompile tool to load pre-upgrade records long enough to
-        create the replacement snapshot.
-        """
-        if not isinstance(value, dict):
-            return value
-        payload = dict(value)
-        entrypoint = payload.pop("runtime_entrypoint", None)
-        payload.pop("kind", None)
-        payload.pop("runtime_compatibility", None)
-        if "provider" not in payload:
-            binding = entrypoint or str(payload.get("id") or "legacy.binding")
-            payload["provider"] = {
-                "kind": "function",
-                "executor_ref": {
-                    "id": "python.async",
-                    "version": "1.0.0",
-                    "content_sha256": content_sha256({"executor": "python.async@1.0.0"}),
-                },
-                "binding_ref": binding,
-                "idempotency": "inherent",
-                "budget": ProviderBudget().model_dump(mode="json"),
-            }
-        return payload
 
 
 class SkillSpec(StrictModel):

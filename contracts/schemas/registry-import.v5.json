@@ -1,0 +1,386 @@
+{
+  "$defs": {
+    "CapabilityDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints": {
+          "additionalProperties": true,
+          "title": "Constraints",
+          "type": "object"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "capability.definition.v5",
+          "default": "capability.definition.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "semantic_input_schema": {
+          "additionalProperties": true,
+          "title": "Semantic Input Schema",
+          "type": "object"
+        },
+        "semantic_output_schema": {
+          "additionalProperties": true,
+          "title": "Semantic Output Schema",
+          "type": "object"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "description",
+        "semantic_input_schema",
+        "semantic_output_schema",
+        "content_sha256"
+      ],
+      "title": "CapabilityDefinition",
+      "type": "object"
+    },
+    "CapabilityProviderBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_executor_kinds": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowed Executor Kinds",
+          "type": "array"
+        },
+        "capability_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "compatibility": {
+          "additionalProperties": true,
+          "title": "Compatibility",
+          "type": "object"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "input_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "output_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "schema_version": {
+          "const": "capability-provider.binding.v5",
+          "default": "capability-provider.binding.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "capability_ref",
+        "provider_ref",
+        "compatibility",
+        "allowed_executor_kinds",
+        "content_sha256"
+      ],
+      "title": "CapabilityProviderBinding",
+      "type": "object"
+    },
+    "HumanProviderTemplate": {
+      "additionalProperties": false,
+      "properties": {
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "assignment_policy": {
+          "default": "SHARED_TASK_POOL",
+          "enum": [
+            "SHARED_TASK_POOL",
+            "ROLE_ROUTED",
+            "LOAD_BALANCED",
+            "DIRECT_ASSIGNMENT"
+          ],
+          "title": "Assignment Policy",
+          "type": "string"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "eligible_roles": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Eligible Roles",
+          "type": "array"
+        },
+        "escalation_policy": {
+          "additionalProperties": true,
+          "title": "Escalation Policy",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "notification_policy": {
+          "additionalProperties": true,
+          "title": "Notification Policy",
+          "type": "object"
+        },
+        "output_ui_schema": {
+          "additionalProperties": true,
+          "title": "Output Ui Schema",
+          "type": "object"
+        },
+        "rejection_semantics": {
+          "additionalProperties": true,
+          "title": "Rejection Semantics",
+          "type": "object"
+        },
+        "revision_policy": {
+          "additionalProperties": true,
+          "title": "Revision Policy",
+          "type": "object"
+        },
+        "schema_version": {
+          "const": "human-provider.template.v5",
+          "default": "human-provider.template.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sla_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Sla Seconds",
+          "type": "integer"
+        },
+        "task_instructions": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Task Instructions",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "action_contract_ref",
+        "task_instructions",
+        "eligible_roles",
+        "output_ui_schema",
+        "sla_seconds",
+        "escalation_policy",
+        "revision_policy",
+        "rejection_semantics",
+        "notification_policy",
+        "content_sha256"
+      ],
+      "title": "HumanProviderTemplate",
+      "type": "object"
+    },
+    "ProviderDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "implementation": {
+          "additionalProperties": true,
+          "title": "Implementation",
+          "type": "object"
+        },
+        "kind": {
+          "$ref": "#/$defs/ProviderKind"
+        },
+        "required_executor_kind": {
+          "title": "Required Executor Kind",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "provider.definition.v5",
+          "default": "provider.definition.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "implementation",
+        "required_executor_kind",
+        "content_sha256"
+      ],
+      "title": "ProviderDefinition",
+      "type": "object"
+    },
+    "ProviderKind": {
+      "enum": [
+        "FUNCTION",
+        "HTTP",
+        "MODEL",
+        "AGENT",
+        "HUMAN"
+      ],
+      "title": "ProviderKind",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "bindings": {
+      "items": {
+        "$ref": "#/$defs/CapabilityProviderBinding"
+      },
+      "title": "Bindings",
+      "type": "array"
+    },
+    "bundle_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Bundle Hash",
+      "type": "string"
+    },
+    "bundle_id": {
+      "title": "Bundle Id",
+      "type": "string"
+    },
+    "bundle_version": {
+      "minimum": 1,
+      "title": "Bundle Version",
+      "type": "integer"
+    },
+    "capabilities": {
+      "items": {
+        "$ref": "#/$defs/CapabilityDefinition"
+      },
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "human_provider_templates": {
+      "items": {
+        "$ref": "#/$defs/HumanProviderTemplate"
+      },
+      "title": "Human Provider Templates",
+      "type": "array"
+    },
+    "idempotency_key": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "providers": {
+      "items": {
+        "$ref": "#/$defs/ProviderDefinition"
+      },
+      "title": "Providers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "bundle_id",
+    "bundle_version",
+    "bundle_hash",
+    "idempotency_key",
+    "capabilities",
+    "providers",
+    "bindings"
+  ],
+  "title": "RegistryImportRequest",
+  "type": "object"
+}

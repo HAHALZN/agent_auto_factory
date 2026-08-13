@@ -5,6 +5,7 @@ description = "Reviewed domain capability manifests and executor implementations
 requires-python = ">=3.11,<3.13"
 dependencies = [
   "agent-contracts",
+  "agent-sdk",
   "model-gateway",
   "jsonschema>=4.23,<5",
   "pydantic>=2.10,<3",
@@ -17,7 +18,7 @@ dependencies = [
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
-[project.entry-points."agent_factory.capability_bundles"]
+[project.entry-points."agent_factory.registry_bundles"]
 builtin = "builtin_capabilities.bundle:load_bundle"
 
 [tool.hatch.build.targets.wheel]
@@ -25,4 +26,5 @@ packages = ["src/builtin_capabilities"]
 
 [tool.uv.sources]
 agent-contracts = { workspace = true }
+agent-sdk = { workspace = true }
 model-gateway = { workspace = true }

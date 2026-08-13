@@ -33,7 +33,6 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from model_gateway import ModelGateway, ModelGatewayError, ModelProfile
 
-from builtin_capabilities.bindings import capability_binding
 from builtin_capabilities.paper_resources import (
     PAPER_BLOCK_CLASSIFIER,
     PAPER_RELATION_CLASSIFIER,
@@ -66,7 +65,6 @@ WORD_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}|[\u4e00-\u9fff]{2,}")
 SENTENCE_PATTERN = re.compile(r"(?<=[.!?。！？])\s+|\n+")
 
 
-@capability_binding("paper.normalize")
 async def paper_normalize(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -163,7 +161,6 @@ async def paper_normalize(
     )
 
 
-@capability_binding("paper.structure-parse")
 async def paper_structure_parse(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -278,7 +275,6 @@ async def paper_structure_parse(
     )
 
 
-@capability_binding("paper.chunk-understand")
 async def paper_chunk_understand(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -332,7 +328,6 @@ async def paper_chunk_understand(
     )
 
 
-@capability_binding("paper.section-analyze")
 async def paper_section_analyze(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -407,7 +402,6 @@ async def paper_section_analyze(
     )
 
 
-@capability_binding("paper.relation-analyze")
 async def paper_relation_analyze(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -466,7 +460,6 @@ async def paper_relation_analyze(
     )
 
 
-@capability_binding("paper.extraction-build")
 async def paper_extraction_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -533,7 +526,6 @@ async def paper_extraction_build(
     )
 
 
-@capability_binding("paper.knowledge-build")
 async def paper_knowledge_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -600,7 +592,6 @@ async def paper_knowledge_build(
     )
 
 
-@capability_binding("paper.graph-build")
 async def paper_graph_build(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -703,7 +694,6 @@ async def paper_graph_build(
     )
 
 
-@capability_binding("paper.synthesize")
 async def paper_synthesize(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -818,7 +808,6 @@ async def paper_synthesize(
     )
 
 
-@capability_binding("paper.section-synthesize")
 async def paper_section_synthesize(
     context: CapabilityExecutionContext,
     state: JsonObject,
@@ -912,7 +901,6 @@ async def paper_section_synthesize(
     )
 
 
-@capability_binding("paper.export")
 async def paper_export(
     context: CapabilityExecutionContext,
     state: JsonObject,

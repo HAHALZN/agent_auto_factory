@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "allowed_executor_kinds": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Allowed Executor Kinds",
+      "type": "array"
+    },
+    "capability_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "compatibility": {
+      "additionalProperties": true,
+      "title": "Compatibility",
+      "type": "object"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "input_adapter_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "output_adapter_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "provider_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "schema_version": {
+      "const": "capability-provider.binding.v5",
+      "default": "capability-provider.binding.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "capability_ref",
+    "provider_ref",
+    "compatibility",
+    "allowed_executor_kinds",
+    "content_sha256"
+  ],
+  "title": "CapabilityProviderBinding",
+  "type": "object"
+}

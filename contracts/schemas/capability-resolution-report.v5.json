@@ -1,0 +1,301 @@
+{
+  "$defs": {
+    "CapabilityRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "compatibility": {
+          "additionalProperties": true,
+          "title": "Compatibility",
+          "type": "object"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "non_functional_constraints": {
+          "additionalProperties": true,
+          "title": "Non Functional Constraints",
+          "type": "object"
+        },
+        "required_semantics": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Semantics",
+          "type": "array"
+        },
+        "risk_constraints": {
+          "additionalProperties": true,
+          "title": "Risk Constraints",
+          "type": "object"
+        },
+        "schema_version": {
+          "const": "capability.requirement.v5",
+          "default": "capability.requirement.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "workflow_revision_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "workflow_revision_ref",
+        "stage_id",
+        "action_id",
+        "action_contract_ref",
+        "required_semantics",
+        "compatibility",
+        "risk_constraints",
+        "non_functional_constraints",
+        "content_sha256"
+      ],
+      "title": "CapabilityRequirement",
+      "type": "object"
+    },
+    "LockedProviderCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "capability_binding_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "executor_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "governance_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "input_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_attempts": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost"
+        },
+        "model_route_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ordinal": {
+          "minimum": 0,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "output_adapter_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompt_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "target_kind": {
+          "const": "ACTION",
+          "default": "ACTION",
+          "title": "Target Kind",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ordinal",
+        "provider_ref",
+        "executor_ref",
+        "governance_policy_ref",
+        "timeout_seconds",
+        "max_attempts"
+      ],
+      "title": "LockedProviderCandidate",
+      "type": "object"
+    },
+    "ResolutionOutcome": {
+      "enum": [
+        "EXACT_MATCH",
+        "ADAPTABLE",
+        "COMPOSABLE",
+        "HUMAN_COVERED",
+        "GAP",
+        "POLICY_BLOCKED"
+      ],
+      "title": "ResolutionOutcome",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "gap_required": {
+      "title": "Gap Required",
+      "type": "boolean"
+    },
+    "human_template_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "ordered_candidates": {
+      "items": {
+        "$ref": "#/$defs/LockedProviderCandidate"
+      },
+      "title": "Ordered Candidates",
+      "type": "array"
+    },
+    "outcome": {
+      "$ref": "#/$defs/ResolutionOutcome"
+    },
+    "reason_codes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reason Codes",
+      "type": "array"
+    },
+    "rejected_candidates": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Rejected Candidates",
+      "type": "array"
+    },
+    "requirement": {
+      "$ref": "#/$defs/CapabilityRequirement"
+    },
+    "schema_version": {
+      "const": "capability-resolution.report.v5",
+      "default": "capability-resolution.report.v5",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement",
+    "outcome",
+    "gap_required",
+    "reason_codes",
+    "content_sha256"
+  ],
+  "title": "CapabilityResolutionReport",
+  "type": "object"
+}

@@ -19,9 +19,13 @@ python-validate:
       - .cache/uv
   script:
     - uv sync --all-packages --all-extras
+    - uv lock --check
     - uv run ruff check .
     - uv run mypy
     - uv run python -m backend.scripts.export_contracts --check
+    - uv run python -m backend.scripts.freeze_v5_foundation --check
+    - uv run pytest backend/tests/unit/test_v5_api_skeleton.py backend/tests/unit/test_v5_data_reset.py -q
+    - uv run pytest backend/tests/seams -q
 
 python-test:
   stage: test
@@ -33,6 +37,7 @@ python-test:
   script:
     - uv sync --all-packages --all-extras
     - uv run pytest -m "not integration and not e2e" --cov --cov-report=term-missing
+    - uv run pytest backend/tests/integration/test_v5_human_first_e2e.py -q
 
 migration-check:
   stage: test
@@ -62,9 +67,34 @@ migration-check:
     - uv run python -m backend.scripts.prepare_ci_database
     - uv run alembic upgrade head
     - uv run alembic -c algorithm/alembic.ini upgrade head
-    - uv run python -m runtime_api.checkpoint_setup
     - uv run alembic check
     - uv run alembic -c algorithm/alembic.ini check
+
+v5-compose-e2e:
+  stage: test
+  image: docker:29-cli
+  services:
+    - docker:29-dind
+  variables:
+    APP_ENV: development
+    BUILD_REVISION: "$CI_COMMIT_SHA"
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - docker compose build
+    - docker compose run --rm seed
+    - docker compose run --rm seed
+    - docker compose up -d --wait
+    - docker compose exec -T control-api python -m backend.scripts.v5_smoke --start-only | tee v5-smoke-start.txt
+    - export V5_RUN_ID="$(sed -n 's/^run_id=//p' v5-smoke-start.txt)"
+    - test -n "$V5_RUN_ID"
+    - docker compose restart runtime-api
+    - docker compose up -d --wait runtime-api
+    - docker compose exec -T control-api python -m backend.scripts.v5_smoke --resume-run-id "$V5_RUN_ID"
+    - docker compose exec -T web npx playwright install --with-deps chromium
+    - docker compose exec -T -e CONSOLE_BASE_URL=http://127.0.0.1:5173 web npm run test:e2e -- --config playwright.real.config.ts tests/e2e/v5-human-first-real.spec.ts
+  after_script:
+    - docker compose down -v --remove-orphans
 
 web-test:
   stage: test

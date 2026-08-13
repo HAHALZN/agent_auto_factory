@@ -9,13 +9,14 @@ vi.mock('../src/api', async (importOriginal) => {
 
 import App from '../src/App.vue'
 
-describe('prototype V2 app shell', () => {
-  it('starts on the real creation conversation and keeps mock asset navigation', async () => {
+describe('V5 product shell', () => {
+  it('starts on Workflow V5 and navigates to the V5 task center', async () => {
     const wrapper = mount(App, { global: { plugins: [createPinia()] } })
     await flushPromises()
 
-    expect(wrapper.get('[data-page="chat"]').text()).toContain('今天想创建什么？')
-    await wrapper.get('[data-section="capabilities"]').trigger('click')
-    expect(wrapper.get('[data-page="capabilities"]').text()).toContain('演示数据')
+    expect(wrapper.get('[data-page="v5-workflow"]').text()).toContain('V5 Workflow Console')
+    expect(wrapper.find('[data-section="capabilities"]').exists()).toBe(false)
+    await wrapper.get('[data-section="human-tasks"]').trigger('click')
+    expect(wrapper.get('[data-page="human-tasks"]').text()).toContain('人工任务池')
   })
 })

@@ -1,0 +1,271 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "validator_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "validator_ref"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "ActionContract": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "data_classification": {
+          "$ref": "#/$defs/DataClassification"
+        },
+        "failure_semantics": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Failure Semantics",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "risk_tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Risk Tags",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "action.contract.v5",
+          "default": "action.contract.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "standard_output_schema": {
+          "additionalProperties": true,
+          "title": "Standard Output Schema",
+          "type": "object"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "objective",
+        "input_schema",
+        "standard_output_schema",
+        "acceptance",
+        "failure_semantics",
+        "data_classification"
+      ],
+      "title": "ActionContract",
+      "type": "object"
+    },
+    "ActionDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "$ref": "#/$defs/ActionContract"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "source_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Message Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "contract",
+        "source_message_ids"
+      ],
+      "title": "ActionDefinition",
+      "type": "object"
+    },
+    "DataClassification": {
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    },
+    "StageFlowEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "source_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Source Action Id",
+          "type": "string"
+        },
+        "target_action_id": {
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "title": "Target Action Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_action_id",
+        "target_action_id"
+      ],
+      "title": "StageFlowEdge",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/ActionDefinition"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Actions",
+      "type": "array"
+    },
+    "completion_action_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Completion Action Ids",
+      "type": "array"
+    },
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/StageFlowEdge"
+      },
+      "maxItems": 300,
+      "title": "Edges",
+      "type": "array"
+    },
+    "entry_action_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Entry Action Ids",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "stage.flow.v5",
+      "default": "stage.flow.v5",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "actions",
+    "entry_action_ids",
+    "completion_action_ids"
+  ],
+  "title": "StageFlowSpec",
+  "type": "object"
+}

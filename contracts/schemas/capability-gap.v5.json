@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "GapStatus": {
+      "enum": [
+        "OPEN",
+        "TRIAGED",
+        "PLANNED",
+        "IN_PROGRESS",
+        "VERIFIED",
+        "CLOSED",
+        "WONT_FIX"
+      ],
+      "title": "GapStatus",
+      "type": "string"
+    },
+    "ResolutionOutcome": {
+      "enum": [
+        "EXACT_MATCH",
+        "ADAPTABLE",
+        "COMPOSABLE",
+        "HUMAN_COVERED",
+        "GAP",
+        "POLICY_BLOCKED"
+      ],
+      "title": "ResolutionOutcome",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_id": {
+      "title": "Action Id",
+      "type": "string"
+    },
+    "constraints": {
+      "additionalProperties": true,
+      "title": "Constraints",
+      "type": "object"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "dedupe_key": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Dedupe Key",
+      "type": "string"
+    },
+    "expected_contract": {
+      "additionalProperties": true,
+      "title": "Expected Contract",
+      "type": "object"
+    },
+    "human_covered": {
+      "default": false,
+      "title": "Human Covered",
+      "type": "boolean"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "missing_reason": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Missing Reason",
+      "type": "string"
+    },
+    "owner_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Owner Id"
+    },
+    "priority": {
+      "default": "MEDIUM",
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "requirement_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "resolution": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resolution"
+    },
+    "resolution_outcome": {
+      "$ref": "#/$defs/ResolutionOutcome"
+    },
+    "schema_version": {
+      "const": "capability.gap.v5",
+      "default": "capability.gap.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "stage_id": {
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/GapStatus",
+      "default": "OPEN"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "workflow_revision_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    }
+  },
+  "required": [
+    "id",
+    "dedupe_key",
+    "requirement_ref",
+    "workflow_revision_ref",
+    "stage_id",
+    "action_id",
+    "resolution_outcome",
+    "missing_reason",
+    "expected_contract",
+    "constraints",
+    "version",
+    "content_sha256"
+  ],
+  "title": "CapabilityGap",
+  "type": "object"
+}

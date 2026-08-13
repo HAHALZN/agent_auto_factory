@@ -1,0 +1,62 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "adjudicator_id": {
+      "title": "Adjudicator Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_item_id": {
+      "format": "uuid",
+      "title": "Dataset Item Id",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "APPROVE",
+        "REJECT"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "evidence": {
+      "additionalProperties": true,
+      "title": "Evidence",
+      "type": "object"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "rationale": {
+      "title": "Rationale",
+      "type": "string"
+    },
+    "review_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Review Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "dataset_item_id",
+    "review_ids",
+    "adjudicator_id",
+    "decision",
+    "rationale",
+    "evidence",
+    "created_at"
+  ],
+  "title": "DatasetAdjudication",
+  "type": "object"
+}

@@ -1,0 +1,154 @@
+{
+  "$defs": {
+    "PatchOperationV5": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From"
+        },
+        "op": {
+          "enum": [
+            "add",
+            "remove",
+            "replace",
+            "move",
+            "copy",
+            "test"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^/(?:[^/~]|~0|~1)+(?:/(?:[^/~]|~0|~1)+)*$",
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "op",
+        "path"
+      ],
+      "title": "PatchOperationV5",
+      "type": "object"
+    },
+    "PatchStatus": {
+      "enum": [
+        "PROPOSED",
+        "VALIDATING",
+        "VALIDATED",
+        "INVALID",
+        "CONFIRMED",
+        "REJECTED",
+        "SUPERSEDED"
+      ],
+      "title": "PatchStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "base_content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Base Content Sha256",
+      "type": "string"
+    },
+    "base_revision": {
+      "minimum": 0,
+      "title": "Base Revision",
+      "type": "integer"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "title": "Created By",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "operations": {
+      "items": {
+        "$ref": "#/$defs/PatchOperationV5"
+      },
+      "maxItems": 300,
+      "minItems": 1,
+      "title": "Operations",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "stage-flow.patch.v5",
+      "default": "stage-flow.patch.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_message_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Source Message Ids",
+      "type": "array"
+    },
+    "stage_id": {
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/PatchStatus",
+      "default": "PROPOSED"
+    },
+    "validation_errors": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Validation Errors",
+      "type": "array"
+    },
+    "workflow_id": {
+      "title": "Workflow Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "workflow_id",
+    "base_revision",
+    "base_content_sha256",
+    "operations",
+    "content_sha256",
+    "source_message_ids",
+    "created_by",
+    "created_at",
+    "stage_id"
+  ],
+  "title": "StageFlowPatch",
+  "type": "object"
+}

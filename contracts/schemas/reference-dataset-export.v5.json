@@ -1,0 +1,89 @@
+{
+  "$defs": {
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_contract_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "binding_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "dataset_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    },
+    "exported_at": {
+      "format": "date-time",
+      "title": "Exported At",
+      "type": "string"
+    },
+    "item_hashes": {
+      "items": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Item Hashes",
+      "type": "array"
+    },
+    "purpose": {
+      "title": "Purpose",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "reference-dataset.export.v5",
+      "default": "reference-dataset.export.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "training_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Training Allowed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "dataset_ref",
+    "action_contract_ref",
+    "binding_ref",
+    "item_hashes",
+    "purpose",
+    "exported_at",
+    "content_sha256"
+  ],
+  "title": "ReferenceDatasetExportV5",
+  "type": "object"
+}

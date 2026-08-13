@@ -4,7 +4,7 @@ import asyncio
 from logging.config import fileConfig
 from typing import Any
 
-from agent_sdk.db import models  # noqa: F401
+from agent_sdk.db import models, v5_models  # noqa: F401
 from agent_sdk.db.base import Base
 from agent_sdk.settings import get_settings
 from alembic import context

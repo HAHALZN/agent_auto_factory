@@ -1,0 +1,64 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_item_id": {
+      "format": "uuid",
+      "title": "Dataset Item Id",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "APPROVE",
+        "REJECT",
+        "ABSTAIN"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "evidence": {
+      "additionalProperties": true,
+      "title": "Evidence",
+      "type": "object"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "independent": {
+      "default": true,
+      "title": "Independent",
+      "type": "boolean"
+    },
+    "rationale": {
+      "title": "Rationale",
+      "type": "string"
+    },
+    "review_round": {
+      "minimum": 1,
+      "title": "Review Round",
+      "type": "integer"
+    },
+    "reviewer_id": {
+      "title": "Reviewer Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "dataset_item_id",
+    "reviewer_id",
+    "review_round",
+    "decision",
+    "rationale",
+    "evidence",
+    "created_at"
+  ],
+  "title": "DatasetReview",
+  "type": "object"
+}

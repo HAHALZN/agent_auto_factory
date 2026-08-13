@@ -1,0 +1,413 @@
+{
+  "$defs": {
+    "ActionBuildCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "coverage": {
+          "$ref": "#/$defs/ResolutionOutcome"
+        },
+        "proposal": {
+          "$ref": "#/$defs/ExecutionBindingProposal"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage_id",
+        "action_id",
+        "action_contract_ref",
+        "proposal",
+        "coverage"
+      ],
+      "title": "ActionBuildCandidate",
+      "type": "object"
+    },
+    "ActionExecutionStrategy": {
+      "enum": [
+        "HUMAN_PRIMARY",
+        "HUMAN_ASSISTED",
+        "AUTO_WITH_HUMAN_FALLBACK",
+        "AGENT_WITH_HUMAN_FALLBACK"
+      ],
+      "title": "ActionExecutionStrategy",
+      "type": "string"
+    },
+    "BuildCandidateStatus": {
+      "enum": [
+        "DRAFT",
+        "VALIDATED",
+        "CONFIRMED",
+        "REJECTED",
+        "SUPERSEDED"
+      ],
+      "title": "BuildCandidateStatus",
+      "type": "string"
+    },
+    "ExecutionBindingProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "action_validator_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRefV5"
+          },
+          "minItems": 1,
+          "title": "Action Validator Refs",
+          "type": "array"
+        },
+        "capability_binding_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRefV5"
+          },
+          "title": "Capability Binding Refs",
+          "type": "array"
+        },
+        "capability_gap_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "fallback_order": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Fallback Order",
+          "type": "array"
+        },
+        "governance_policy_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "human_template_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceRefV5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "limits": {
+          "additionalProperties": true,
+          "title": "Limits",
+          "type": "object"
+        },
+        "resolution_outcome": {
+          "$ref": "#/$defs/ResolutionOutcome"
+        },
+        "schema_version": {
+          "const": "execution-binding.proposal.v5",
+          "default": "execution-binding.proposal.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "stage_validator_refs": {
+          "items": {
+            "$ref": "#/$defs/ResourceRefV5"
+          },
+          "minItems": 1,
+          "title": "Stage Validator Refs",
+          "type": "array"
+        },
+        "status": {
+          "default": "PROPOSED",
+          "enum": [
+            "PROPOSED",
+            "CONFIRMED",
+            "REJECTED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "strategy": {
+          "$ref": "#/$defs/ActionExecutionStrategy"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "stage_id",
+        "action_id",
+        "action_contract_ref",
+        "strategy",
+        "limits",
+        "governance_policy_ref",
+        "action_validator_refs",
+        "stage_validator_refs",
+        "resolution_outcome",
+        "content_hash"
+      ],
+      "title": "ExecutionBindingProposal",
+      "type": "object"
+    },
+    "HumanProviderTemplate": {
+      "additionalProperties": false,
+      "properties": {
+        "action_contract_ref": {
+          "$ref": "#/$defs/ResourceRefV5"
+        },
+        "assignment_policy": {
+          "default": "SHARED_TASK_POOL",
+          "enum": [
+            "SHARED_TASK_POOL",
+            "ROLE_ROUTED",
+            "LOAD_BALANCED",
+            "DIRECT_ASSIGNMENT"
+          ],
+          "title": "Assignment Policy",
+          "type": "string"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "eligible_roles": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Eligible Roles",
+          "type": "array"
+        },
+        "escalation_policy": {
+          "additionalProperties": true,
+          "title": "Escalation Policy",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "notification_policy": {
+          "additionalProperties": true,
+          "title": "Notification Policy",
+          "type": "object"
+        },
+        "output_ui_schema": {
+          "additionalProperties": true,
+          "title": "Output Ui Schema",
+          "type": "object"
+        },
+        "rejection_semantics": {
+          "additionalProperties": true,
+          "title": "Rejection Semantics",
+          "type": "object"
+        },
+        "revision_policy": {
+          "additionalProperties": true,
+          "title": "Revision Policy",
+          "type": "object"
+        },
+        "schema_version": {
+          "const": "human-provider.template.v5",
+          "default": "human-provider.template.v5",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sla_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Sla Seconds",
+          "type": "integer"
+        },
+        "task_instructions": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Task Instructions",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "action_contract_ref",
+        "task_instructions",
+        "eligible_roles",
+        "output_ui_schema",
+        "sla_seconds",
+        "escalation_policy",
+        "revision_policy",
+        "rejection_semantics",
+        "notification_policy",
+        "content_sha256"
+      ],
+      "title": "HumanProviderTemplate",
+      "type": "object"
+    },
+    "ResolutionOutcome": {
+      "enum": [
+        "EXACT_MATCH",
+        "ADAPTABLE",
+        "COMPOSABLE",
+        "HUMAN_COVERED",
+        "GAP",
+        "POLICY_BLOCKED"
+      ],
+      "title": "ResolutionOutcome",
+      "type": "string"
+    },
+    "ResourceRefV5": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_sha256"
+      ],
+      "title": "ResourceRefV5",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/ActionBuildCandidate"
+      },
+      "minItems": 1,
+      "title": "Actions",
+      "type": "array"
+    },
+    "confirmed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmed At"
+    },
+    "confirmed_by": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmed By"
+    },
+    "content_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "human_gate_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Human Gate Ids",
+      "type": "array"
+    },
+    "human_provider_templates": {
+      "items": {
+        "$ref": "#/$defs/HumanProviderTemplate"
+      },
+      "minItems": 1,
+      "title": "Human Provider Templates",
+      "type": "array"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "workflow.build-candidate.v5",
+      "default": "workflow.build-candidate.v5",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/BuildCandidateStatus"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "workflow_revision_ref": {
+      "$ref": "#/$defs/ResourceRefV5"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "workflow_revision_ref",
+    "status",
+    "actions",
+    "human_provider_templates",
+    "content_hash"
+  ],
+  "title": "WorkflowBuildCandidate",
+  "type": "object"
+}
